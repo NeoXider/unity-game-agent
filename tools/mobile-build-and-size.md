@@ -18,13 +18,18 @@ foreach (var g in AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/_sourc
 
 Sort by size. Any `RGBA32` / `RGB24` in the list is uncompressed and is the first target.
 
-Read the real totals from the Build Report (the `Build Report` block in the player build log: category sizes and `Complete build size`), not from folder sums, which are estimates. Measured on a 2D desktop build with 1024 px art: uncompressed textures were 94 % of a 346 MB player. Use `BuildOptions.CompressWithLz4HC` for release player data where supported by the target; it compresses data on disk without changing the art. The same project recorded a BC7 request falling back to RGBA32 when dimensions were not multiples of 4. Verify the target's imported format and warnings before changing dimensions; a multiple-of-4 constraint is distinct from a power-of-two constraint. Adjust dimensions only when appropriate for the art, or accept RGBA32 deliberately.
-
+For a file budget measure **the delivered file on disk**, in bytes. Name the artifact (APK,
+AAB, split set, download or installed footprint), ABI, signing state and inclusive or exclusive
+limit. A local Unity report counted 425,007,072 bytes while the signed APK measured 41,538,160.
+Use the report to attribute costs. Runtime texture memory and packed asset totals measure different
+things. When comparing builds keep content, architectures, version and signing conditions comparable.
+Use `BuildOptions.CompressWithLz4HC` where supported and check player data, audio and libraries
+separately. Verify the actual target format and warnings before resizing anything.
 
 ## 2. Why art ends up uncompressed: ETC2 needs multiples of 4
 
-Designer art at phone resolution (1290×2796, 1289×2796, 1109×314 …) is not a multiple of 4. With
-the default Android format (ETC2) such textures **silently fall back to RGBA32** — 32 bits per pixel,
+Designer art at phone resolution (1290×2796, 1289×2796, 1109×314 …) is not a multiple of 4. In one
+Android import these textures fell back from ETC2 to RGBA32 — 32 bits per pixel,
 13.8 MB for one full-screen background. In the measured project 187 of 224 textures were stored raw.
 
 Fix with platform overrides (Android and iOS), not by resizing the art:
@@ -35,9 +40,9 @@ Fix with platform overrides (Android and iOS), not by resizing the art:
 | UI panels, cards, banners, sprite sheets | **ASTC 5×5** (5.12 bpp) |
 | Small icons, dots, glyph-like art (≤ 256 px) | ASTC 4×4 (8 bpp) |
 
-ASTC handles any size, keeps alpha, and is supported by every Android device that runs a Unity 6
-game and by all iPhones since A8. Keep `maxTextureSize` at the value the art needs (≥ 2796 means
-4096). Batch the importer changes inside `AssetDatabase.StartAssetEditing()` / `StopAssetEditing()`.
+Choose ASTC only for a compatible device set. Check the project's fallback and memory budget
+on the least capable supported device. Keep source art intact, compare platform overrides on real
+screens and verify the resulting format. Pair batch edits with `StopAssetEditing()` in `finally`.
 
 This is a size/memory task the owner asked for; unrequested normalisation of import settings a human
 tuned is still forbidden (see SKILL.md guardrails).
@@ -64,6 +69,11 @@ Shop, Win …) so a page loads one texture and batches its draw calls.
 - Atlas platform settings: max 4096, ASTC 5×5 on Android/iOS. Pack
   (`SpriteAtlasUtility.PackAllAtlases(BuildTarget.Android)`) and read the page sizes back: a
   4096 page where 2048 would do means padding or a stray large sprite.
+- Confirm the built player actually includes the atlases. Group by co-visibility, count pages,
+  check for redundant loose textures and test packed sprites at runtime. Inspect transparent
+  borders, pivots, small icons, sliced controls, TMP material references and background coverage.
+  Check [audio imports](audio.md) separately. Count clips by distinct source path or GUID:
+  a clip can have multiple rows for metadata and sample data.
 - First Play Mode after creating atlases packs them and can block the editor for a minute; MCP evals
   time out meanwhile — wait and retry, do not interrupt.
 
@@ -72,42 +82,89 @@ Shop, Win …) so a page loads one texture and batches its draw calls.
 - Compare the editor's live values with git **before** saving anything: company, product name,
   bundle id, version, splash, icons. If they differ, the owner likely changed them in the editor —
   ask, never overwrite them from git.
-- Active Input Handling: Input System only on mobile ([input-system.md](input-system.md)).
+- Match Active Input Handling to the actual input module and runtime calls, including any
+  dynamically created EventSystem. Switching a working StandaloneInputModule to New-only
+  can leave the build without working taps. See [input-system.md](input-system.md).
 - Orientation matches the game (portrait-only games: auto-rotation off).
-- Scenes in build: the loading/boot scene is index 0.
-- Test assemblies excluded (`defineConstraints: ["UNITY_INCLUDE_TESTS"]`), unused plugins and demo
-  content removed (a broken debug-console plugin threw on every editor start and was deleted).
-- A release to a store needs a real keystore; a debug-signed APK is only for sideloading.
+- Check the intended startup scene at index 0 and keep legacy sample scenes out of the selected build profile.
+- Keep test assemblies out of the player. Audit enabled scenes, Resources, dynamic loads,
+  plugin callbacks and missing scripts. Keep unrelated legacy/plugin repairs separate. Preserve human changes.
+- Resolve signing intent before packaging. See §5c for the three handoff cases.
 
 ## 5. Building from automation
 
 - `EditorUserBuildSettings.buildAppBundle = false` for an APK, `true` for an AAB.
-- Builds take 3–15 minutes; poll the output file or the build status, and never read the full build
-  report into context (it can be a megabyte) — extract result, size, errors, warnings.
-- A build can re-dirty generated assets (TMP fallback font atlases). Revert those before committing.
-- Report the APK path, size, result, and what was not tested on a device.
-- A project that is open in an editor cannot be built by a batch-mode editor (lock file). Build through
-  the open editor's MCP build tool (dry run first) and warn the owner it freezes the editor for minutes, or
-  ask them to close it.
-- Bump `bundleVersion` / the Android version code for each shipped APK and keep the output name carrying
-  both, so "which build is on my phone" has an answer.
-- "Was a new APK built?" is answered from the file system and the commit it was built from (path, time,
-  version), never from memory. If the code changed after the last build, the honest answer is "no".
+- Watch phase, log timestamp and child activity. Check free disk on the staging, cache and
+  output volumes. Read bounded tails and specific diagnostics. A quiet Editor log during
+  atlas import, Bee compilation, IL2CPP or Gradle can still mean progress. Inspect the active
+  child or task before retrying. Never kill unrelated Editors, shared compilers or daemons.
+- For an SDK package-list delay, test the same installed SDK manager and Java outside Unity.
+  Confirm timeouts reach that specific subprocess. Reuse an offline Gradle cache only when it
+  has the required dependencies. Keep workarounds scoped to this build.
+- Respect the active Editor's ownership and unsaved state. Use its build path or a separate
+  authorized workspace with matching Unity, packages and project settings. A reduced staging
+  copy must include runtime loads and preserve .meta GUIDs. Compare inputs, report exclusions
+  and confirm the same scenes, levels, clips and languages in the result. Dry-running a staging
+  script does not prove a clean rebuild. Preserve pre-existing changes when handling test churn.
+- Check BuildResult, totalErrors, actionable log lines and process exit separately. Unity can
+  return Succeeded and exit 0 with a nonzero error count. Identify the error and state the
+  impact or uncertainty. Report editor tests, artifact checks and device runs independently.
+- Record versionCode, source revision and build settings. Check the actual manifest and hash
+  of the file handed over. Keep earlier builds distinguishable. Recheck if the source changed.
 
 ## 5b. Android APK (sideload build)
 
 - The editor needs Android Build Support with the SDK, NDK and OpenJDK modules (Unity Hub, Installs, Add modules). Check the SDK and JDK paths in External Tools before the first build.
 - For an ARM64 sideload target, use IL2CPP and ARM64; add ARMv7 only when the supported devices require it. Preserve the project's agreed minimum SDK and verify the exact Editor, package and device requirements. API 26 can be a project choice, not a universal Unity 6 minimum: [Unity 6.0 requirements](https://docs.unity3d.com/6000.0/Documentation/Manual/system-requirements.html) list API 23+. If using automatic target SDK selection, report the resolved API level and verify it against the intended distribution requirements.
 - Build an APK, not an AAB, for sideloading: `EditorUserBuildSettings.buildAppBundle = false` with `BuildOptions.CompressWithLz4HC`. Switching the active build target reimports the whole project (tens of minutes on a cold cache): do it once, in an otherwise idle editor.
-- Sign with the debug keystore for local tests only and say so in the report. A release keystore and its passwords belong to the owner: never create, store or commit one.
-- Name the output with version and build number; report path, size, result and what was not tested on a device.
+- Only use a test key for an intended test install. An unsigned APK needs signing before install.
+  Resolve ambiguity from the request and existing delivery profile. If necessary, clarify whether
+  the owner needs a test install, an unsigned handoff or a release signed by their pipeline.
+  Do not invent a key or silently default to a debug certificate for a release.
+
+## 5c. Verify the exact APK before handoff
+
+| Requested outcome | Check |
+|---|---|
+| Unsigned file for later signing | Gradle release signing disabled. Inspect the final file for signing data and check the verifier's reason for rejection. Keep the unsigned filename explicit. |
+| Installable test | Verify the signature and identify the test certificate. Disclose it. Use a disposable save or test device for a clean install. |
+| Release-signed | Use the owner's authorized signing flow. Compare the public signer fingerprint with the expected certificate for this artifact. A valid signature alone cannot establish signer identity. |
+
+A non-development Unity build and a Gradle release variant can still contain the Android Debug
+certificate. Check the generated launcher's release signing configuration. For unsigned output,
+use the project's supported Gradle customization, for example setting
+`android.buildTypes.release.signingConfig = null` in the launcher before variants are finalized.
+Check Gradle's output metadata and any Unity collector expecting a different filename. Renaming
+a signed APK changes no signing data. If only signing changes, compare unpacked payload entries,
+allowing for signature metadata. Keep private keys and passwords out of scripts, logs and Git.
+
+[apk-check.py](apk-check.py) reads a standalone APK using Python 3.9+, Android SDK Build Tools
+with `zipalign -P` support and the matching JDK. Example in PowerShell with `JAVA_HOME` set:
+
+```powershell
+python tools/apk-check.py $apk --build-tools $buildTools --signing unsigned --max-bytes 70000000 --package com.example.game --version-code 2 --abis arm64-v8a
+if ($LASTEXITCODE -ne 0) { throw "APK checks failed" }
+```
+
+Substitute actual requirements. The byte limit is exclusive. Omit optional assertions when
+unspecified. `--signing signed` accepts any verified signer including debug. For a single release
+signer use `--signing release --cert-sha256 <public-hex>`. The unsigned check is conservative:
+unknown diagnostics fail. JSON includes signer fingerprints and `android_debug_dn` for the
+conventional Android Debug subject. A false value alone cannot identify a release signer.
+Repeat the size and signer checks **after** signing. This check covers file integrity, alignment,
+identity and signing expectations. Installation, device behavior and BuildReport remain separate.
+
+Run `python -B tools/test-apk-check.py` from the skill root for the offline contract tests.
+For an integration check, use a known APK and repeat with a deliberately incorrect version
+or signature expectation. A mismatch must produce a nonzero exit code.
 
 ## 6. Pushing a repository with heavy QA evidence
 
-Dozens of commits carrying full-resolution screenshots can exceed what the git host accepts in one
-push (`HTTP 500`, `RPC failed`, "remote end hung up") even with a large `http.postBuffer`. Push in
-batches of ~10 commits: `git push origin <sha>:refs/heads/<branch>` for successive SHAs, then the
-branch. Keep QA screenshots compressed (JPEG crops) where possible.
+Confirm the requested repository, remote and branch. Inspect status and staged paths, then
+push only when authorized. Compare `git rev-parse HEAD` with the hash from
+`git ls-remote --heads <remote> refs/heads/<branch>`. A clean worktree alone says nothing about the remote. Distinguish source,
+locally ignored APKs and any separately published artifacts. Keep QA images local per project
+policy. If a host rejects a large push, diagnose the actual size limit before choosing a remedy.
 
 ## 7. Publishing a snapshot to another remote
 
@@ -115,8 +172,8 @@ For a second remote that should hold the sources only (no history, no evidence f
 
 - Build the single commit with plumbing, not by copying the working tree: with a temporary index
   (`GIT_INDEX_FILE`) run `git read-tree HEAD`, `git rm --cached -r -q <evidence folders>`, `git write-tree`,
-  `git commit-tree <tree> -m "..."`, then `git push <url> <commit>:refs/heads/<branch> --force`. It takes
-  seconds; `git add -A` over tens of thousands of files in a fresh export folder takes many minutes.
+  `git commit-tree <tree> -m "..."`, then push the new commit to the agreed empty branch.
+  Stop on divergent history unless replacement was explicitly authorized.
 - Check the result by hash with `git ls-remote --heads <url>`, not by exit code: a push piped through
   `| tail` returns `tail`'s status, so a failed push looks like success. Check `$?` / `PIPESTATUS` or do not pipe.
 - Two repositories for one game means two remotes with the same tree. State per remote what it holds

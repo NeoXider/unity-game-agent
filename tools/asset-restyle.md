@@ -131,9 +131,11 @@ the same pieces cover the patches.
 
 - Batchmode build with a static method (`BuildPipeline.BuildPlayer`, scenes from `EditorBuildSettings`,
   `buildAppBundle = false`, non-development so no watermark); see [mobile-build-and-size.md](mobile-build-and-size.md).
-- Memory: one Unity Editor at a time; an IL2CPP build and a ~4 GB emulator together crashed both here.
-  Close the emulator during the build.
-- Clean install (`adb uninstall` first) to see first-launch behaviour: default language, onboarding.
+- Check [visible routes and state transitions](ui-regressions.md) after the reskin. A high pixel
+  score cannot show which action a basket icon triggers.
+- For an authorized install, confirm an installable signed artifact first. Preserve existing
+  installs and saves. Use an isolated device/profile for first-run checks. An unsigned handoff
+  stops at [file verification](mobile-build-and-size.md#5c-verify-the-exact-apk-before-handoff).
 - Walk the real flow: onboarding, tutorial skip, game, a real drag (on Android 9 BlueStacks chained swipes
   lift the finger; use one long `swipe` for drags), settings, end game, letter, result.
 - Rerun the diff on a device frame for regions that do not depend on the game state (frame, background,

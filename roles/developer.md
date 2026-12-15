@@ -51,6 +51,10 @@ After a request, keep working on the rest of the task; idle waiting is only for 
    Search the task-sized gap, then use/adapt the suitable option. Explicit from-scratch requests are
    recorded; tiny glue uses local discovery without an internet exercise.
 3. Implement; add only a narrow driver or focused regression that proves a named outcome/contract.
+   For changed UI, check the [affected player paths](../tools/ui-regressions.md), including
+   runtime-created controls. Recheck serialized bindings in the loaded scene after a reload.
+   If they disagree with disk, preserve pending Editor edits and resolve the discrepancy before
+   saving or building. Include the active scene, locale and save state in the handoff.
 4. Freeze the batch on disk. Run relevant compile/import + console and the smallest useful selfcheck
    through the operator or a sync window; continue with remaining work while it runs, and wait for the
    window's result as a background task only when nothing else is left. Docs-only work invokes no

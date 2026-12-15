@@ -34,6 +34,12 @@ Prompting notes that worked:
 | Frequent short SFX (tap, step, tick) | Decompress On Load | ADPCM or Vorbis | **yes** | zero decode latency |
 | Other SFX | Compressed In Memory | Vorbis | yes | |
 
+Keep the source masters. For a mobile size target, inspect the platform overrides on the actual
+referenced clips. Check whether short SFX are still PCM even when music is compressed. Compare
+per-clip packed bytes and the final APK, audition transients and loop seams, then check first-play
+latency. One measured pass used Vorbis 0.42 for music and 0.58 for short effects. Use these as
+trial settings only. Keep preview files outside runtime resources.
+
 Normalise loudness across the set before import (music around −16 LUFS, SFX peaks around −1 dBFS),
 then balance with mixer groups or volumes — not by re-exporting files one by one.
 
@@ -48,6 +54,17 @@ then balance with mixer groups or volumes — not by re-exporting files one by o
   started < 40 ms ago, and vary pitch slightly (±3 %) to avoid a machine-gun effect.
 - Pair important SFX with haptics (success, warning, light tap) through one haptics wrapper that
   respects the vibration setting (e.g. `com.tsyk5.mobilehapticfeedback` for iOS + Android).
+
+### When gameplay music rotates
+
+Keep the menu loop separate. If the owner wants variety without repeats, shuffle a full round
+with an RNG independent of gameplay. Avoid a repeat at the boundary when multiple distinct tracks
+exist. Handle empty, one-track and duplicate lists. Distinguish natural completion from pause,
+focus loss, mute and suspended audio. Avoid advancing twice on a simultaneous level transition.
+
+Drive at least two rounds by seeking near clip ends. Assert every expected clip plays once per
+round, the last-to-first boundary differs, the Home loop resumes and both mute settings survive.
+Check for competing sources and audible clicks separately. A seek test only proves sequencing.
 
 ## 4. Pause in the background and during ads
 

@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity games, gameplay, scenes, UI and assets; resume tracked projects or run focused feature work. Reuse existing project and package systems before custom code, and use live MCP capabilities for Editor operations."
 metadata:
-  version: 3.13.1
+  version: 3.14.0
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -191,7 +191,8 @@ and QA policy always still apply. To add a pattern, see [patterns/README.md](pat
 - UI motion, reveal order, monetisation priority, reward flights: [tools/ui-motion-and-monetization.md](tools/ui-motion-and-monetization.md)
 - Shaders and VFX (recommended libraries, custom UI shader checklist, atlas UV caveat): [tools/shaders-and-vfx.md](tools/shaders-and-vfx.md)
 - Audio (generate → source → ask, import settings, pause in background/ads): [tools/audio.md](tools/audio.md)
-- Mobile build size (ASTC, sprite atlases, player-settings audit, APK, pushing heavy repos): [tools/mobile-build-and-size.md](tools/mobile-build-and-size.md)
+- Reskins, navigation, localization, stale progression, rejected gestures and full UI reviews: [tools/ui-regressions.md](tools/ui-regressions.md)
+- Android artifact size, atlas checks, build stalls, signing intent and Git handoff: [tools/mobile-build-and-size.md](tools/mobile-build-and-size.md) and [tools/apk-check.py](tools/apk-check.py)
 - Meta progress map (stops on a painted road, HUD obstacles, crops): [tools/meta-progress-map.md](tools/meta-progress-map.md)
 - Several agents in one Editor (default for multi-agent work), adapter rules for MCP for Unity and the Unity CLI, several projects on one machine: [tools/shared-editor.md](tools/shared-editor.md), [tools/editor-broker.ps1](tools/editor-broker.ps1), package `unity-package/` ([README](unity-package/README.md))
 - Several Editors at once (opt-in: owner's request or accepted proposal; separate branches/packages/simultaneous Play Mode): [tools/parallel-editors.md](tools/parallel-editors.md) and [tools/unity-workspace.ps1](tools/unity-workspace.ps1)
@@ -615,8 +616,9 @@ Docs rules:
   carries the attention effect — [tools/ui-motion-and-monetization.md](tools/ui-motion-and-monetization.md).
 - Choose cover vs fit-to-height per surface; a map or page must not scroll on an axis nobody asked
   for. Check every UI round at 1290×2796, 1080×2400, 1080×1920 and 1536×2048.
-- Before the first build for the owner: compress with ASTC, atlas UI per screen, audit player
-  settings against the editor's live values — [tools/mobile-build-and-size.md](tools/mobile-build-and-size.md).
+- For requested builds, audit live player settings and verify the actual delivered artifact against
+  the requested format, size and signing state. Keep build success, reported errors, device tests
+  and remote push status separate. See [tools/mobile-build-and-size.md](tools/mobile-build-and-size.md).
 - Music and SFX pause in the background and during ads through one `AudioListener.pause` owner —
   [tools/audio.md](tools/audio.md).
 - Keep gameplay mechanics deterministic and testable where practical.

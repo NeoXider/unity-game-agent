@@ -78,6 +78,12 @@ can pass a component walk. Listener counts are not proof.
 input path. See [input-system.md](../tools/input-system.md) when changing input. Screenshots after an
 effect ends do not prove motion; use held/measured states from the Play Mode reference.
 
+For reskins, localization, progress and gestures use [UI regressions](../tools/ui-regressions.md).
+Derive routes from the visible controls. Reproduce the transition that creates stale state before
+checking a seeded save. Review cancellation and recovery as well as success. For Android delivery,
+check the [actual artifact](../tools/mobile-build-and-size.md#5c-verify-the-exact-apk-before-handoff)
+including requested signing and size. Record untested device paths explicitly.
+
 ## Release-Wide Player Pass (when requested or release risk warrants it)
 
 Apply relevant cases, not this entire list for every small feature:

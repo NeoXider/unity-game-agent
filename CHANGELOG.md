@@ -4,6 +4,22 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.14.0] - 2026-12-15
+
+### Added
+- [UI regressions](tools/ui-regressions.md) for icon destinations, safe-area centering,
+  localization, invalid drops and progression across page boundaries without reloading.
+- [APK checks](tools/apk-check.py) and [tests](tools/test-apk-check.py) for actual file size,
+  package, version, ABIs, alignment, CRC and requested signing state.
+
+### Changed
+- Separate Android packaging, BuildReport errors, device checks and remote push evidence.
+  Cover isolated build inputs, stall diagnosis, unsigned delivery and test certificate mistakes.
+- Check packed audio and atlas content, menu/game playlist boundaries and persistent mute settings.
+  Keep owner saves intact during first-run checks.
+
+---
+
 ## [3.13.1] - 2026-11-20
 
 ### Added
