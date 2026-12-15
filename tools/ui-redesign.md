@@ -1,0 +1,93 @@
+# Unity UI design and restyle pass
+
+Use this for a new visual direction, a full reskin, a release-wide review or repeated layout
+defects. For a small fix, use only the affected component and regression checks. Follow project
+constraints. Reuse an existing brief or write the missing decisions in [UI Brief](../templates/UI_BRIEF.md).
+
+## 1. Decide what the reference controls
+
+| Request | Preserve | Validate |
+|---|---|---|
+| New original art in a reference style | Lighting, material, shape family, edge softness, mood and hierarchy. Invent new silhouettes, labels, patterns and illustrations. | Compare the family at actual play size. Check readability, identity and consistency on the game background. |
+| Faithful rendering of an approved screen | Approved composition, geometry, typography, assets and state. Use authorized source art. | [Region comparison](asset-restyle.md) on matching captures plus real interaction tests. |
+| Existing game needs polish | Its rules, save format, intended navigation, terminology and established visual language. | Before/after on the same troublesome states, including alternate paths and cancellation. |
+
+Separate the reference for appearance from the GDD's behavior and layout requirements. Record
+which one owns each contested decision. Follow explicit updates from the owner. When a style
+frame is supplied, use it directly. Do not require another round of concepts or copy literal
+products from it. Keep private reference material local unless the owner authorizes sharing.
+
+## 2. Establish the baseline and component family
+
+- Trace the route from the actual startup scene through the live canvas or panel. Include prefab
+  variants, runtime-created windows, pooled cells, addressable content and overlays hidden at
+  startup. Locate the real font/material, icon binding, input handler and localization source.
+  Compare disk and loaded references before replacing anything. Check that the selected build
+  uses this scene and these assets.
+- Pull a few measurable rules from the reference. Record the design frame and safe margins, text
+  sizes at play scale, row rhythm, corners, bevels, lighting direction, shadow footprint and accent
+  use. Identify the primary action, secondary actions and navigation. In a busy board, quiet the
+  background so the interactable silhouettes stand out. Check in grayscale and at phone size.
+- Establish one example per repeated family on a **real playable screen** before mass editing:
+  one full gameplay composition, a dense home or shop, and a difficult modal. For a product shelf,
+  include the busiest board, a back row, two similar items, a selected item and a locked slot.
+  Work through one difficult translation and a short viewport first. Fix the shared cause before
+  propagating the pattern. This is an internal check unless the owner asked for approval.
+- Keep a reversible source-to-runtime map. Preserve stable IDs, pivots, Pixels Per Unit, borders,
+  slice names, references and sorting unless a measured change is required. A new export folder
+  alone does not switch the game. Keep source masters, previews and retired art out of runtime
+  loading paths where appropriate. Search for old keys and verify the actual loaded sprites.
+
+## 3. Compose and polish
+
+| Surface | Decisions and visible failure checks |
+|---|---|
+| Background and board | Specify cover, crop or contain by layer. Extend decorative bleed independently of the safe UI. Verify no exposed edge, stretched focal subject, baked label or ghost under a moving object. Keep the shelf contact line consistent while objects move. |
+| Product sprites | Compare the alpha silhouette, common baseline, perspective, light direction and shadow on light, dark and gameplay backgrounds. Inspect the smallest actual footprint and near-neighbour pairs. Fail clipped edges, color-only distinctions and recognizability that relies on text. If requested, deliver individual transparent files, manifest and contact sheet separately from runtime atlases. |
+| Buttons and toggles | Draw a shared frame with stable borders. Keep hit area, visual surface and icon as separate layers. Match the visible glyph mass and baseline. Reserve room for mute strikes, checkmarks, badges and counts. Use position or shape as well as color for state. Compare Settings and Pause side by side. |
+| Dialogs | Compute the usable parent first. Compose header, close affordance, scrollable content and pinned actions inside one root. Reserve symmetric space around a centred title for the close action. Allow for the ribbon, margins and shadows when checking visual balance. Block taps through the dimmer, including during transitions. Dismiss only the intended layer and restore the correct page and focus. |
+| Text | Use live localized labels. Separate heading, body, reward number and button styles. Check glyphs, outline and fallback materials with actual values. Reserve numeric width for the largest counter. Reflow or grow the container before shrinking below the readable minimum. Never silently ellipsize an action, price or level number. |
+| Motion | Inspect start, midpoint, settled state and interruption. Separate the layout owner from press/entrance animation. Visual effects must return position, scale, tint, alpha, selection and raycasts to a valid state. A reused cell must look correct the second time. |
+
+A unique illustration can have a bespoke composition. Move repeated layout decisions to existing
+shared controls, style classes, theme assets or a single layout helper. Avoid accumulating screen-
+specific offsets to hide an error in the common safe frame. For UI Toolkit inspect resolved geometry
+after layout and the actual picked element. For uGUI see [UiProbe.cs](UiProbe.cs) below.
+
+## 4. Review the whole requested flow
+
+1. Plan the required states **before capture**. Include normal, empty, long-value, disabled, locked,
+   completed, first-run and returning states where relevant. Include active motion and settled frames
+   separately. Check the target form factors and languages, especially a narrow phone, asymmetric
+   cutout, tablet and the longest supported strings. Document omissions. Keep the approved baseline.
+2. Follow [capture guidance](ui-screenshot-truth.md) and [player regressions](ui-regressions.md).
+   Capture production scale. Reopen after scene reload and check the built target when requested
+   and available. Verify the actual action, landing state and return path for each visible icon.
+3. Review at two scales. A contact sheet exposes inconsistent hierarchy, palette, offsets and icon
+   weights. Actual-size inspection exposes halos, broken slices, clipped glyphs and price collisions.
+   Review the pressed, muted, selected and disabled variants. Record each issue with a failing route
+   and evidence. Rerun every affected consumer when changing a shared frame.
+4. Use [the review manifest](ui-review.md) for multi-screen work when useful. A static render,
+   screenshot count or diff score alone cannot certify interaction, visual polish or device support.
+   Report what ran and where, with links to the relevant before/after and remaining gaps.
+
+## Optional uGUI checks in Play Mode
+
+Copy [UiProbe.cs](UiProbe.cs) into the project's **test assembly only** if it already references
+uGUI and TMP. Pass the actual live objects after layout and entrance motion settle. Example:
+
+```csharp
+UiProbe.Inside(closeRect, Screen.safeArea);
+UiProbe.Centered(cardRect, UiProbe.Bounds(safeFrame), tolerance: 2f);
+UiProbe.AlignedRow(2f, soundRect, vibrationRect, musicRect);
+UiProbe.TextFits(title, minFontSize: 28f);
+UiProbe.Hit(storeButton, UiProbe.Bounds(basketIcon).center);
+```
+
+Import `UnityGameAgent.Tests`. The optional [contract tests](UiProbeTests.cs) belong in an
+isolated Play Mode test assembly with an empty test scene. Run `UnityGameAgent.Tests.UiProbeTests`.
+Use project tolerances, intentional equal-size rows in left-to-right
+order and a known camera on the primary display. Check tap points inside each visible affordance.
+These assertions detect geometry, TMP overflow and occlusion. They do not measure icon alpha,
+glyph contrast, clipping by every mask or click results. Follow with real input and assert the
+destination. Never save test helpers into gameplay scenes or ship them with the player.

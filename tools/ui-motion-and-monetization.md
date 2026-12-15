@@ -49,40 +49,18 @@ real buttons (map markers, debug toggles).
   finger was down when the page closed. Otherwise a button pressed during a page switch comes back
   small ("sticky scale").
 
-## 4. Reveal order: read order first, the ad offer last, the exit later still
+## 4. Result screens and optional offers
 
-A result screen (Win, Gift, Daily reward, Time's Up) reveals in the order the player should read it,
-and the order itself is the monetisation design:
-
-```
-1. Headline (BRILLIANT! / TIME'S UP)                    0.00 s
-2. What was earned (coins roll up, icons pop)            ~0.3 s
-3. Progress cards (bars fill as each card arrives)       ~0.6 s
-4. Rewarded / IAP offer (x2 coins, Continue for video)   ~1.0 s  <- attention loop starts here
-5. Plain exit (Next / No thanks / Close)                 ~1.0 s + DelayedDecline (1-2 s, tunable)
-```
-
-- **The paid or rewarded action appears before the free exit, and is visually heavier** (gold vs
-  green/plain, larger, with shine or a pulse). The free exit arrives after a tunable delay
-  (`DelayedDeclineSeconds` in the economy config) — never hide it entirely: stores reject dark
-  patterns, and a player who cannot leave uninstalls.
-- **Attention loop on the CTA only:** a slow scale breathe (1.0 → 1.04, 1.2 s yoyo) plus a shader
-  shine sweep. Use a *private material clone* so one button's shine does not animate every button
-  sharing the material, and **unscaled time** (Sprite Shaders Ultimate `_TOGGLEUNSCALEDTIME_ON` /
-  `UnscaledTimeSSU`) — result screens usually freeze `timeScale`, and a monetisation button that
-  stops shimmering there is exactly where the effect was bought for.
-- The shine follows availability: turn it off when the offer is consumed or unavailable (no ad
-  loaded, already doubled), and restore the original material — a disabled button that still
-  shimmers reads as broken.
-- Buttons are not pressable before they are visible (see §2), and each reward is **single-use per
-  showing**: a duplicate tap or a late second callback must not pay twice.
-- A replay with no reward still needs content: show one clear line ("ALREADY CLEARED") where the
-  reward was, and collapse the empty space instead of leaving a hole.
-- **On a plain win the free exit follows the offer by a heartbeat (about 0.12 s), not a pause.** A one
-  second gap before "Next Level" read as lag on every level; the offer still pops first, heavier, and the
-  exit pops right behind it. Keep multi-second delays for popups where declining loses an offer (Time's Up,
-  out of hints).
-- Everything happens at once outside Play Mode, so authoring in the editor shows the final layout.
+- Start with the outcome, then explain the earned reward and progress. Keep the primary action
+  stable as counters advance. Respect existing reveal timing, Back behavior and dismissal.
+- Take offer priority from the approved flow. A visual refresh alone gives no reason to delay
+  the free action or add ads. Keep exit and decline readable and easy to reach. Do not shift
+  controls beneath a pending tap. Show the real price or reward before accepting input.
+- When the brief calls for emphasis, isolate the effect on its own transform or material.
+  Stop it on disabled, consumed or unavailable states. At paused time scales use an appropriate
+  clock and verify interruption, reopening, cancellation and repeated taps.
+- Preserve test stubs and offline mode where specified. Confirm once-only rewards and no balance
+  change on cancellation. Check both the initial result and an already-claimed replay.
 
 ## 5. Reward flights ("coins fly into the counter")
 
@@ -116,8 +94,8 @@ The flight is the reward. Rules:
 
 ## 7. What to verify (and how)
 
-- Drive the page open, then **hold time** (`Time.timeScale = 0` or pause the editor) at 0.1 s,
-  0.5 s, 1.0 s and 2.0 s and capture each: the order is visible only across frames. A screenshot
+- Capture the page at the start, during the transition and after settling. Pause the actual
+  animation clock or sample rendered frames. Unscaled tweens continue with timeScale zero. A screenshot
   after the animation finished proves nothing (see [playmode-qa-automation.md](playmode-qa-automation.md)).
 - Tap each button at its centre *during* the entrance through `EventSystem.RaycastAll`: an invisible
   item must not be hit.

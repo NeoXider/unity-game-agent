@@ -4,6 +4,8 @@ Use the cases affected by the change. Put the evidence in the existing QA brief.
 records the starting save, visible cue, action, expected result, observed result, device or viewport,
 locale and capture. Tag states that were inspected visually separately from driven transitions.
 
+For a full [redesign](ui-redesign.md), record [required states and actual coverage](ui-review.md) separately.
+
 ## Test what the player sees
 
 - Before wiring a reskin, map the visible artwork and caption to a destination. Review every

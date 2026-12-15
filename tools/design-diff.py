@@ -1,11 +1,11 @@
 """Pixel comparison of a game screenshot against the approved design mockup.
 
 usage: python design-diff.py <shot.png> --ref <approved.png> [--regions regions.json] [--size 900x1600]
-                              [--out Docs/Screenshots/Restyle/diff] [--skip name1,name2]
+                              [--out Docs/QA/restyle/diff] [--skip name1,name2]
 
 regions.json: [["best_plaque", 100, 25, 435, 200], ...]  (name, x0, y0, x1, y1 in --size coordinates).
 Without --regions the built-in block-puzzle layout below is used. Both images are brought to --size. For every region it reports:
-  shift  - offset of the region content found by phase correlation (px, dx/dy); misplaced elements show up here
+  shift  - offset of the region content found by template matching (px, dx/dy); misplaced elements show up here
   mae    - mean absolute RGB difference after aligning (0..255); wrong colors/materials show up here
   ssim   - structural similarity of the aligned grayscale (0..1); wrong shapes/textures/fonts show up here
 A region passes when |shift| <= 3 px, mae <= MAE_MAX and ssim >= SSIM_MIN. Exit code 1 when any region fails.
@@ -43,6 +43,11 @@ def load(path):
     im = cv2.imread(path, cv2.IMREAD_COLOR)
     if im is None:
         raise SystemExit("cannot read " + path)
+    height, width = im.shape[:2]
+    # Permit integral rounding at export. Never stretch a tablet into a phone.
+    if abs(width * H - W * height) > max(W, H):
+        raise SystemExit(f"{path}: {width}x{height} does not match {W}x{H} aspect. "
+                         "Capture the same layout or use a separate reference and region plan.")
     return cv2.resize(im, (W, H), interpolation=cv2.INTER_AREA)
 
 
@@ -70,6 +75,9 @@ def region_shift(ref_g, shot_g, box):
         return 0, 0
     res = cv2.matchTemplate(b, a, cv2.TM_CCOEFF_NORMED)
     _, _, _, loc = cv2.minMaxLoc(res)
+    # Repeated cells often have equal maxima. Prefer the expected position on ties.
+    if res[y0 - Y0, x0 - X0] >= res[loc[1], loc[0]] - 1e-6:
+        return 0, 0
     dx = loc[0] - (x0 - X0)
     dy = loc[1] - (y0 - Y0)
     return int(dx), int(dy)
@@ -81,6 +89,8 @@ def main():
     def opt(name, default):
         if name in argv:
             i = argv.index(name)
+            if i + 1 >= len(argv) or argv[i + 1].startswith("--"):
+                raise SystemExit(f"Missing value for {name}")
             v = argv[i + 1]
             del argv[i:i + 2]
             return v
@@ -95,8 +105,20 @@ def main():
     if regions_path:
         import json
         REGIONS = [tuple(r) for r in json.load(open(regions_path, encoding="utf-8"))]
-    out = opt("--out", "Docs/Screenshots/Restyle/diff")
+    out = opt("--out", "Docs/QA/restyle/diff")
     skip = set(filter(None, opt("--skip", "").split(",")))
+    if len(argv) != 1 or min(W, H) < 1:
+        raise SystemExit("Supply one shot path, valid options and a positive --size WxH.")
+    names = set()
+    for r in REGIONS:
+        if len(r) != 5 or not isinstance(r[0], str) or not r[0].strip() or r[0] in names:
+            raise SystemExit(f"Invalid or duplicate region: {r!r}")
+        name, left, top, right, bottom = r
+        if not (all(type(v) is int for v in r[1:]) and 0 <= left < right <= W and 0 <= top < bottom <= H):
+            raise SystemExit(f"Region {name} is outside {W}x{H} or empty.")
+        names.add(name)
+    if not names - skip or skip - names:
+        raise SystemExit("Check --regions and --skip: need an active region and no unknown skipped names.")
     shot_path = argv[0]
     os.makedirs(out, exist_ok=True)
     ref, shot = load(ref_path), load(shot_path)
@@ -128,12 +150,19 @@ def main():
 
     blend = cv2.addWeighted(ref, 0.5, shot, 0.5, 0)
     heat = cv2.applyColorMap(np.clip(np.abs(ref.astype(np.int16) - shot.astype(np.int16)).mean(axis=2) * 3, 0, 255).astype(np.uint8), cv2.COLORMAP_INFERNO)
-    cv2.imwrite(os.path.join(out, stem + "_blend.png"), blend)
-    cv2.imwrite(os.path.join(out, stem + "_heat.png"), heat)
+    def save(suffix, image):
+        path = os.path.join(out, stem + suffix)
+        if os.path.realpath(path) in (os.path.realpath(shot_path), os.path.realpath(ref_path)):
+            raise SystemExit("Refusing to overwrite an input image.")
+        if not cv2.imwrite(path, image):
+            raise SystemExit("Could not write " + path)
+
+    save("_blend.png", blend)
+    save("_heat.png", heat)
     if crops:
         width = max(c.shape[1] for c in crops)
         crops = [cv2.copyMakeBorder(c, 0, 0, 0, width - c.shape[1], cv2.BORDER_CONSTANT, value=(30, 30, 30)) for c in crops]
-        cv2.imwrite(os.path.join(out, stem + "_crops.png"), np.vstack(crops))
+        save("_crops.png", np.vstack(crops))
     print("RESULT", "PASS" if not failed else "FAIL " + ",".join(failed))
     return 1 if failed else 0
 

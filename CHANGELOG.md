@@ -4,6 +4,23 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.15.0] - 2026-12-15
+
+### Added
+- Codex skill interface metadata, English and Russian discovery terms and role-specific UI guidance.
+- [Redesign workflow](tools/ui-redesign.md) and a stack-neutral UI brief covering style direction,
+  shared components, representative compositions, responsive behavior and broad rollout.
+- [Play Mode assertions](tools/UiProbe.cs) for uGUI/TMP and a [local HTML review sheet](tools/ui-review.md)
+  that compares planned states with actual captures and checks named NUnit results.
+
+### Changed
+- Preserve product behavior in visual-only work, including offer hierarchy and exit timing.
+- Separate original art direction from pixel matching. Region checks reject incompatible aspect
+  ratios, empty plans, invalid crops, unknown exclusions and failures writing evidence.
+- Keep an exact aligned match when a repeated cell gives several equal template scores.
+
+---
+
 ## [3.14.0] - 2026-12-15
 
 ### Added

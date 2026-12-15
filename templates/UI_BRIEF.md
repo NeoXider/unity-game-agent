@@ -1,69 +1,40 @@
-# UI Brief
+# UI brief
 
-Short UI Toolkit brief (UXML/USS).
+Fill only the affected sections. Reuse existing GDD and design decisions. This is a working
+plan for uGUI/TMP, UI Toolkit or the existing game stack.
 
----
+## Scope and visual direction
 
-## Source
+- Player goal and first visible action:
+- Approved reference(s), owner, revision and permitted use:
+- Reference controls: style only / exact approved layout / selected components
+- Preserve: game rules, save IDs, controls, copy, existing art or other requirements
+- Change: named defects, visual targets, new content and excluded scope
+- Stack, startup scene, runtime view factory and active build profile:
+- Device, orientation, viewport, safe insets and localization requirements:
 
-| Field | Value |
-|-------|--------|
-| Design ref | [yes / no] |
-| Source | [screenshots / site / exported mockup / spec / other] |
-| Link | [URL or —] |
-| UI Quality Mode | [quick / standard / production] |
+## Screen inventory
 
-> Prototype → quick; Standard/Fast → standard; Pro → production.
+| Visible route and starting save | State and primary action | Destination / Back | Required profile and locale | Reference / before |
+|---|---|---|---|---|
+| [entry and trigger] | [normal / edge state] | [observable result] | [width × height, insets, locale] | [source] |
 
----
+## Shared visual rules
 
-## Screens
+| Family | Reference measurement or decision | Runtime owner | Acceptance |
+|---|---|---|---|
+| Background and board | [crop, bleed, contrast, contact line] | [scene / panel] | [smallest screen] |
+| Typography | [licensed face, fallback, size floor, outline] | [style / material] | [longest string, digits] |
+| Icons and buttons | [visible bounds, gutters, hit area, feedback] | [shared control] | [normal, pressed, muted, disabled] |
+| Modal | [safe parent, padding, title, dismiss, footer] | [shared frame] | [centre, wrapping, input blocking] |
+| Objects | [scale, silhouette, pivot, light, shadow] | [sprite set / atlas] | [actual play size, selected, returned] |
 
-| Screen | Goal | Key elements |
-|--------|------|--------------|
-| MainMenu | Start, nav | PlayButton, SettingsButton |
-| GameplayHUD | Game info | ScoreLabel, HpBar, PauseButton |
-| Pause | Pause | ResumeButton, ExitButton |
+## Pilot and rollout
 
----
+- Representative live screen, dense state and difficult modal:
+- Motion start, midpoint, final and interruption behavior:
+- Artwork source → runtime asset → consumers, including hidden variants:
+- Critical defect that must fail before the fix:
+- Review plan, measurable tolerances, device checks and remaining gaps:
 
-## Visual style
-
-- Colors: [primary, secondary, accent, bg, text]
-- Typography: [font, sizes]
-- Spacing / grid: [rules]
-- Radius / borders / shadows: [rules]
-
----
-
-## Component states
-
-| Component | Normal | Hover | Pressed | Disabled |
-|-----------|--------|-------|---------|----------|
-| PrimaryButton | [...] | [...] | [...] | [...] |
-
----
-
-## Interactions
-
-| Screen | Action | Result |
-|--------|--------|--------|
-| MainMenu | Play | → Gameplay |
-| GameplayHUD | Pause | Open Pause |
-
----
-
-## Assets
-
-| Asset | Type | Source | Path |
-|-------|------|--------|------|
-| IconCoins | PNG | Mockup | Assets/_source/UI/Icons/IconCoins.png |
-| ButtonBg | Sprite | Generated | Assets/_source/UI/Sprites/ButtonBg.png |
-
----
-
-## Fallback (no refs)
-
-- Base UI: MainMenu + GameplayHUD + Pause/GameOver.
-- Light text on dark background; default font.
-- Document assumptions here before implementation.
+Use the existing QA brief for outcomes. Keep raw captures separate from the design spec.

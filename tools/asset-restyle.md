@@ -6,15 +6,14 @@ owner, the last two measured and accepted. Follow the measured path from the sta
 
 ## 1. Pick and freeze one reference
 
-- Generate variants from a real game screenshot (ChatGPT Images through the Web Search Neo macro
-  `chatgpt_images.py`, all variants in ONE chat, prompt starts with "Use ONLY the newly attached
-  screenshot as the base image"). Keep layout and block positions identical across variants so they
-  compare cleanly; put prompts next to the images.
-- The owner approves exactly one image. Save it in the repo (e.g. `Docs/Screenshots/<Design>/approved-game.png`)
-  and link it from the spec. Features drawn on the mockup but not implemented (boosters, banner) are
-  decided explicitly: hidden, or shown disabled (dimmed, count 0, not interactable).
-- The approved image is the acceptance standard. "Similar style" is not acceptance; the owner will
-  reject look-alikes (round 1-3 here: right palette, wrong frame, flat brass, no shadows, wrong font).
+- First classify the [requested redesign](ui-redesign.md). This guide covers an approved layout.
+  For style-only references, derive the visual rules and create original assets. Never cut out
+  items that the owner asked you to replace with new designs.
+- Reuse the owner's approved image and design state when available. Create concept variants only
+  if the direction is unresolved and the request calls for exploration. Use approved tools and
+  keep private source images local unless the owner authorized transfer.
+- Record the chosen target for each state. Where multiple screenshots document different states,
+  keep their distinct roles. Resolve missing features through the GDD or existing requirements.
 
 ## 2. Measure, do not eyeball
 
@@ -22,16 +21,18 @@ Use [design-diff.py](design-diff.py) on a capture whose game state equals the mo
 tray, scores, progress). Make the capture fixture reproduce that state before anything else.
 
 ```bash
-python tools/design-diff.py Docs/Screenshots/Restyle/after/game.png \
-  --ref Docs/Screenshots/MVPDesign/approved-game.png --regions regions.json --skip boosters
+python tools/design-diff.py Docs/QA/restyle/after/game.png \
+  --ref approved-game.png --regions regions.json --out Docs/QA/restyle/diff
 ```
 
-- Per region: shift (template match), MAE and SSIM. Pass = shift <= 3 px, MAE <= 14, SSIM >= 0.80.
+- Supply project-specific regions and a matching viewport. The bundled defaults (shift <= 3 px,
+  MAE <= 14, SSIM >= 0.80) are one project's starting values. Validate tolerances against known
+  good and bad frames. Different aspect ratios need their own layout expectations.
   It also writes a 50/50 blend, a heatmap and `reference | shot` crops per region.
 - Regions cover every element: plaques, buttons, progress, frame top/left/bottom, cells, tray, and three
   background strips. Without regions you only get one blurry global number.
-- Self-check: the reference against itself must PASS; the old art must FAIL everywhere. Record both
-  tables ("before" vs "after") in the comparison doc.
+- Self-check with an identical frame and a known defect. The affected region must fail. Unchanged
+  regions can legitimately pass both times. Review excluded and moving elements separately.
 - Freeze the tool and thresholds; workers may read it, not edit it. The coordinator reruns it on the
   final capture independently of the worker's report.
 - The metric covers only screens that have a mockup. Every other page gets 100 % crops (step 6).
@@ -120,10 +121,9 @@ the same pieces cover the patches.
   borders, compressed borders, and textures that must tile. Acceptance is an empty list in Edit and Play Mode.
 - Replacing a texture with a different size: if the sprite is `spriteMode: 2` (Multiple), the `.meta` keeps
   the old explicit rect (144x144 kept showing only a corner of a 512 texture). Update the rect or the sprite.
-- Popups share one frame language with the main screen (same thick rail and corner plates as the board
-  frame), polished brass buttons from the plaque material, serif titles and button labels.
-- Content keeps >= 16-24 px from the inner frame; titles auto-size or wrap and never run under the close
-  button; one close-button rule for all popups; a stacked popup hides or dims the panel under it.
+- Derive modal materials, type, close placement and content margins from the current game's
+  shared controls. Reserve space for both title and close action. Check the visible header and
+  footer as well as the root centre, and block input behind the topmost dialog.
 - Coordinator review: 100 % crops of every popup's corners and buttons, all pages in one pass, one
   consolidated defect list to the worker. Piecemeal fixes from the owner's screenshots are a review failure.
 
@@ -143,11 +143,11 @@ the same pieces cover the patches.
 
 ## 8. Orchestration that kept the pace
 
-- One worker in one session for the whole restyle (resume, never restart); the coordinator owns review,
-  metrics, docs and git. A Codex `gpt-6.2-sol` `ultra` worker used ~1-2 % of a weekly limit per round.
+- Keep the same visual decisions and baseline across review rounds. Reuse the assigned
+  implementation and QA owners where available. Record changes to the target explicitly.
 - Every round's brief names: the measure and its pass line, owned files, files that must keep their SHA-256
   (owner's uncommitted edits), "no commit", and the evidence to return (diff table, audit list, crops).
 - Keep a notes file updated after every step so a crash (it happened: `0xC0000409` under memory pressure)
   resumes without loss.
-- Deliverables: `Docs/RESTYLE_COMPARISON.md` with before/after per page, the diff tables, stage palettes,
-  close-ups, checks run and not run, open risks; screenshots in `Docs/Screenshots/Restyle/{before,after,review,diff}`.
+- Keep before/after links, comparisons, checks and remaining gaps in the project QA brief. Store
+  raw evidence in the [QA artifact location](playmode-qa-automation.md).

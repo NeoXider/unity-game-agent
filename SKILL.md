@@ -1,8 +1,8 @@
 ---
 name: unity-game-agent
-description: "Build, fix and verify Unity games, gameplay, scenes, UI and assets; resume tracked projects or run focused feature work. Reuse existing project and package systems before custom code, and use live MCP capabilities for Editor operations."
+description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.14.0
+  version: 3.15.0
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -191,7 +191,9 @@ and QA policy always still apply. To add a pattern, see [patterns/README.md](pat
 - UI motion, reveal order, monetisation priority, reward flights: [tools/ui-motion-and-monetization.md](tools/ui-motion-and-monetization.md)
 - Shaders and VFX (recommended libraries, custom UI shader checklist, atlas UV caveat): [tools/shaders-and-vfx.md](tools/shaders-and-vfx.md)
 - Audio (generate → source → ask, import settings, pause in background/ads): [tools/audio.md](tools/audio.md)
-- Reskins, navigation, localization, stale progression, rejected gestures and full UI reviews: [tools/ui-regressions.md](tools/ui-regressions.md)
+- Interface quality or redesign: start with [tools/ui-redesign.md](tools/ui-redesign.md).
+  Use [player regressions](tools/ui-regressions.md), [uGUI checks](tools/UiProbe.cs) and
+  [review sheets](tools/ui-review.md) for affected screens.
 - Android artifact size, atlas checks, build stalls, signing intent and Git handoff: [tools/mobile-build-and-size.md](tools/mobile-build-and-size.md) and [tools/apk-check.py](tools/apk-check.py)
 - Meta progress map (stops on a painted road, HUD obstacles, crops): [tools/meta-progress-map.md](tools/meta-progress-map.md)
 - Several agents in one Editor (default for multi-agent work), adapter rules for MCP for Unity and the Unity CLI, several projects on one machine: [tools/shared-editor.md](tools/shared-editor.md), [tools/editor-broker.ps1](tools/editor-broker.ps1), package `unity-package/` ([README](unity-package/README.md))
@@ -563,6 +565,8 @@ Before closing any Unity-changing task:
   suites at integration/release milestones or when the blast radius justifies them. If tests cannot
   run, mark verification `degraded` and explain why.
 - For unavailable/failing tooling, make at most two serious attempts, then record the blocked check, evidence and owner/action. Continue only unrelated safe work; missing/empty/unsupported tests are not a pass.
+- Count reviewed states and profiles separately from screenshot files. Check actual pixel dimensions,
+  duplicate evidence and copied references. A reviewer must inspect the rendered content.
 - For screenshot evidence, capture, review, and link the image. Screenshots must be nonblank, correctly framed, and show the expected state. A screenshot taken after an animation/effect finished is not evidence that it played — hold the state or read the value.
 - Rerun failed/affected checks after fixes. Cite unaffected evidence with its source revision, checked scope/environment and why the changed diff cannot invalidate it; rerun when uncertain. State any required checks still unverified.
 - For mechanics, verify runtime state, inputs/outputs, reset/restart, pause/time scale when relevant, scene reload behavior, and object lifecycle.
@@ -597,25 +601,29 @@ Docs rules:
 - For tracked standard/pro work, use one concise brief with Developer and QA owner sections under the resolved docs root. Separate Feature/Task/QA/QA_AGENT records are explicit expanded tracking, not a prerequisite for independent QA.
 - `DEV_STATE.md` stays small and current.
 - `DEV_LOG/iteration-NN-YYYYMMDD-HHMM.md` uses datetime in the filename.
-- Screenshots go under `Docs/Screenshots/iter-NN/`.
+- Keep raw run artifacts in the project QA location (default `Docs/QA/<date>-<feature>/`). Link selected evidence per the [QA storage rules](tools/playmode-qa-automation.md).
 - Record NeoxiderTools and library decisions in `DEV_PROFILE.json` and `AGENT_MEMORY.md`.
 
 ## UI, Libraries, And Architecture
 
+- For a redesign, identify which references define style, exact geometry and behavior. Prove a
+  representative live screen and difficult popup before scaling shared changes to other pages.
+  Verify the visible entry point through its destination and return. For an all-screen request,
+  compare planned states to actual coverage and report missing states and device profiles.
 - Detect existing UI stack before choosing one. Do not mix UI Toolkit and uGUI in the same screen unless migrating.
 - For UI Toolkit runtime UI on Unity 6.5+, prefer the `PanelRenderer` profile (`PanelRenderer` supersedes `UIDocument` for new runtime UI; supports USS filters and `-unity-material`/UI Shader Graph): [project-profiles/ui-toolkit/README.md](project-profiles/ui-toolkit/README.md). On Unity 6.4 and earlier, or for existing `UIDocument` screens, keep `UIDocument` unless migrating intentionally.
-- Use TextMeshPro for uGUI text; never use legacy `UnityEngine.UI.Text`.
+- Prefer TextMeshPro for new uGUI text. Include legacy labels in existing localization and visual checks. Scope migrations separately.
 - Use null-safe UI references, especially in tests and no_ui mode.
 - Separate UI view updates from game rules.
 - Respect the existing input stack. New mobile projects use the Input System only; Android Back
   needs two channels (every keyboard's Escape + `Application.wantsToQuit`) and minimises on the root
   menu — see [tools/input-system.md](tools/input-system.md).
-- Mobile/casual screens are not done without motion: page transition, staggered entrance with
-  blocked raycasts until visible, press feedback on every button, rewards that fly into their
-  counter, and a reveal order in which the rewarded/paid offer is shown before the free exit and
-  carries the attention effect — [tools/ui-motion-and-monetization.md](tools/ui-motion-and-monetization.md).
-- Choose cover vs fit-to-height per surface; a map or page must not scroll on an axis nobody asked
-  for. Check every UI round at 1290×2796, 1080×2400, 1080×1920 and 1536×2048.
+- For mobile screens, check transitions, input blocking, press feedback and reward destinations.
+  Preserve the intended offer and exit behavior on reskins. Derive action priority and timing
+  from product requirements. See [tools/ui-motion-and-monetization.md](tools/ui-motion-and-monetization.md).
+- Choose cover, contain and scroll axes per surface. Follow the supported device matrix. For
+  portrait releases include a short phone, tall notched phone and tablet when supported.
+  Record the actual viewport and safe area. Do not extrapolate a single capture to every profile.
 - For requested builds, audit live player settings and verify the actual delivered artifact against
   the requested format, size and signing state. Keep build success, reported errors, device tests
   and remote push status separate. See [tools/mobile-build-and-size.md](tools/mobile-build-and-size.md).
@@ -680,8 +688,7 @@ Docs rules:
   the same editor.
 - "Restore" player settings (bundle id, product name, company, splash) from git when the editor's live
   values differ — that difference is usually the owner's newer intent; ask.
-- Let a result screen show the free exit before, or as prominently as, the rewarded/paid offer — or
-  hide the exit entirely.
+- Change monetization priority, delay dismissal or move a paid action under a pending tap during a visual-only task.
 - Put sprites drawn with UV-dependent shader effects into a sprite atlas without passing the sprite's
   UV rect to the shader.
 - Place map markers from colour masks instead of a hand-traced route verified by crops.

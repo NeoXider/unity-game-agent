@@ -51,6 +51,8 @@ After a request, keep working on the rest of the task; idle waiting is only for 
    Search the task-sized gap, then use/adapt the suitable option. Explicit from-scratch requests are
    recorded; tiny glue uses local discovery without an internet exercise.
 3. Implement; add only a narrow driver or focused regression that proves a named outcome/contract.
+   For a redesign, test [a representative composition](../tools/ui-redesign.md) before applying
+   shared assets widely. Verify the live prefab or runtime binding, plus disabled and reused cells.
    For changed UI, check the [affected player paths](../tools/ui-regressions.md), including
    runtime-created controls. Recheck serialized bindings in the loaded scene after a reload.
    If they disagree with disk, preserve pending Editor edits and resolve the discrepancy before

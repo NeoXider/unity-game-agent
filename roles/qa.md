@@ -79,6 +79,10 @@ input path. See [input-system.md](../tools/input-system.md) when changing input.
 effect ends do not prove motion; use held/measured states from the Play Mode reference.
 
 For reskins, localization, progress and gestures use [UI regressions](../tools/ui-regressions.md).
+For a broad review, freeze the [planned states and profiles](../tools/ui-review.md) first.
+Use [UiProbe](../tools/UiProbe.cs) where applicable. Compare the full set and inspect originals
+at 100%. Test the shared component in its other consumers after a fix. Keep generated evidence
+checks distinct from your visual judgment and the actual interaction outcome.
 Derive routes from the visible controls. Reproduce the transition that creates stale state before
 checking a seeded save. Review cancellation and recovery as well as success. For Android delivery,
 check the [actual artifact](../tools/mobile-build-and-size.md#5c-verify-the-exact-apk-before-handoff)

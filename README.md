@@ -207,6 +207,7 @@ These are implemented in the skill today.
 | Skill memory | Done | `SKILL_MEMORY.md`, `tools/append-skill-memory.ps1` |
 | Project bootstrap | Done | `setup_project.bat` |
 | Feature doc generator | Done | `tools/new-feature-docs.ps1` |
+| Unity UI design and redesign | Done | [Design pass](tools/ui-redesign.md), [brief](templates/UI_BRIEF.md), [Play Mode assertions](tools/UiProbe.cs), [HTML review](tools/ui-review.md) |
 | UI regressions after a reskin or language switch | Done | [Player paths and state checks](tools/ui-regressions.md) |
 | Android APK handoff | Done | [Size and signing checks](tools/mobile-build-and-size.md), [read-only verifier](tools/apk-check.py), [tests](tools/test-apk-check.py) |
 | Skill validation | Done | `tools/validate-skill.ps1` |

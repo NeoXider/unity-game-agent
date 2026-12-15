@@ -27,6 +27,10 @@ Use the **Device Simulator**, not the plain Game view — only the simulator app
 - Verify each written file by parsing the PNG `IHDR` for real width/height. A file that exists is not
   a file at the resolution you asked for.
 
+Compare actual capture dimensions against [the planned profiles](ui-review.md). A screenshot
+from Game view can document a specific state. Label it accurately and leave device or safe-area
+claims unverified until the corresponding target is exercised.
+
 ### Resolutions
 
 Shoot the primary device plus the extremes of the aspect range. For portrait mobile: a notched phone
@@ -93,8 +97,8 @@ Mode under each other, and every screenshot taken during the overlap is of an un
 
 ## Editor side effects to audit afterwards
 
-Builds and editor restarts mutate tracked files on their own. Check `git status` and revert what
-nobody asked for:
+Record dirty files before the run. Compare status and diffs afterwards. Restore only confirmed
+test-generated changes whose prior contents are known. Preserve pre-existing edits. Check these common changes.
 
 - `ProjectSettings/UnityConnectSettings.asset` — analytics `m_Enabled` flips `0 → 1`.
 - TMP fallback font asset lists getting cleared.

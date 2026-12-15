@@ -259,7 +259,7 @@ QA must not get stuck repeating the same failed verification path.
 For visual/UI/camera/gameplay-visible features:
 
 1. Capture screenshot during or after the driven scenario.
-2. Store it under `Docs/Screenshots/iter-NN/`.
+2. Store the raw capture under the QA artifact directory described below.
 3. Review it for nonblank output, correct scene/camera, readable UI, expected state, and no incoherent overlap.
 4. Link evidence once from the work brief; existing state/index records can link that brief.
 
