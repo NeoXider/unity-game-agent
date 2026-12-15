@@ -160,6 +160,29 @@ function Invoke-Cli([string[]]$CliArgs, [int]$Expect = 0, [string]$Root = $proje
     return ($output -join "`n")
 }
 
+# Freeze heartbeat and queue-duration checks. A child process on a busy build host can
+# take longer to launch than the 15 s live window. Exercise the real CLI dispatcher
+# with the existing clock override and leave the other process/exit tests intact.
+function Invoke-FixedClockCli([string]$Command, [long]$At, [int]$Expect = 0, [switch]$Fix, [switch]$Json) {
+    $ProjectRoot = $project
+    $savedClock = $script:BrokerNowOverride
+    $script:BrokerNowOverride = $At
+    $lines = New-Object System.Collections.ArrayList
+    $code = 0
+    try {
+        Invoke-BrokerCli | ForEach-Object { [void]$lines.Add([string]$_) }
+    }
+    catch {
+        if ($_.Exception.GetType().Name -ne 'BrokerCliError') { throw }
+        $code = $_.Exception.Code
+        [void]$lines.Add($_.Exception.Message)
+    }
+    finally { $script:BrokerNowOverride = $savedClock }
+    $output = $lines -join "`n"
+    Assert-Broker ($code -eq $Expect) "$Command returned $code, expected $Expect`n$output"
+    return $output
+}
+
 function Set-FakeState([scriptblock]$Mutate) { [void](Invoke-BrokerUpdate $project { param($s, $ctx) & $Mutate $s; $ctx.save = $true }) }
 
 function Write-FakeEditor([hashtable]$Overrides = @{}) {
@@ -172,6 +195,7 @@ function Write-FakeEditor([hashtable]$Overrides = @{}) {
         adapters = @([ordered]@{ name = 'coplay-mcp'; present = $true; ok = $true; note = 'HTTP transport (many clients).' })
         lastError = '' }
     foreach ($key in $Overrides.Keys) { $editor[$key] = $Overrides[$key] }
+    $script:fakeHeartbeat = $editor.heartbeatMs
     $dir = Get-BrokerDir $project
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
     [IO.File]::WriteAllText((Join-Path $dir 'editor.json'), ($editor | ConvertTo-Json -Depth 10), $script:Utf8NoBom)
@@ -188,16 +212,16 @@ try {
     $nowMs = Get-BrokerNowMs
     [IO.File]::WriteAllText((Join-Path $registry 'a.json'), ([ordered]@{ projectPath = 'C:/Games/Alpha'; pid = $PID; unityVersion = '6000.6.0f1'; heartbeatMs = $nowMs; phase = 'idle'; sessionId = 'S1'; leases = 2; queuedJobs = 1; window = '' } | ConvertTo-Json))
     [IO.File]::WriteAllText((Join-Path $registry 'b.json'), ([ordered]@{ projectPath = 'C:/Games/Beta'; pid = $PID; unityVersion = '6000.3.14f1'; heartbeatMs = $nowMs - 3600000; phase = 'idle'; sessionId = ''; leases = 0; queuedJobs = 0; window = '' } | ConvertTo-Json))
-    $projects = Invoke-Cli @('projects')
+    $projects = Invoke-FixedClockCli projects $nowMs
     Assert-Broker ($projects -like '*live  C:/Games/Alpha*session S1*2 lease(s)*') "projects should list the live broker:`n$projects"
     Assert-Broker ($projects -like '*stale*C:/Games/Beta*') "projects should mark the stale broker:`n$projects"
     # doctor names only other live brokers: not stale ones and not the project itself.
     [IO.File]::WriteAllText((Join-Path $registry 'self.json'), ([ordered]@{ projectPath = $project.Replace('\', '/'); pid = $PID; unityVersion = '6000.6.0f1'; heartbeatMs = $nowMs; phase = 'idle'; sessionId = ''; leases = 0; queuedJobs = 0; window = '' } | ConvertTo-Json))
-    $previous = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-    $doctorText = (& $host_ -NoProfile -ExecutionPolicy Bypass -File $cli doctor -ProjectRoot $project 2>&1 | ForEach-Object { "$_" }) -join "`n"
-    $ErrorActionPreference = $previous
+    $doctorText = Invoke-FixedClockCli doctor $nowMs 9
     Assert-Broker ($doctorText -like '*1 other live broker(s) on this machine: C:/Games/Alpha.*') "doctor should name only the other live broker:`n$doctorText"
     Assert-Broker ($doctorText -notlike '*C:/Games/Beta*') "doctor must not list a stale broker:`n$doctorText"
+    $expired = Invoke-FixedClockCli projects ($nowMs + 15001)
+    Assert-Broker ($expired -like '*stale*C:/Games/Alpha*' -and $expired -notlike '*live  C:/Games/Alpha*') 'peer must expire when heartbeat stops'
     $env:UGA_PROJECT_ROOT = $project
     try {
         $previous = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
@@ -233,10 +257,10 @@ try {
     $statsText = Invoke-Cli @('stats')
     Assert-Broker ($statsText -like '*Jobs: 4 (1 failed*wait avg 10 s, max 25 s*') "stats text:`n$statsText"
     Assert-Broker ($statsText -like '*core*') "stats should list agents:`n$statsText"
-    $stats = (Invoke-Cli @('stats', '-Json')) | ConvertFrom-Json
+    $stats = (Invoke-FixedClockCli stats $tNow -Json) | ConvertFrom-Json
     Assert-Broker ($stats.current.avgWaitMs -eq 10000 -and $stats.current.queuePeak -eq 3) 'stats: current averages'
-    # 600 s of queue-time over a 10-minute segment, plus the seconds this test took.
-    Assert-Broker ([Math]::Abs($stats.current.avgQueue - 1.0) -lt 0.05) "stats: average queue should be about 1.0, got $($stats.current.avgQueue)"
+    # 600 s of queue-time over a fixed 600 s segment, independent of child startup time.
+    Assert-Broker ($stats.current.avgQueue -eq 1.0) "stats: average queue should be 1.0, got $($stats.current.avgQueue)"
     Assert-Broker ($stats.project.segments -eq 2 -and $stats.project.jobs -eq 10 -and $stats.project.queuePeak -eq 5) 'stats: project totals over history'
     [void](Invoke-Cli @('release', '-Agent', 'tb'))
 
@@ -350,14 +374,14 @@ try {
     $doctor = Invoke-Cli @('doctor') 9
     Assert-Broker ($doctor -like '*No live Editor heartbeat*') "doctor should flag a missing Editor:`n$doctor"
     Write-FakeEditor
-    $doctor = Invoke-Cli @('doctor')
+    $doctor = Invoke-FixedClockCli doctor $script:fakeHeartbeat
     Assert-Broker ($doctor -like '*READY*') "doctor should be ready:`n$doctor"
     Write-FakeEditor @{ adapters = @([ordered]@{ name = 'coplay-mcp'; present = $true; ok = $false; note = 'stdio transport: every new client disconnects the others.' }) }
-    $doctor = Invoke-Cli @('doctor') 9
+    $doctor = Invoke-FixedClockCli doctor $script:fakeHeartbeat 9
     Assert-Broker ($doctor -like '*stdio transport*') 'doctor should explain the stdio problem'
     Write-FakeEditor @{ settings = @([ordered]@{ name = 'EnterPlayModeOptions'; scope = 'project'; current = 'disabled'; desired = 'DisableDomainReload'; ok = $false; note = '' }) }
-    [void](Invoke-Cli @('doctor') 9)
-    $fixed = Invoke-Cli @('doctor', '-Fix') 0
+    [void](Invoke-FixedClockCli doctor $script:fakeHeartbeat 9)
+    $fixed = Invoke-FixedClockCli doctor $script:fakeHeartbeat -Fix
     Assert-Broker ($fixed -like '*Requested project settings*') "doctor -Fix should request project settings:`n$fixed"
     Assert-Broker ((Invoke-BrokerUpdate $project { param($s, $ctx) }).projectSettingsRequest -like 'P*') 'project settings request missing'
     Write-FakeEditor @{ unityVersion = '2022.3.10f1' }
@@ -392,19 +416,21 @@ try {
     $rounds = 4
     $workerScript = Join-Path $tempRoot 'stress-worker.ps1'
     [IO.File]::WriteAllText($workerScript, @'
-param([string]$Cli, [string]$Project, [string]$Name, [int]$Rounds, [string]$Shell, [string]$Log)
+# Keep eight isolated workers alive. Each invokes the real CLI script and checks
+# its exit code. The preceding race covers eight simultaneous cold CLI launches.
+param([string]$Cli, [string]$Project, [string]$Name, [int]$Rounds, [string]$Log)
 $ErrorActionPreference = 'Continue'
 foreach ($n in 1..$Rounds) {
-    $out = & $Shell -NoProfile -ExecutionPolicy Bypass -File $Cli take -Agent $Name -Resource "asset:Assets/Stress/$Name.asset" -ProjectRoot $Project 2>&1 | ForEach-Object { "$_" }
+    $out = & $Cli take -Agent $Name -Resource "asset:Assets/Stress/$Name.asset" -ProjectRoot $Project 2>&1 | ForEach-Object { "$_" }
     if ($LASTEXITCODE -ne 0) { Add-Content -LiteralPath $Log -Value "$Name take round ${n}: exit $LASTEXITCODE $($out -join ' | ')"; exit 11 }
-    $out = & $Shell -NoProfile -ExecutionPolicy Bypass -File $Cli release -Agent $Name -ProjectRoot $Project 2>&1 | ForEach-Object { "$_" }
+    $out = & $Cli release -Agent $Name -ProjectRoot $Project 2>&1 | ForEach-Object { "$_" }
     if ($LASTEXITCODE -ne 0) { Add-Content -LiteralPath $Log -Value "$Name release round ${n}: exit $LASTEXITCODE $($out -join ' | ')"; exit 12 }
 }
 exit 0
 '@)
     $stressLog = Join-Path $tempRoot 'stress.log'
     $workers = @(1..8 | ForEach-Object {
-        $p = Start-Process -FilePath $host_ -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$workerScript`"", '-Cli', "`"$cli`"", '-Project', "`"$project`"", '-Name', "worker$_", '-Rounds', $rounds, '-Shell', $host_, '-Log', "`"$stressLog`"") -PassThru -WindowStyle Hidden
+        $p = Start-Process -FilePath $host_ -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$workerScript`"", '-Cli', "`"$cli`"", '-Project', "`"$project`"", '-Name', "worker$_", '-Rounds', $rounds, '-Log', "`"$stressLog`"") -PassThru -WindowStyle Hidden
         [void]$p.Handle
         $p
     })

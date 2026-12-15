@@ -13,6 +13,9 @@ All notable changes to this skill are documented here.
   package, version, ABIs, alignment, CRC and requested signing state.
 
 ### Changed
+- Stagger broker lock retries under load. Test heartbeat expiry and queue averages with the
+  existing clock override. Keep the eight-process cold race and run the subsequent 64 updates
+  inside eight independent worker shells.
 - Separate Android packaging, BuildReport errors, device checks and remote push evidence.
   Cover isolated build inputs, stall diagnosis, unsigned delivery and test certificate mistakes.
 - Check packed audio and atlas content, menu/game playlist boundaries and persistent mute settings.

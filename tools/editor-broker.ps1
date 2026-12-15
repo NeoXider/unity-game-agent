@@ -535,6 +535,8 @@ function Enter-BrokerLock([string]$Dir, [int]$TimeoutMs = 30000) {
     if (-not (Test-Path -LiteralPath $Dir)) { New-Item -ItemType Directory -Path $Dir -Force | Out-Null }
     $file = Join-Path $Dir 'state.lock'
     $timer = [Diagnostics.Stopwatch]::StartNew()
+    $delayMs = 15
+    $jitter = $null
     while ($true) {
         $stream = $null
         try {
@@ -548,7 +550,13 @@ function Enter-BrokerLock([string]$Dir, [int]$TimeoutMs = 30000) {
             if ($stream) { $stream.Dispose() }
             if ($reason -isnot [System.IO.IOException]) { throw }
             if ($timer.ElapsedMilliseconds -ge $TimeoutMs) { Stop-Broker 'Broker state stayed locked; retry. Never delete state.lock while an Editor runs.' 6 }
-            Start-Sleep -Milliseconds 15
+            # Keep competing CLI processes from all polling at the same instant.
+            # Only acquisition is retried. Never repeat a state mutation.
+            if ($null -eq $jitter) { $jitter = [Random]::new($PID) }
+            $sleepMs = $jitter.Next($delayMs, 2 * $delayMs)
+            $remainingMs = [Math]::Max(0L, $TimeoutMs - $timer.ElapsedMilliseconds)
+            Start-Sleep -Milliseconds ([int][Math]::Min([long]$sleepMs, $remainingMs))
+            $delayMs = [Math]::Min(120, $delayMs * 2)
         }
     }
 }
