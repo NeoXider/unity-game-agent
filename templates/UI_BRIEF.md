@@ -29,6 +29,17 @@ plan for uGUI/TMP, UI Toolkit or the existing game stack.
 | Modal | [safe parent, padding, title, dismiss, footer] | [shared frame] | [centre, wrapping, input blocking] |
 | Objects | [scale, silhouette, pivot, light, shadow] | [sprite set / atlas] | [actual play size, selected, returned] |
 
+## Redesign coverage and corrections
+
+- Frozen review plan and supported viewport, safe-area and locale combinations:
+- Background layers, source ratios, fit mode, crop focus and protected regions:
+- Common controls and all screens using them:
+- Final candidate revision, independent review and outstanding blockers:
+
+| Finding ID | State and profile | Before and expected behavior | Fix and revision | After, input trace and verdict |
+|---|---|---|---|---|
+| [ID] | [route, variant, size, locale] | [frame, measured defect] | [change] | [repeat on same profile] |
+
 ## Pilot and rollout
 
 - Representative live screen, dense state and difficult modal:

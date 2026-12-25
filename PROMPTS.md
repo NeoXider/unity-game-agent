@@ -53,6 +53,18 @@ Settings in ScriptableObject [SOName].
 
 ---
 
+## Redesign and verify every screen
+
+```
+Apply [approved concept] to [scope] with $unity-game-agent. Keep the rules and selected art direction.
+Freeze the states, actions, profiles and languages from the UI inventory before capturing.
+Run tools/ui-review.py review.json --redesign. Inspect every original at 100% and compare all sizes.
+Correct layout, readability, input, overlays and background scaling. Reopen each affected screen,
+including other consumers of shared controls. Iterate until every state passes on the final revision.
+Provide the before/after, issue IDs, interaction traces and independent QA result. Identify any blocked
+route and what will unblock it. Do not count unverified cases as complete.
+```
+
 ## Create UI Screen
 
 ```

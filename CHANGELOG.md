@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.16.0] - 2026-12-26
+
+- Require a per-state correction loop and independent review for redesigns.
+- Add a strict review mode with plan identity, background proportions, locale and layout checks.
+
 ## [3.15.0] - 2026-12-15
 
 ### Added

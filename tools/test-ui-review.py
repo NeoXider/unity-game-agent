@@ -47,6 +47,33 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("screen%20A.png", html)
         self.assertIn("&lt;price&gt;", html)
 
+    def test_redesign_rejects_stretched_art_missing_checks_and_reduced_scope(self):
+        def review(*args):
+            (self.folder / "plan.json").write_text(json.dumps(self.plan))
+            return self.run_tool("ui-review.py", "plan.json", "--redesign", *args)
+
+        self.plan["states"][0]["art"] = {"lantern": [1080, 1920]}
+        self.entry.update(locale="en", rendered={"lantern": [1200, 1600]},
+                          checks={k: "pass" for k in ("alignment", "text", "safe_area", "overlays", "style")})
+        broken = review()
+        self.assertEqual(broken.returncode, 1)
+        self.assertIn("non-uniform", broken.stdout)
+        self.assertNotIn("UI-Review:", broken.stdout)
+        self.entry["rendered"]["lantern"] = [1200, 2133]
+        clean = review()
+        self.assertEqual(clean.returncode, 0, clean.stderr)
+        self.assertIn("UI-Review: rev=v2", clean.stdout)
+        key = clean.stdout.split("ui=")[1].split(":")[0]
+        self.entry["checks"]["overlays"] = "fail"
+        self.entry["locale"] = "fr"
+        del self.entry["checks"]["text"]
+        failing = review("--plan-key", key)
+        self.assertEqual(failing.returncode, 1)
+        for part in ("overlays", "text", "locale"):
+            self.assertIn(part, failing.stdout)
+        self.plan["states"][0]["art"] = {}
+        self.assertEqual(review("--plan-key", key).returncode, 2)
+
     def test_missed_device_and_stale_capture(self):
         self.plan["profiles"]["tablet"] = dict(size=[120, 160], locale="fr")
         self.verify(1, "capture missing")

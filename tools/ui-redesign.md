@@ -4,6 +4,42 @@ Use this for a new visual direction, a full reskin, a release-wide review or rep
 defects. For a small fix, use only the affected component and regression checks. Follow project
 constraints. Reuse an existing brief or write the missing decisions in [UI Brief](../templates/UI_BRIEF.md).
 
+## Visual correction loop
+
+A design is ready for human acceptance only when all required states on the candidate revision
+have been inspected and there are no unresolved visual or interaction defects. Apply this to
+each affected page, modal and transient overlay. Only the owner can change the accepted scope.
+
+1. **Freeze coverage.** Use the approved concept, specification and screen inventory. Record routes,
+   states, real actions and destinations in [the review plan](ui-review.md). Include a short phone,
+   the tallest supported phone and a tablet for a portrait mobile game, plus safe insets and long
+   supported translations. Exercise first visit, return, loading, empty, locked, disabled, selected,
+   overflow and reward states where applicable. Keep blocked entries in the plan.
+2. **Capture and inspect.** Use live GameView or the agreed device target. Examine actual-size
+   originals and a side-by-side sheet with the same state and data across profiles. Verify hierarchy,
+   contrast, spacing and visual balance against the selected concept. Match a common grid, optical
+   centres and text baselines. Measure rendered glyphs, icon silhouettes, padding and hit targets
+   after layout settles. Reject clipped, tiny or overlapping text, uneven repeated controls,
+   misaligned prices or badges, and notifications covering a counter, input target or navigation.
+   Test progress at 0, near zero, half, near full and full. Check both ends inside the frame.
+3. **Preserve artwork.** Apply one uniform scale to each illustration and logo. Use cover plus
+   focal crop for bleed, contain for a protected illustration, and separate anchored layers or an
+   alternate composition when both cannot fit. Never stretch art to fill a new aspect ratio. Measure
+   the actual rendered artwork before clipping, including parent transforms and UV crop. Compare a
+   circular or square landmark across profiles. Check titles, faces, horizon and padding after crop.
+   Keep intentional nine-slice chrome separate from undistorted artwork.
+4. **Exercise input and motion.** Click through visible controls, verify the picked object, resulting
+   state, return route and reopened state. Inspect animation start, midpoint, finish and interruption.
+   Trigger a toast over the busiest screen. Keep it inside the safe area clear of the HUD.
+5. **Correct and repeat.** Give each finding a stable ID, failing route, profile, measurement and
+   before frame. Fix the root cause. Reopen the same state, capture the after frame and repeat the
+   action. Recheck every consumer of changed typography, anchors, shared controls or art. A fix can
+   introduce a new defect. Repeat as long as defects remain. Never drop a failing profile to get green.
+6. **Independent final pass.** Run the full frozen matrix on the exact final revision, including rare
+   windows. Use `ui-review.py --redesign` and inspect the originals and traces independently. Return
+   defects to the developer. If a tool, asset or decision blocks a check, report the exact blocker
+   and resume from that state once cleared. Attempt limits for tools never waive design defects.
+
 ## 1. Decide what the reference controls
 
 | Request | Preserve | Validate |
@@ -67,7 +103,7 @@ after layout and the actual picked element. For uGUI see [UiProbe.cs](UiProbe.cs
    weights. Actual-size inspection exposes halos, broken slices, clipped glyphs and price collisions.
    Review the pressed, muted, selected and disabled variants. Record each issue with a failing route
    and evidence. Rerun every affected consumer when changing a shared frame.
-4. Use [the review manifest](ui-review.md) for multi-screen work when useful. A static render,
+4. Use [the review manifest](ui-review.md) for redesigns. A static render,
    screenshot count or diff score alone cannot certify interaction, visual polish or device support.
    Report what ran and where, with links to the relevant before/after and remaining gaps.
 

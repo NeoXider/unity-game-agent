@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.15.0
+  version: 3.16.0
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -14,6 +14,12 @@ Build Unity games end to end, or make targeted fixes, while keeping the project 
 Core loop: `INTAKE -> TASK BRIEF -> DEVELOPER -> INDEPENDENT QA -> SHIP`. On a defect, return to the same Developer, then QA rechecks the affected behavior. Design/planning passes fill real gaps; an existing sufficient TZ/GDD is not regenerated.
 
 Use the shortest path that still verifies the change. For small fixes, skip the full pipeline and use Quick Fix.
+
+**Redesign loop, every mode.** For a redesign, reskin or screen polish, follow
+[the visual correction loop](tools/ui-redesign.md#visual-correction-loop) even in Quick Fix.
+Plan every affected screen and state, inspect it live, fix defects, recapture and repeat until the
+final revision passes the whole agreed matrix with no open visual or interaction defects. Keep the
+chosen style. A blocked check stays open. Use the same plan for independent QA.
 
 ## Prime Rule: Find Ready-Made First
 
@@ -533,7 +539,7 @@ Use this workflow for `standard` and `pro` full-cycle or direct feature work. Do
    homemade substitute returns the brief for correction.
 3. **Developer:** make the scoped change, apply the Test Value Gate, run relevant compile/import and
    the smallest useful selfcheck, then hand off source-final files/revision and actual integration paths.
-   Do not repeat a full runtime/visual QA round before handing off to QA. Add a narrow missing driver
+   For redesigns, complete the visual correction loop before independent QA. Add a narrow missing driver
    only when needed to exercise the outcome; no new harness just to satisfy a report format.
 4. **Independent QA:** verify actual player behavior and affected risk contracts using the appropriate
    driver, inspect reuse in the diff/import/wiring, and write `pass`, `fail` or `blocked` in the same
@@ -541,7 +547,7 @@ Use this workflow for `standard` and `pro` full-cycle or direct feature work. Do
    but Developer's player-success claim cannot replace QA's independent scenario.
 5. **Correction loop:** one failing reproduction includes expected/actual, evidence/revision and next
    owner/action. Developer fixes it; QA reruns failed/affected checks and links unchanged valid evidence
-   with its source revision/scope. After two genuine failed attempts on a path, return a concise blocked
+   with its source revision/scope. After two genuine failed attempts to run a check due to unavailable tooling, return a concise blocked
    (legacy degraded QA report) item to Developer/operator; do not spin another harness or metadata audit.
 6. **Close:** only passed required checks permit done/auto-advance. A blocked check stays unverified;
    unrelated safe work may proceed with the owner/action recorded. Optionally ask Game Designer to
@@ -549,7 +555,7 @@ Use this workflow for `standard` and `pro` full-cycle or direct feature work. Do
    the spec. Keep state/plan links current at meaningful checkpoints; do not copy evidence into every log.
 
 Ask only for unresolved product choices, missing assets/credentials, destructive decisions or scope
-changes requiring authorization. A retry limit alone is not a reason to wait for the user.
+changes requiring authorization. A retry limit alone is not a reason to wait for the user. Reproducible UI defects always return to implementation.
 
 ## Verification Gate
 

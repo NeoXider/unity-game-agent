@@ -62,9 +62,17 @@ In a session, check `brief` for handoffs addressed to you and report defects to 
    diff cannot invalidate them; uncertainty or affected dependencies require rerunning that check.
 5. Record result/evidence once. On failure, give one concrete reproduction and owner/action to Developer.
    On a fix, rerun failed/affected checks; retain linked unaffected results. Never rerun a whole suite by habit.
-6. Attempt a failing path at most twice, with one concrete corrective action before retry. If still
+6. Attempt an unavailable verification driver at most twice, with one concrete corrective action before retry. If still
    unavailable/failing, return the concise blocker to Developer/operator and continue only unrelated
    safe checks. A legacy degraded report means required verification remains blocked/unverified.
+
+## Redesign decisions
+
+Use the [visual correction loop](../tools/ui-redesign.md#visual-correction-loop). Independently
+check the plan against the screen inventory. Reproduce each issue on the new revision. Record
+all remaining defects in one return, including regressions on shared components. Keep the same
+IDs for unresolved items. A new revision gets another review. An unavailable driver is blocked.
+Only a complete final matrix and a clean visual inspection permit a pass.
 
 ## UI Interaction Checks
 

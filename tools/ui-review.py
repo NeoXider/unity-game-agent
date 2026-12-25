@@ -3,6 +3,7 @@ import argparse
 import hashlib
 from html import escape
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -41,7 +42,43 @@ def unique_map(rows, keys):
     return result
 
 
-def audit(plan, base):
+DESIGN_CHECKS = ("alignment", "text", "safe_area", "overlays", "style")
+
+
+def plan_key(plan):
+    """Fingerprint planned coverage independently of revision and observed results."""
+    scope = {k: plan[k] for k in ("states", "profiles")}
+    data = json.dumps(scope, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+
+def design_issues(case, spec, locale):
+    if case.get("locale") != locale:
+        yield "observed locale differs from plan"
+    checks = case.get("checks")
+    for name in DESIGN_CHECKS:
+        if not isinstance(checks, dict) or checks.get(name) != "pass":
+            yield f"{name}: failed or unreviewed"
+    # Width and height describe the complete art quad, before clipping. A viewport
+    # is not that quad when cover or contain is in use.
+    art = spec.get("art")
+    if not isinstance(art, dict):
+        raise ValueError(f"{spec['id']}: declare art source sizes or an empty object")
+    for name, source in art.items():
+        if not isinstance(source, list) or len(source) != 2 or not all(type(v) is int and v > 0 for v in source):
+            raise ValueError(f"{name}: invalid source size")
+        rendered = case.get("rendered")
+        size = rendered.get(name) if isinstance(rendered, dict) else None
+        if not isinstance(size, list) or len(size) != 2 or not all(
+                type(v) in (float, int) and math.isfinite(v) and v > 0 for v in size):
+            yield f"{name}: missing rendered size"
+            continue
+        sx, sy = size[0] / source[0], size[1] / source[1]
+        if abs(sx - sy) > max(sx, sy) * 0.01:
+            yield f"{name}: non-uniform artwork scale ({sx:.4g} vs {sy:.4g})"
+
+
+def audit(plan, base, *, redesign=False):
     revision = required(plan, "revision")
     profiles = plan["profiles"]
     if not isinstance(profiles, dict) or not profiles:
@@ -101,6 +138,8 @@ def audit(plan, base):
         if not case:
             issues.append("capture missing")
             continue
+        if redesign:
+            issues.extend(design_issues(case, spec, profiles[profile]["locale"]))
         if case.get("revision") != revision:
             issues.append("stale or unknown revision")
         try:
@@ -188,6 +227,8 @@ h2{font-size:18px;margin:0}p{margin:.5em 0}</style>""",
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
+    parser.add_argument("--redesign", action="store_true", help="require visual checks and measured art proportions")
+    parser.add_argument("--plan-key", help="reject changes to the previously reviewed plan SHA-256")
     parser.add_argument("--out", type=Path, help="local .html file, defaults to manifest stem")
     args = parser.parse_args()
     output = args.out or args.manifest.with_suffix(".html")
@@ -195,7 +236,11 @@ def main():
         if output.suffix.lower() != ".html" or output.resolve() == args.manifest.resolve():
             raise ValueError("choose a separate .html output")
         plan = json.loads(args.manifest.read_text(encoding="utf-8-sig"))
-        rows = audit(plan, args.manifest.resolve().parent)
+        rows = audit(plan, args.manifest.resolve().parent, redesign=args.redesign)
+        if args.redesign or args.plan_key:
+            identity = plan_key(plan)
+            if args.plan_key and args.plan_key != identity:
+                raise ValueError("review plan changed")
         if any(output.resolve() == row.get(field) for row in rows for field in ("reference", "trace", "image")):
             raise ValueError("output must not replace evidence")
         html = render(rows, plan["revision"], output.resolve().parent)
@@ -207,6 +252,10 @@ def main():
     for row in failed:
         print(row["state"], row["profile"], " | ".join(row["issues"]))
     print(f"Evidence: {len(rows)-len(failed)}/{len(rows)} complete - {output}")
+    if args.redesign:
+        print(f"UI plan: ui={identity}:{len(rows)}")
+        if not failed:
+            print(f"UI-Review: rev={plan['revision']} ui={identity}:{len(rows)} passed={len(rows)} failed=0")
     return int(bool(failed))
 
 

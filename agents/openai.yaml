@@ -2,7 +2,7 @@ interface:
   display_name: "Unity Game Agent"
   short_description: "Unity 6 • игры, редизайн интерфейса и проверка сборок"
   brand_color: "#157F77"
-  default_prompt: "Используй $unity-game-agent для доработки игры в Unity. Сверь интерфейс с моими референсами и проверь ключевые сценарии в Play Mode."
+  default_prompt: "Используй $unity-game-agent для доработки игры в Unity. При редизайне проверяй каждый экран и состояние в Play Mode на разных экранах. Исправляй дефекты и повторяй проверку до полного покрытия без замечаний."
 
 policy:
   allow_implicit_invocation: true

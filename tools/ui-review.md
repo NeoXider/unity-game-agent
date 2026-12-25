@@ -43,6 +43,29 @@ For a Unity Test Runner trace, declare `test` on the planned state using the exa
 drivers and check their trace manually. Two paths can legitimately produce identical images. Explain that on the later capture with
 `duplicate_reason` and supply independent action evidence.
 
+## Redesign runs
+
+Freeze the plan with the designer. Use `python tools/ui-review.py review.json --redesign` even
+before capture to record the UI plan key. Missing frames keep the first run incomplete. Keep
+the same profiles and states, including their order, across repairs. For subsequent runs add
+`--plan-key <64 hex digits>`. A changed plan requires explicit scope review.
+
+- Each planned state adds `"art": {"background": [1080, 1920], "logo": [400, 200]}` with actual
+  source pixel dimensions. Use `{}` only where there is no proportional artwork. Give each
+  aspect-specific source variant its own state with the applicable profiles.
+- Each capture adds the observed `"locale": "en"` and `"rendered": {"background": [1200, 2133],
+  "logo": [320, 160]}`. Measure the complete rendered artwork in screen pixels **before**
+  masks and crop. When UVs select a subregion, divide the visible size by the sampled UV
+  fractions to recover the full quad. The check rejects more than 1% axis scale mismatch.
+  Verify focal crop and visual balance on the actual frame.
+- Record independent inspection per capture in `"checks": {"alignment":"pass","text":"pass",
+  "safe_area":"pass","overlays":"pass","style":"pass"}`. Mark a problem `fail`, record its ID
+  and observation in `note`, and repeat the state on the repaired revision. Include interaction
+  routes and traces as described above. Reviewers verify coverage against the approved inventory.
+- LogicAtlas uses the printed `ui=<plan key>:<case count>` in the submission reason. The reviewer
+  attaches the sheet and evidence, then copies the final successful `UI-Review:` line into the
+  Markdown audit. A missing line, revision mismatch or reduced coverage blocks a pass.
+
 Exit 0 means the **declared evidence** is complete. Exit 1 flags missing, stale, unreadable,
 blank, duplicate, incorrectly sized, mismatched or unreviewed evidence. The tool flags
 pixel-identical copies of any reference, even if re-encoded or renamed. Investigate such a match

@@ -52,6 +52,9 @@ Turn gameplay and product intent into UI/UX, visual direction, asset needs, and 
 2. Define user flows, screen inventory, screen states, HUD/menu behavior, feedback rules, and visual hierarchy.
 3. Identify required assets and reusable references: UI kits, icon sets, shaders, VFX, animations, screenshots, or generated asset needs.
 4. Define the actual profile and state matrix, shared layout metrics and visual failure signals.
+   Start the [visual correction loop](../tools/ui-redesign.md#visual-correction-loop) with stable
+   state IDs. Record the source aspect ratio, crop anchors and protected focal area of each
+   illustration and logo. Define text baselines, optical margins and a safe lane for notifications.
    Include artwork bounds inside hit targets, text size floors and the longest localized variants.
 4a. Specify motion per screen: page transition, entrance order of its items, press feedback, reward
     flights and their targets. For result screens, preserve the approved action hierarchy,

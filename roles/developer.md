@@ -60,7 +60,9 @@ After a request, keep working on the rest of the task; idle waiting is only for 
 4. Freeze the batch on disk. Run relevant compile/import + console and the smallest useful selfcheck
    through the operator or a sync window; continue with remaining work while it runs, and wait for the
    window's result as a background task only when nothing else is left. Docs-only work invokes no
-   Unity. Do not duplicate QA's full runtime/visual pass.
+   Unity. For a redesign, run the [visual correction loop](../tools/ui-redesign.md#visual-correction-loop)
+   before handoff. Fix alignment, clipping, obscured controls and distorted backgrounds in every
+   affected state. Send the frozen plan, issue IDs and latest evidence to independent QA.
 5. Hand off once with source revision, actual integration paths and evidence. On QA failure, fix the
    supplied reproduction, identify affected checks and hand off the new revision to the same QA agent.
 
