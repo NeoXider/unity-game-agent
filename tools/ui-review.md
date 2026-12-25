@@ -58,6 +58,14 @@ the same profiles and states, including their order, across repairs. For subsequ
   masks and crop. When UVs select a subregion, divide the visible size by the sampled UV
   fractions to recover the full quad. The check rejects more than 1% axis scale mismatch.
   Verify focal crop and visual balance on the actual frame.
+- List non-overlapping visible regions in each state, for example
+  `"controls": ["hint-count", "daily-toast"]`. Use `[]` for a frame with no controls.
+  Record observed screen pixels after layout in each capture as
+  `"bounds": {"hint-count": [20, 80, 170, 140], "daily-toast": [20, 180, 680, 260]}`.
+  Coordinates are left, bottom, right, top from the bottom-left. Set the profile's `safeArea`
+  to the actual usable rectangle using the same convention. Default is the full viewport.
+  Measure the visible glyph or content, accounting for masks. Exclude intentional nesting such
+  as a child label inside its own button. Missing bounds, overlaps and unsafe placement fail.
 - Record independent inspection per capture in `"checks": {"alignment":"pass","text":"pass",
   "safe_area":"pass","overlays":"pass","style":"pass"}`. Mark a problem `fail`, record its ID
   and observation in `note`, and repeat the state on the repaired revision. Include interaction

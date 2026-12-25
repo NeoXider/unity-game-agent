@@ -53,11 +53,17 @@ class ReviewTests(unittest.TestCase):
             return self.run_tool("ui-review.py", "plan.json", "--redesign", *args)
 
         self.plan["states"][0]["art"] = {"lantern": [1080, 1920]}
+        self.plan["states"][0]["controls"] = ["counter", "toast"]
+        self.plan["profiles"]["phone"]["safeArea"] = [0, 5, 80, 120]
+        self.entry["bounds"] = {"counter": [5, 10, 40, 20], "toast": [0, 2, 60, 16]}
         self.entry.update(locale="en", rendered={"lantern": [1200, 1600]},
                           checks={k: "pass" for k in ("alignment", "text", "safe_area", "overlays", "style")})
         broken = review()
         self.assertEqual(broken.returncode, 1)
         self.assertIn("non-uniform", broken.stdout)
+        self.assertIn("toast overlaps counter", broken.stdout)
+        self.assertIn("outside safe area", broken.stdout)
+        self.entry["bounds"]["toast"] = [0, 20, 60, 32]
         self.assertNotIn("UI-Review:", broken.stdout)
         self.entry["rendered"]["lantern"] = [1200, 2133]
         clean = review()

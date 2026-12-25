@@ -52,6 +52,39 @@ def plan_key(plan):
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
+def review_bounds(case, spec, profile):
+    """Check declared visible regions, in bottom-left screen pixels after layout."""
+    names = spec.get("controls")
+    if not isinstance(names, list) or not all(isinstance(n, str) and n.strip() for n in names):
+        raise ValueError(f"{spec['id']}: declare controls that must remain visible together")
+    if len(set(names)) != len(names):
+        raise ValueError(f"{spec['id']}: duplicate control")
+    width, height = profile["size"]
+    safe = profile.get("safeArea", [0, 0, width, height])
+    if not valid_rect(safe) or safe[0] < 0 or safe[1] < 0 or safe[2] > width or safe[3] > height:
+        raise ValueError("invalid safeArea for viewport")
+    bounds = case.get("bounds")
+    visible = {}
+    for name in names:
+        rect = bounds.get(name) if isinstance(bounds, dict) else None
+        if not valid_rect(rect):
+            yield f"{name}: missing or invalid visible bounds"
+            continue
+        left, bottom, right, top = rect
+        if left < safe[0] or bottom < safe[1] or right > safe[2] or top > safe[3]:
+            yield f"{name}: outside safe area"
+        for other, (x0, y0, x1, y1) in visible.items():
+            if min(right, x1) > max(left, x0) and min(top, y1) > max(bottom, y0):
+                yield f"{name} overlaps {other}"
+        visible[name] = rect
+
+
+def valid_rect(rect):
+    return (isinstance(rect, list) and len(rect) == 4
+            and all(type(v) in (float, int) and math.isfinite(v) for v in rect)
+            and rect[0] < rect[2] and rect[1] < rect[3])
+
+
 def design_issues(case, spec, locale):
     if case.get("locale") != locale:
         yield "observed locale differs from plan"
@@ -140,6 +173,7 @@ def audit(plan, base, *, redesign=False):
             continue
         if redesign:
             issues.extend(design_issues(case, spec, profiles[profile]["locale"]))
+            issues.extend(review_bounds(case, spec, profiles[profile]))
         if case.get("revision") != revision:
             issues.append("stale or unknown revision")
         try:
@@ -245,7 +279,7 @@ def main():
             raise ValueError("output must not replace evidence")
         html = render(rows, plan["revision"], output.resolve().parent)
         output.write_text(html, encoding="utf-8")
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError) as exc:
         print(f"Invalid review input: {exc}", file=sys.stderr)
         return 2
     failed = [r for r in rows if r["issues"]]
