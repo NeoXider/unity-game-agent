@@ -111,6 +111,44 @@ def design_issues(case, spec, locale):
             yield f"{name}: non-uniform artwork scale ({sx:.4g} vs {sy:.4g})"
 
 
+
+def backdrop_issues(case, spec, profile):
+    """Preserving aspect alone can still leave empty side bands on tablets."""
+    if "background" not in spec["art"]:
+        return
+    rect = case.get("background_bounds")
+    rendered = (case.get("rendered") or {}).get("background") if isinstance(case.get("rendered"), dict) else None
+    if not valid_rect(rect):
+        yield "background: missing artwork bounds before clipping"
+        return
+    if isinstance(rendered, list) and len(rendered) == 2:
+        for measured, size in zip((rect[2] - rect[0], rect[3] - rect[1]), rendered):
+            if type(size) in (float, int) and abs(measured - size) > 1:
+                yield "background: bounds disagree with rendered size"
+                break
+    width, height = profile["size"]
+
+    def covers(bounds):
+        return bounds[0] <= 1 and bounds[1] <= 1 and bounds[2] >= width - 1 and bounds[3] >= height - 1
+
+    if min(rect[2], width) <= max(0, rect[0]) or min(rect[3], height) <= max(0, rect[1]):
+        yield "background: outside viewport"
+    if covers(rect):
+        return
+    layer = case.get("underlay")
+    if not isinstance(layer, dict) or not valid_rect(layer.get("bounds")) or not covers(layer["bounds"]):
+        yield "background: uncovered viewport, verify the sides and top/bottom edges"
+        return
+    source = layer.get("source")
+    if not isinstance(source, list) or len(source) != 2 or not all(type(v) is int and v > 0 for v in source):
+        yield "underlay: missing original dimensions"
+        return
+    left, bottom, right, top = layer["bounds"]
+    sx, sy = (right - left) / source[0], (top - bottom) / source[1]
+    if abs(sx - sy) > max(sx, sy) * .01:
+        yield "underlay: non-uniform artwork scale"
+
+
 def audit(plan, base, *, redesign=False):
     revision = required(plan, "revision")
     profiles = plan["profiles"]
@@ -174,6 +212,7 @@ def audit(plan, base, *, redesign=False):
         if redesign:
             issues.extend(design_issues(case, spec, profiles[profile]["locale"]))
             issues.extend(review_bounds(case, spec, profiles[profile]))
+            issues.extend(backdrop_issues(case, spec, profiles[profile]))
         if case.get("revision") != revision:
             issues.append("stale or unknown revision")
         try:

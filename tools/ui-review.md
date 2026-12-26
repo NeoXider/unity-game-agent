@@ -51,7 +51,7 @@ the same profiles and states, including their order, across repairs. For subsequ
 `--plan-key <64 hex digits>`. A changed plan requires explicit scope review.
 
 - Each planned state adds `"art": {"background": [1080, 1920], "logo": [400, 200]}` with actual
-  source pixel dimensions. Use `{}` only where there is no proportional artwork. Give each
+  source pixel dimensions. Reserve the key `background` for full-screen compositions. Use `{}` only where there is no proportional artwork. Give each
   aspect-specific source variant its own state with the applicable profiles.
 - Each capture adds the observed `"locale": "en"` and `"rendered": {"background": [1200, 2133],
   "logo": [320, 160]}`. Measure the complete rendered artwork in screen pixels **before**
@@ -66,6 +66,12 @@ the same profiles and states, including their order, across repairs. For subsequ
   to the actual usable rectangle using the same convention. Default is the full viewport.
   Measure the visible glyph or content, accounting for masks. Exclude intentional nesting such
   as a child label inside its own button. Missing bounds, overlaps and unsafe placement fail.
+- For full-screen backgrounds record the actual quad before clipping as `"background_bounds":
+  [240, 0, 960, 1600]` in screen pixels from bottom left. Match its size to `rendered.background`.
+  Measure the drawn image, including any inner padding caused by Preserve Aspect. A foreground
+  that fits inside the screen needs continuous art behind it. For example, on a 1200×1600 tablet
+  add `"underlay":{"source":[1086,1448],"bounds":[0,0,1200,1600]}` for a real full-screen
+  background layer. Verify the seams, colors, lettering and crops on the finished frame.
 - Record independent inspection per capture in `"checks": {"alignment":"pass","text":"pass",
   "safe_area":"pass","overlays":"pass","style":"pass"}`. Mark a problem `fail`, record its ID
   and observation in `note`, and repeat the state on the repaired revision. Include interaction

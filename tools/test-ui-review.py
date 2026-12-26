@@ -80,6 +80,30 @@ class ReviewTests(unittest.TestCase):
         self.plan["states"][0]["art"] = {}
         self.assertEqual(review("--plan-key", key).returncode, 2)
 
+    def test_tablet_contain_requires_a_proportional_full_bleed_layer(self):
+        spec = {"art": {"background": [1080, 2400]}}
+        profile = {"size": [1200, 1600]}
+        frame = {"rendered":{"background":[720, 1600]}, "background_bounds":[240, 0, 960, 1600]}
+        def issues():
+            return list(check(frame, spec, profile))
+        import runpy
+        check = runpy.run_path(str(ROOT / "ui-review.py"))["backdrop_issues"]
+        self.assertIn("uncovered", issues()[0])
+        frame["underlay"] = {"source":[1086,1448], "bounds":[0,0,1200,1600]}
+        self.assertEqual(issues(), [])
+        frame["underlay"]["bounds"] = [5,0,1205,1600]
+        self.assertIn("uncovered", issues()[0])
+        frame["underlay"]["bounds"] = [0,0,1670,1600]
+        self.assertIn("non-uniform", issues()[0])
+        frame["background_bounds"] = [0,0,1200,1600]
+        self.assertIn("disagree", issues()[0])
+        frame["background_bounds"] = [0,-533,1200,2134]
+        frame["rendered"]["background"] = [1200,2667]
+        del frame["underlay"]
+        self.assertEqual(issues(), [])
+        del frame["background_bounds"]
+        self.assertIn("missing", issues()[0])
+
     def test_missed_device_and_stale_capture(self):
         self.plan["profiles"]["tablet"] = dict(size=[120, 160], locale="fr")
         self.verify(1, "capture missing")

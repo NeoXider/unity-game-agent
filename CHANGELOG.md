@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.17.3] - 2026-12-26
+
+- Validate full-screen background coverage on every design profile. Proportional artwork fitted
+  inside the viewport requires a measured full-bleed layer to cover exposed bands.
+
 ## [3.17.2] - 2026-12-26
 
 - Check the foreground Android window on the verified device. A game process behind an
