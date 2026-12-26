@@ -2,6 +2,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,7 @@ from PIL import Image
 
 
 ROOT = Path(__file__).resolve().parent
+ui = runpy.run_path(str(ROOT / "ui-review.py"))
 
 
 class ReviewTests(unittest.TestCase):
@@ -86,8 +88,7 @@ class ReviewTests(unittest.TestCase):
         frame = {"rendered":{"background":[720, 1600]}, "background_bounds":[240, 0, 960, 1600]}
         def issues():
             return list(check(frame, spec, profile))
-        import runpy
-        check = runpy.run_path(str(ROOT / "ui-review.py"))["backdrop_issues"]
+        check = ui["backdrop_issues"]
         self.assertIn("uncovered", issues()[0])
         frame["underlay"] = {"source":[1086,1448], "bounds":[0,0,1200,1600]}
         self.assertEqual(issues(), [])
@@ -103,6 +104,134 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(issues(), [])
         del frame["background_bounds"]
         self.assertIn("missing", issues()[0])
+
+    def paired_plan(self):
+        rev = "1a" * 20
+        self.plan = dict(revision=rev, profiles={}, states=[], captures=[])
+        for state in ("home", "shop"):
+            self.plan["states"].append(dict(id=state, controls=["plus"], art={},
+                                            action="open", destination=state))
+            for i in range(4):
+                for target in ("gameview", "android"):
+                    self.plan["profiles"][f"{target}-{i}"] = dict(size=[80, 120+i], locale="en")
+                image = f"{state}-{i}.png"
+                frame = Image.new("RGB", (80, 120+i))
+                frame.putpixel((i, len(self.plan["states"])), (255, 255, 255))
+                frame.save(self.folder / image)
+                self.plan["captures"].append(dict(
+                    self.entry, state=state, observed=state, image=image, revision=rev,
+                    profile=f"gameview-{i}", target="gameview", locale="en",
+                    bounds={"plus": [5, 5, 35, 35]},
+                    badges={"plus": dict(plate=[7, 7, 33, 33], ink=[10, 10, 30, 30], value="+")},
+                    checks=dict.fromkeys(ui["DESIGN_CHECKS"], "pass")))
+        return ui["plan_key"](self.plan)
+
+    def editor(self, *args):
+        (self.folder / "plan.json").write_text(json.dumps(self.plan))
+        return self.run_tool("ui-review.py", "plan.json", "--redesign", "--gameview-only", *args)
+
+    def test_gameview_is_only_a_prebuild_pass_on_the_full_key(self):
+        identity = self.paired_plan()
+        result = self.editor("--plan-key", identity)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(result.stdout.splitlines()[-1],
+                         f"GameView-Review: rev={'1a'*20} ui={identity}:16 passed=8 failed=0 skipped=0")
+        self.assertNotIn("UI-Review:", result.stdout)
+        self.assertIn("Android pending", (self.folder / "plan.gameview.html").read_text(encoding="utf-8"))
+        full = self.run_tool("ui-review.py", "plan.json", "--redesign", "--plan-key", identity)
+        self.assertEqual(full.returncode, 1)
+        self.assertIn("8/16 complete", full.stdout)
+        self.assertNotIn("UI-Review:", full.stdout)
+        self.assertEqual(self.run_tool("ui-review.py", "plan.json", "--gameview-only").returncode, 2)
+        self.plan["states"].pop()
+        self.plan["captures"] = self.plan["captures"][:4]
+        self.assertEqual(self.editor("--plan-key", identity).returncode, 2)
+
+    def test_gameview_rejects_missing_or_mismatched_profiles_and_short_revision(self):
+        for mutate in (
+                lambda p: p.update(revision="v2"),
+                lambda p: p["profiles"].pop("gameview-0"),
+                lambda p: p["profiles"].pop("android-0"),
+                lambda p: p["profiles"]["android-1"].update(locale="fr"),
+                lambda p: p["profiles"]["android-1"].update(size=[80, 122]),
+                lambda p: p["states"][1].update(profiles=["gameview-1", "android-1"]),
+                lambda p: p["profiles"].update(other=dict(size=[10, 20], locale="en")),
+                lambda p: [p["profiles"].pop(t+"-3") for t in ("gameview", "android")]):
+            self.paired_plan()
+            mutate(self.plan)
+            self.plan["captures"] = []
+            result = self.editor()
+            self.assertEqual(result.returncode, 2, result.stdout)
+            self.assertNotIn("GameView-Review:", result.stdout)
+
+    def test_gameview_rechecks_every_consumer_of_a_shared_button(self):
+        identity = self.paired_plan()
+        cases = self.plan["captures"]
+        cases[4]["revision"] = "b" * 40
+        cases[5]["badges"]["plus"]["ink"] = [14, 10, 30, 30]
+        cases[6]["target"] = "android"
+        cases.pop()
+        cases[1]["checks"]["style"] = "fail"
+        cases[2]["observed"] = "elsewhere"
+        result = self.editor("--plan-key", identity)
+        self.assertEqual(result.returncode, 1)
+        for issue in ("stale", "plus off centre", "target gameview", "capture missing", "style", "unexpected"):
+            self.assertIn(issue, result.stdout)
+        self.assertNotIn("GameView-Review:", result.stdout)
+
+    def test_gameview_leaves_pending_android_evidence_untouched(self):
+        identity = self.paired_plan()
+        self.plan["captures"].append(dict(state="home", profile="android-0", target="android",
+                                          trace="device.html", review="blocked"))
+        proof = self.folder / "device.html"
+        proof.write_text("pending")
+        self.assertEqual(self.editor("--plan-key", identity).returncode, 0)
+        self.assertEqual(self.editor("--out", proof.name).returncode, 2)
+        self.assertEqual(proof.read_text(), "pending")
+        self.plan["captures"][-1]["profile"] = "gameview-typo"
+        self.assertEqual(self.editor().returncode, 2)
+
+    def test_measured_hud_tips_icons_and_badges(self):
+        controls = ["score", "matches", "hint", "shuffle", "daily-tip"]
+        spec = dict(id="ftue-2", controls=controls)
+        profile = dict(size=[120, 150], safeArea=[10, 0, 120, 150])
+        bounds = dict(score=[45, 115, 85, 140], matches=[85, 115, 120, 140],
+                      hint=[10, 0, 50, 40], shuffle=[80, 0, 120, 40])
+        bounds["daily-tip"] = [25, 45, 105, 70]
+        hud = {n: dict(font_px=16, baseline=120, ink=[x, 119, x+24, 136])
+               for n, x in (("level", 14), ("score", 54), ("matches", 90))}
+        tips = {n: dict(panel=[25, y, 105, y+25], text=[35, y+5, 95, y+20])
+                for n, y in (("daily-tip", 45), ("hint-tip", 75))}
+        icons = {n: dict(mask="mask.png", quad=[x, 10, x+20, 30], slot=[x, 10, x+20, 30])
+                 for n, x in (("hint", 20), ("shuffle", 90))}
+        badges = {n: dict(plate=[x, 2, x+12, 14], ink=[x+3, 5, x+9, 11], value="1")
+                  for n, x in (("hint", 36), ("shuffle", 106))}
+        case = dict(bounds=bounds, hud=hud, tips=tips, icons=icons, badges=badges)
+        image = Image.new("RGBA", (20, 20))
+        image.paste("gold", (4, 4, 16, 16))
+        image.save(self.folder / "mask.png")
+
+        def issues():
+            return list(ui["layout_issues"](case, spec, profile, self.folder))
+
+        self.assertEqual(issues(), [])
+        hud["score"].update(font_px=24, baseline=124)
+        tips["hint-tip"].update(panel=[15, 75, 95, 100], text=[25, 80, 85, 95])
+        tips["daily-tip"]["text"][0] += 8
+        badges["hint"]["plate"][1] = 0
+        badges["shuffle"]["plate"][2] = 120
+        image.paste("gold", (0, 4, 16, 16))
+        image.save(self.folder / "mask.png")
+        for part in ("text sizes", "baselines", "hint-tip", "daily-tip", "hint: missing or clipped",
+                     "shuffle: missing or clipped", "silhouette"):
+            self.assertIn(part, " ".join(issues()))
+        case.clear()
+        missing = " ".join(issues())
+        for part in ("hud.level", "hud.matches", "tips.daily-tip", "tips.hint-tip", "icons.hint", "badges.shuffle"):
+            self.assertIn(part, missing)
+        self.assertEqual(list(ui["layout_issues"]({}, dict(id="shop", controls=["title"]), profile, self.folder)), [])
+        spec = dict(id="shop", controls=["title"], measure={"badges":["wallet-plus"]})
+        self.assertIn("badges.wallet-plus", " ".join(issues()))
 
     def test_missed_device_and_stale_capture(self):
         self.plan["profiles"]["tablet"] = dict(size=[120, 160], locale="fr")

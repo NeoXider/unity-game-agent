@@ -6,6 +6,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import sys
 import xml.etree.ElementTree as ET
 from urllib.parse import quote
@@ -149,11 +150,141 @@ def backdrop_issues(case, spec, profile):
         yield "underlay: non-uniform artwork scale"
 
 
-def audit(plan, base, *, redesign=False):
+def inside(inner, outer, inset=0):
+    return (valid_rect(inner) and valid_rect(outer) and inner[0] >= outer[0] + inset
+            and inner[1] >= outer[1] + inset and inner[2] <= outer[2] - inset and inner[3] <= outer[3] - inset)
+
+
+def centred(inner, outer, axes=(0, 1)):
+    return all(abs((inner[i] + inner[i+2] - outer[i] - outer[i+2]) / 2) <= 1 for i in axes)
+
+
+def icon_ink(path, quad):
+    """Project the actual alpha silhouette of an upright icon into bottom-left screen pixels."""
+    with Image.open(path) as image:
+        if "A" not in image.getbands():
+            raise ValueError("need a transparent icon layer")
+        box = image.getchannel("A").getbbox()
+        if not box:
+            raise ValueError("empty icon layer")
+        x, y, right, top = quad
+        sx, sy = (right - x) / image.width, (top - y) / image.height
+        if abs(sx - sy) > .01 * max(sx, sy):
+            raise ValueError("non-uniform icon scale")
+        return [x + sx * box[0], top - sy * box[3], x + sx * box[2], top - sy * box[1]]
+
+
+def layout_issues(case, spec, profile, base):
+    """Measure nested visual elements separately from the non-overlapping controls."""
+    safe = profile.get("safeArea", [0, 0, *profile["size"]])
+    bounds = case.get("bounds") or {}
+    controls = set(spec["controls"])
+    boosters = controls & {"hint", "shuffle"}
+    pairs = controls & {"matches", "pairs"}
+    expected = {
+        "tips": {n for n in controls if n.split("-")[-1] in ("tip", "tooltip", "toast")},
+        "hud": {"level", "score"} | pairs if "score" in controls and pairs else set(),
+        "badges": boosters | {n for n in controls if n.split("-")[-1] in ("badge", "counter", "count", "plus", "+")},
+        "icons": boosters | {n for n in controls if n.split("-")[-1] == "icon"},
+    }
+    if spec["id"] == "ftue-2" and boosters == {"hint", "shuffle"}:
+        expected["tips"].add("hint-tip")
+    measure = spec.get("measure", {})
+    if not isinstance(measure, dict) or measure.keys() - expected.keys():
+        raise ValueError(f"{spec['id']}: invalid measurement roles")
+    for role, names in expected.items():
+        extra = measure.get(role, [])
+        if not isinstance(extra, list) or not all(isinstance(n, str) and n.strip() for n in extra):
+            raise ValueError(f"{spec['id']}: invalid measure.{role}")
+        items = case.get(role, {})
+        if not isinstance(items, dict) or not all(isinstance(v, dict) for v in items.values()):
+            raise ValueError(f"{spec['id']}: invalid {role} measurements")
+        for name in sorted((names | set(extra)) - items.keys()):
+            yield f"{role}.{name}: missing measurement"
+
+    for name, tip in case.get("tips", {}).items():
+        panel, text = tip.get("panel"), tip.get("text")
+        if not inside(panel, safe) or not inside(text, panel):
+            yield f"{name}: invalid or clipped tip panel or text"
+        elif not centred(panel, safe, (0,)) or not centred(text, panel):
+            yield f"{name}: tip panel or text off centre"
+        if name in controls and not inside(panel, bounds.get(name)):
+            yield f"{name}: tip outside measured bounds"
+
+    sizes, baselines = [], []
+    for name, label in case.get("hud", {}).items():
+        size, baseline, ink = label.get("font_px"), label.get("baseline"), label.get("ink")
+        if (not all(type(v) in (float, int) and math.isfinite(v) for v in (size, baseline))
+                or size <= 0 or not inside(ink, safe, 1) or not ink[1] - 1 <= baseline <= ink[3]
+                or (name in controls and not inside(ink, bounds.get(name)))):
+            yield f"{name}: invalid HUD text metrics or clipped glyphs"
+            continue
+        sizes.append(size)
+        baselines.append(baseline)
+    if sizes and max(sizes) - min(sizes) > 1:
+        yield f"HUD text sizes differ: {sizes} px"
+    if baselines and max(baselines) - min(baselines) > 1:
+        yield f"HUD baselines differ: {baselines} px"
+
+    for name, badge in case.get("badges", {}).items():
+        button = badge.get("button", bounds.get(name))
+        plate, ink = badge.get("plate"), badge.get("ink")
+        value = badge.get("value")
+        if name.split("-")[-1] in ("plus", "+") and value != "+":
+            yield f"{name}: expected visible +"
+        if (not isinstance(value, str) or not value.strip() or not inside(button, safe)
+                or not inside(plate, safe, 1) or not inside(plate, button, 1) or not inside(ink, plate, 1)
+                or (name in boosters and not inside(plate, bounds.get(name), 1))):
+            yield f"{name}: missing or clipped counter, require padding inside screen, button and plate"
+        elif not centred(ink, plate):
+            yield f"{name}: counter or plus off centre"
+
+    for name, icon in case.get("icons", {}).items():
+        slot, quad = icon.get("slot"), icon.get("quad")
+        if (not valid_rect(quad) or not inside(slot, safe)
+                or (name in controls and not inside(slot, bounds.get(name)))):
+            yield f"{name}: invalid icon quad or slot"
+            continue
+        try:
+            ink = icon_ink(base / required(icon, "mask"), quad)
+        except (OSError, ValueError, Image.DecompressionBombError) as exc:
+            yield f"{name}: invalid icon mask: {exc}"
+            continue
+        if not inside(ink, slot) or not centred(ink, slot):
+            yield f"{name}: icon silhouette clipped or off centre: {ink}"
+
+
+def verify_pairs(profiles):
+    """Keep the original Android scope intact while auditing Unity separately."""
+    suffixes = set()
+    for name in profiles:
+        target, _, suffix = name.partition("-")
+        if target not in ("gameview", "android") or not suffix or suffix != suffix.strip():
+            raise ValueError(f"{name}: require gameview-<id> and android-<id> profiles")
+        suffixes.add(suffix)
+    for suffix in sorted(suffixes):
+        pair = [f"{target}-{suffix}" for target in ("gameview", "android")]
+        for name in pair:
+            if name not in profiles:
+                raise ValueError(f"missing paired profile {name}")
+        editor, device = (profiles[name] for name in pair)
+        if any(editor[key] != device[key] for key in ("size", "locale")):
+            raise ValueError(f"{suffix}: paired size or locale differs")
+    if len(suffixes) < 4:
+        raise ValueError("require at least four paired GameView and Android profiles")
+
+
+def audit(plan, base, *, redesign=False, gameview_only=False):
     revision = required(plan, "revision")
     profiles = plan["profiles"]
     if not isinstance(profiles, dict) or not profiles:
         raise ValueError("profiles must be a nonempty object")
+    if gameview_only:
+        if not redesign:
+            raise ValueError("--gameview-only requires --redesign")
+        if not re.fullmatch("[0-9a-f]{40}", plan["revision"]):
+            raise ValueError("GameView requires a full lowercase Git revision")
+        verify_pairs(profiles)
     expected = {}
     for (state,), item in unique_map(plan["states"], ["id"]).items():
         if "test" in item:
@@ -164,6 +295,8 @@ def audit(plan, base, *, redesign=False):
         targets = item.get("profiles", list(profiles))
         if not isinstance(targets, list) or not targets:
             raise ValueError(f"{state}: no profiles")
+        if gameview_only and set(targets) != profiles.keys():
+            raise ValueError(f"{state}: require every GameView and Android profile")
         for profile in targets:
             if (state, profile) in expected or not isinstance(profile, str) or not profile.strip():
                 raise ValueError(f"{state}: invalid or duplicate profile {profile}")
@@ -178,6 +311,8 @@ def audit(plan, base, *, redesign=False):
     extras = captures.keys() - expected.keys()
     if extras:
         raise ValueError(f"unplanned captures {sorted(extras)}")
+    if gameview_only:
+        expected = {key: spec for key, spec in expected.items() if key[1].startswith("gameview-")}
     # Resolve every reference before checking captures so plan order cannot hide a copy.
     references, errors, fingerprints = {}, {}, {}
     for spec in expected.values():
@@ -213,6 +348,10 @@ def audit(plan, base, *, redesign=False):
             issues.extend(design_issues(case, spec, profiles[profile]["locale"]))
             issues.extend(review_bounds(case, spec, profiles[profile]))
             issues.extend(backdrop_issues(case, spec, profiles[profile]))
+        if gameview_only:
+            if case.get("target") != "gameview":
+                issues.append("expected target gameview")
+            issues.extend(layout_issues(case, spec, profiles[profile], base))
         if case.get("revision") != revision:
             issues.append("stale or unknown revision")
         try:
@@ -268,8 +407,9 @@ def link(path, folder):
         return path.as_uri()
 
 
-def render(rows, revision, folder):
+def render(rows, revision, folder, *, gameview_only=False):
     failed = sum(bool(row["issues"]) for row in rows)
+    title = "GameView only · Android pending" if gameview_only else "UI review"
     html = ["""<!doctype html><meta charset="utf-8"><title>Unity UI review</title>
 <style>body{background:#121719;color:#eef6fa;font:15px/1.5 system-ui;margin:2rem}
 main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));gap:18px}
@@ -277,7 +417,7 @@ article{background:#202a30;padding:16px;border-top:4px solid #45c9aa;overflow-wr
 .bad{border-color:#ff8869}strong{display:block;color:#ffaf94}
 section{display:flex;gap:8px}a{flex:1;color:#94d8ff;min-width:0}img{width:100%;height:440px;object-fit:contain}
 h2{font-size:18px;margin:0}p{margin:.5em 0}</style>""",
-            f"<h1>UI review · {escape(revision)}</h1><p>{len(rows)} planned · {failed} incomplete or flagged</p><main>"]
+            f"<h1>{title} · {escape(revision)}</h1><p>{len(rows)} planned · {failed} incomplete or flagged</p><main>"]
     for row in rows:
         flag = "bad" if row["issues"] else "ok"
         html.append(f'<article class="{flag}"><h2>{escape(row["state"])}</h2>')
@@ -301,22 +441,36 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--redesign", action="store_true", help="require visual checks and measured art proportions")
+    parser.add_argument("--gameview-only", action="store_true",
+                        help="audit every pre-build GameView case in a paired --redesign plan")
     parser.add_argument("--plan-key", help="reject changes to the previously reviewed plan SHA-256")
     parser.add_argument("--out", type=Path, help="local .html file, defaults to manifest stem")
     args = parser.parse_args()
-    output = args.out or args.manifest.with_suffix(".html")
+    output = args.out or args.manifest.with_suffix(".gameview.html" if args.gameview_only else ".html")
     try:
         if output.suffix.lower() != ".html" or output.resolve() == args.manifest.resolve():
             raise ValueError("choose a separate .html output")
         plan = json.loads(args.manifest.read_text(encoding="utf-8-sig"))
-        rows = audit(plan, args.manifest.resolve().parent, redesign=args.redesign)
         if args.redesign or args.plan_key:
             identity = plan_key(plan)
             if args.plan_key and args.plan_key != identity:
                 raise ValueError("review plan changed")
-        if any(output.resolve() == row.get(field) for row in rows for field in ("reference", "trace", "image")):
+        base = args.manifest.resolve().parent
+        rows = audit(plan, base, redesign=args.redesign, gameview_only=args.gameview_only)
+        evidence = {row.get(field) for row in rows for field in ("reference", "trace", "image")}
+        if args.gameview_only:
+            # The editor sheet must also preserve Android traces outside this pass.
+            for case in plan.get("captures", []):
+                for field in ("trace", "image"):
+                    if isinstance(case.get(field), str):
+                        evidence.add((base / case[field].strip()).resolve())
+                if case.get("target") == "gameview":
+                    for icon in case.get("icons", {}).values():
+                        if isinstance(icon.get("mask"), str):
+                            evidence.add((base / icon["mask"].strip()).resolve())
+        if output.resolve() in evidence:
             raise ValueError("output must not replace evidence")
-        html = render(rows, plan["revision"], output.resolve().parent)
+        html = render(rows, plan["revision"], output.resolve().parent, gameview_only=args.gameview_only)
         output.write_text(html, encoding="utf-8")
     except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError) as exc:
         print(f"Invalid review input: {exc}", file=sys.stderr)
@@ -324,8 +478,15 @@ def main():
     failed = [r for r in rows if r["issues"]]
     for row in failed:
         print(row["state"], row["profile"], " | ".join(row["issues"]))
-    print(f"Evidence: {len(rows)-len(failed)}/{len(rows)} complete - {output}")
-    if args.redesign:
+    scope = "GameView only, Android pending. " if args.gameview_only else ""
+    print(f"{scope}Evidence: {len(rows)-len(failed)}/{len(rows)} complete - {output}")
+    if args.gameview_only:
+        # verify_pairs and per-state coverage guarantee exactly one Android peer per row.
+        ui = f"{identity}:{2 * len(rows)}"
+        print(f"UI plan: ui={ui}")
+        if not failed:
+            print(f"GameView-Review: rev={plan['revision']} ui={ui} passed={len(rows)} failed=0 skipped=0")
+    elif args.redesign:
         print(f"UI plan: ui={identity}:{len(rows)}")
         if not failed:
             print(f"UI-Review: rev={plan['revision']} ui={identity}:{len(rows)} passed={len(rows)} failed=0")

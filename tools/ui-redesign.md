@@ -15,7 +15,8 @@ each affected page, modal and transient overlay. Only the owner can change the a
    the tallest supported phone and a tablet for a portrait mobile game, plus safe insets and long
    supported translations. Exercise first visit, return, loading, empty, locked, disabled, selected,
    overflow and reward states where applicable. Keep blocked entries in the plan.
-2. **Capture and inspect.** Use live GameView or the agreed device target. Examine actual-size
+2. **Capture and inspect.** For paired Android acceptance, finish one page and all its states at
+   a time in live GameView. Defer APK work until independent Unity QA passes. Examine actual-size
    originals and a side-by-side sheet with the same state and data across profiles. Verify hierarchy,
    contrast, spacing and visual balance against the selected concept. Match a common grid, optical
    centres and text baselines. Measure rendered glyphs, icon silhouettes, padding and hit targets
@@ -36,7 +37,9 @@ each affected page, modal and transient overlay. Only the owner can change the a
    action. Recheck every consumer of changed typography, anchors, shared controls or art. A fix can
    introduce a new defect. Repeat as long as defects remain. Never drop a failing profile to get green.
 6. **Independent final pass.** Run the full frozen matrix on the exact final revision, including rare
-   windows. Use `ui-review.py --redesign` and inspect the originals and traces independently. Return
+   windows. For paired Android delivery, first run [all Unity cases](ui-review.md#gameview-before-an-android-build)
+   and verify their originals and traces independently before building. After installation, run
+   `ui-review.py --redesign` for the whole matrix and inspect both targets independently. Return
    defects to the developer. If a tool, asset or decision blocks a check, report the exact blocker
    and resume from that state once cleared. Attempt limits for tools never waive design defects.
 

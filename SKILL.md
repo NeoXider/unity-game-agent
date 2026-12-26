@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.18.0
+  version: 3.19.0
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -23,8 +23,12 @@ chosen style. A blocked check stays open. Use the same plan for independent QA.
 
 **Final APK acceptance.** When asked to finish a level-based Android game after design selection,
 keep the selected design and use [the final game review](tools/final-review.md). Freeze the approved
-specification checks, level inventory and UI coverage. Verify the complete candidate independently
-on its exact Git revision and installed APK. Keep ordinary UI-only and build-only tasks scoped.
+specification checks, level inventory and paired UI coverage. **Unity first.** Complete every page,
+state and profile in live GameView, repair all findings and have independent QA rerun the entire
+[GameView review](tools/ui-review.md#gameview-before-an-android-build) on the final revision.
+No build, installation or APK testing until that pass. Source changes reopen the Unity stage.
+Then verify the complete candidate independently on its exact Git revision and installed APK.
+Keep ordinary UI-only and build-only tasks scoped.
 
 **Full-cycle game projects.** Use one [Git and Unity root](tools/project-structure.md#full-cycle-game-repositories)
 with the game's GDD, approved TZ and reconstruction sources. Preserve existing workstation aliases.

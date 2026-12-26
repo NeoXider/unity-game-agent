@@ -114,6 +114,9 @@ Shop, Win …) so a page loads one texture and batches its draw calls.
 
 ## 5b. Android APK (sideload build)
 
+For full game acceptance, verify the independent [Unity review](ui-review.md#gameview-before-an-android-build)
+for the exact source revision and paired plan before building, installing or testing an APK.
+
 - The editor needs Android Build Support with the SDK, NDK and OpenJDK modules (Unity Hub, Installs, Add modules). Check the SDK and JDK paths in External Tools before the first build.
 - For an ARM64 sideload target, use IL2CPP and ARM64; add ARMv7 only when the supported devices require it. Preserve the project's agreed minimum SDK and verify the exact Editor, package and device requirements. API 26 can be a project choice, not a universal Unity 6 minimum: [Unity 6.0 requirements](https://docs.unity3d.com/6000.0/Documentation/Manual/system-requirements.html) list API 23+. If using automatic target SDK selection, report the resolved API level and verify it against the intended distribution requirements.
 - Build an APK, not an AAB, for sideloading: `EditorUserBuildSettings.buildAppBundle = false` with `BuildOptions.CompressWithLz4HC`. Switching the active build target reimports the whole project (tens of minutes on a cold cache): do it once, in an otherwise idle editor.

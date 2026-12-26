@@ -80,7 +80,73 @@ the same profiles and states, including their order, across repairs. For subsequ
   attaches the sheet and evidence, then copies the final successful `UI-Review:` line into the
   Markdown audit. A missing line, revision mismatch or reduced coverage blocks a pass.
 
-Exit 0 means the **declared evidence** is complete. Exit 1 flags missing, stale, unreadable,
+## GameView before an Android build
+
+For full Android acceptance freeze the **complete** plan above, including both targets. Use four
+or more pairs named `gameview-<id>` and `android-<id>`, for example `gameview-tablet-en` and
+`android-tablet-en`. Each pair must match in size and locale. Include every profile on every
+state. Keep the approved short, tall, widest and tablet layouts and any further agreed profiles.
+For an older asymmetric plan, preserve the original, review the expanded pairs, and freeze new UI
+and final keys before proceeding. Never delete missing profiles or reuse old observations.
+
+Work in Unity Play Mode, one page at a time. Drive all paths, check all states at every size and
+repair each finding. Inspect the original frame and trace for each case. Reopen every consumer of
+a changed component, including hidden windows, variants, return paths and transient states. Keep
+the issue open until each consumer passes. After repairs, independent QA drives and inspects
+the **entire** Unity matrix again on the same clean Git revision. A targeted retest alone cannot pass.
+
+Set `revision` to the exact 40 lowercase hex Git commit and use `"target":"gameview"` on each
+Unity capture. Keep all redesign checks, observed routes and evidence above. Record measurements
+in bottom-left screen pixels after layout. Include all visible instances, even when nested within
+a planned control. These observations belong to the capture, leaving existing plan keys unchanged.
+For new plans, list additional required names on a state, for example
+`"measure":{"tips":["help"],"icons":["sound"],"badges":["wallet-plus"]}`.
+
+| Capture field | What to measure |
+|---|---|
+| `tips` | For each tip, tooltip or toast, measure the panel and actual text ink. Centre the panel horizontally in the safe area and the text within the panel. Include `daily-tip` for “New daily tasks!” and `hint-tip` for “Stuck? Use a hint!” on the Hint/Shuffle tutorial (`ftue-2`). |
+| `hud` | For one aligned row record each label's visible glyph bounds, effective font size in screen pixels after auto-size and scaling, and actual baseline. A score and matches row requires `level`, `score` and `matches` even if level is nested. Include long values. |
+| `badges` | Measure every count and + in every state, including `hint` and `shuffle`. Record the entire plate before clipping and the ink inside it. Use the actual button bounds in `bounds[name]` or supply `button` for a nested indicator. Check both numeric and refill states whenever available. |
+| `icons` | Measure every visible icon, including `hint` and `shuffle`. Use a transparent PNG layer of the upright icon before masking with its padding intact, the corresponding full screen-space quad and the intended visual slot. The verifier projects the nonzero alpha bounds. Inspect the final composited image for occlusion. |
+
+Names ending in `tip`, `tooltip`, `toast`, `badge`, `counter`, `count`, `plus`, `+` or `icon`
+as a whole hyphen-separated word trigger their respective checks. Other visible components must
+also be measured under stable IDs. QA checks the inventory and the measurement source against the
+live screen. Use one screen pixel as rounding tolerance for alignment and font size. Require at
+least one clear pixel around the plate inside the button and safe area and around its ink. Enforce
+larger approved margins during visual review. Example fields for a capture on a 1080-wide screen
+with a symmetric safe area follow.
+
+```json
+{
+  "tips":{"hint-tip":{"panel":[180,600,900,740],"text":[290,640,790,700]}},
+  "hud":{
+    "level":{"font_px":36,"baseline":1740,"ink":[80,1739,280,1774]},
+    "score":{"font_px":36,"baseline":1740,"ink":[440,1739,640,1774]},
+    "matches":{"font_px":36,"baseline":1740,"ink":[760,1739,990,1774]}
+  },
+  "badges":{"hint":{"value":"+","button":[100,100,300,300],"plate":[230,110,290,170],"ink":[245,125,275,155]}},
+  "icons":{"hint":{"mask":"layers/hint.png","quad":[130,130,270,270],"slot":[130,130,270,270]}}
+}
+```
+
+In the evidence directory, set `$tools` to the skill's tools folder and `$uiKey` to the frozen UI
+digest without its count. Run this during repairs and independently at the end of Unity QA.
+
+```powershell
+python -B "$tools/ui-review.py" review.json --redesign --gameview-only --plan-key $uiKey
+if ($LASTEXITCODE -ne 0) { throw "Unity review incomplete. Do not build." }
+```
+
+The default sheet is `review.gameview.html`. The only success receipt for this stage is
+`GameView-Review: rev=<commit> ui=<full digest>:<paired total> passed=<Unity rows> failed=0 skipped=0`.
+The UI count includes Android. The passed count includes only GameView. Attach this exact line
+with reviewer, evidence and issue ledger. Verify reviewer independence and source revision
+separately. Never start a build, install or APK check before this independent pass. A source
+change reopens Unity QA. After installation, run the full review **without** `--gameview-only`
+and complete [final verification](final-review.md) on the installed candidate.
+
+Exit 0 means the **declared evidence in the selected stage** is complete. Exit 1 flags missing, stale, unreadable,
 blank, duplicate, incorrectly sized, mismatched or unreviewed evidence. The tool flags
 pixel-identical copies of any reference, even if re-encoded or renamed. Investigate such a match
 against the original runtime capture and trace before claiming an exact match. Exit 2 means invalid

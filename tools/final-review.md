@@ -18,7 +18,8 @@ installed in `Reconstruction/project.json` under `android.packages`.
    Record the exact source versions with the plan. Independent QA compares the plan against these
    sources, including the actual runtime order and last level. Never infer scope from passed tests.
 2. Plan [redesign checks](ui-review.md) for all states, routes and supported profiles. Include
-   a GameView and installed Android profile per state with matching data and locale. Include
+   every [paired GameView and Android profile](ui-review.md#gameview-before-an-android-build)
+   on each state with matching data and locale. Include
    supported short, tall, cutout and tablet layouts. Run `ui-review.py review.json --redesign`
    and copy the printed `ui` value including the count. Missing captures are expected before QA.
 3. Prepare `final-plan.json`. This small example illustrates the fields. Expand each area to
@@ -27,8 +28,8 @@ installed in `Reconstruction/project.json` under `android.packages`.
 ```json
 {
   "package": "com.example.game",
-  "ui": "<UI plan SHA-256>:12",
-  "android_profiles": ["device-en"],
+  "ui": "<UI plan SHA-256>:16",
+  "android_profiles": ["android-short-en", "android-tall-en", "android-cutout-en", "android-tablet-en"],
   "levels": ["01", "02"],
   "checks": [
     {"id":"TZ-3.1","area":"tz","expected":"First win unlocks level 02 once"},
@@ -54,10 +55,27 @@ Plain `--freeze` only prints scope and works outside Git. Add `--repo $game` for
 check against HEAD when the project is assembled. A scope change needs explicit review.
 Retain the prior key and reason.
 
+## Unity first
+
+Finish every page in Play Mode, including all states and profiles. Check nested tips, HUD text
+metrics, icon silhouettes, counters and + badges. Fix all findings, repeat affected flows across
+every consumer of shared components, and obtain an independent complete GameView pass on the
+exact revision. Keep Build, Android and installed-device checks pending until then. Record the
+full UI digest without its count in `$uiKey` and use the [measurement format](ui-review.md#gameview-before-an-android-build).
+
+```powershell
+python -B "$tools/ui-review.py" review.json --redesign --gameview-only --plan-key $uiKey
+if ($LASTEXITCODE -ne 0) { throw "Stop before build, installation or APK testing" }
+```
+
+Verify the independent reviewer's `GameView-Review:` receipt, associated report, full digest,
+total count, Unity count and actual Git HEAD. Only then proceed to the authorized build.
+If any repair changes the source revision, return to Unity and repeat this stage before rebuilding.
+
 ## Run and repair by ID
 
 - Record each defect with check ID, steps, profile, expected and measured actual behavior, revision,
-  APK hash, evidence and next owner. For several findings on one check use stable suffixes.
+  APK hash when built, evidence and next owner. For several findings on one check use stable suffixes.
   Return all open IDs together. Repair the root cause, replay the same steps and affected neighbors
   and capture before/after. Reopen the same ID on recurrence. Tool failures follow the bounded QA
   rule. Keep blocked items open and continue unaffected work.
@@ -128,7 +146,7 @@ Only exit 0 **during verification** prints `Final-Review:`. The count sums check
 UI state/profile pairs and one live installation check. Inspect the sources and evidence directly.
 The verifier cannot establish build provenance, trace contents, player experience or reviewer identity.
 
-Attach a Markdown audit with the exact successful `Final-Review:` and `UI-Review:` lines,
+Attach a Markdown audit with the exact successful `GameView-Review:`, `Final-Review:` and `UI-Review:` lines,
 reviewer, device and OS, measured totals by area, per-ID results, measurements and links to the
 plan, run, build/install logs, APK receipt, tests, paired frames, sound and motion evidence.
 Label estimates separately. On failure attach the open ID list and latest diagnostics without a

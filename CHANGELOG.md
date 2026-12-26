@@ -4,6 +4,13 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.0] - 2026-12-26
+
+- Require independent Unity review of every planned state on all paired profiles before Android
+  builds for full acceptance. Keep the complete UI digest and separate GameView and final receipts.
+- Check tip alignment, HUD text scale and baselines, badge padding and rendered icon silhouettes.
+  Repeat every consumer on the repaired revision.
+
 ## [3.18.0] - 2026-12-26
 
 - Check the shared Git and Unity root, committed GDD, approved TZ, reconstruction materials

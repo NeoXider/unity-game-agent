@@ -101,7 +101,10 @@ including requested signing and size. Record untested device paths explicitly.
 For final acceptance of a level-based standalone Android game, use
 [the frozen final matrix](../tools/final-review.md). Compare it with the approved specification
 and shipped level inventory. Check the [shared Git and Unity root](../tools/project-structure.md#full-cycle-game-repositories)
-and committed materials on the candidate revision. Verify the exact installed candidate and attach
+and committed materials on the candidate revision. Independently drive and inspect every state on
+every Unity profile. Require [the pre-build review](../tools/ui-review.md#gameview-before-an-android-build)
+with zero failures and omissions before any build, install or device run. A repair reopens the Unity
+pass for the new revision. Then verify the exact installed candidate and attach
 the Markdown audit. Preserve the installation for owner acceptance.
 
 Apply relevant cases, not this entire list for every small feature:

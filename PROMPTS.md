@@ -59,8 +59,12 @@ Settings in ScriptableObject [SOName].
 Apply [approved concept] to [scope] with $unity-game-agent. Keep the rules and selected art direction.
 Freeze the states, actions, profiles and languages from the UI inventory before capturing.
 Run tools/ui-review.py review.json --redesign. Inspect every original at 100% and compare all sizes.
+For paired Android delivery, begin with --redesign --gameview-only --plan-key [UI digest].
+Work page by page in Unity. Measure both the centred tip panel and its text, HUD font sizes
+and baselines, visible icon silhouettes and padding for each counter or + inside its button.
 Correct layout, readability, input, overlays and background scaling. Reopen each affected screen,
 including other consumers of shared controls. Iterate until every state passes on the final revision.
+Wait for independent QA to pass all Unity profiles before any build, install or APK test.
 Provide the before/after, issue IDs, interaction traces and independent QA result. Identify any blocked
 route and what will unblock it. Do not count unverified cases as complete.
 ```
@@ -73,7 +77,12 @@ Open the Git top level as the Unity root. Check GDD/GDD.md, TZ/MVP.md, Reconstru
 Reconstruction/project.json and tracked recovery sources against the tested commit. Preserve TZ aliases.
 Verify exact Android package IDs. Keep caches, dumps and large temporary exports out of Git.
 Preserve [selected design]. Freeze the scope before repairs. Cover every requirement and level,
-functional flows, responsive UI, audio, animation, VFX and the installed Android candidate.
+functional flows, responsive UI, audio, animation and VFX. First finish every state of every page in
+Unity, including tip alignment, HUD typography, icon silhouettes, counters and + badges.
+Recheck every consumer of a shared change. Repeat until independent QA passes the full GameView
+stage with tools/ui-review.py review.json --redesign --gameview-only --plan-key [UI digest].
+Attach GameView-Review. Only then build, install and test the Android candidate.
+After a source change, repeat Unity QA before rebuilding. Keep the same full paired plan.
 Track failures by stable ID with reproduction, measurements, before/after and affected regressions.
 Reopen recurring IDs. When authorized, improve the versioned skill or prompt that missed the pattern,
 test the failure and fix, and push only the reviewed changes within scope. Report its remote SHA.
