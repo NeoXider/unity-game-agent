@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.7] - 2026-12-26
+
+- Add an optional LogicAtlas delivery check for the GameView filename, exact byte limit
+  and frozen plan before emitting the review receipt.
+
 ## [3.19.6] - 2026-12-26
 
 - Check required scroll pages against measured text and viewport bounds. Reject incomplete

@@ -249,6 +249,25 @@ class ReviewTests(unittest.TestCase):
         (self.folder / "plan.json").write_text(json.dumps(self.plan))
         return self.run_tool("ui-review.py", "plan.json", "--redesign", "--gameview-only", *args)
 
+    def test_atlas_delivery_checks_actual_manifest_before_emitting_receipt(self):
+        key = self.paired_plan()
+        path = self.folder / "gameview-review.json"
+        def check():
+            return self.run_tool("ui-review.py", path.name, "--redesign", "--gameview-only",
+                                 "--plan-key", key, "--atlas-ready")
+        original = json.dumps(self.plan).encode()
+        # The server measures the uploaded bytes, including whitespace.
+        path.write_bytes(original.ljust(4 * 1024 * 1024, b" "))
+        self.assertEqual(check().returncode, 0)
+        path.write_bytes(path.read_bytes() + b" ")
+        result = check()
+        self.assertEqual(result.returncode, 2)
+        self.assertNotIn("GameView-Review:", result.stdout)
+        self.assertIn("4194305", result.stderr)
+        path.write_bytes(original)
+        self.assertIn("GameView-Review:", check().stdout)
+        self.assertNotEqual(self.editor("--plan-key", key, "--atlas-ready").returncode, 0)
+
     def test_gameview_is_only_a_prebuild_pass_on_the_full_key(self):
         identity = self.paired_plan()
         result = self.editor("--plan-key", identity)

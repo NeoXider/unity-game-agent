@@ -603,6 +603,8 @@ def main():
     parser.add_argument("--redesign", action="store_true", help="require visual checks and measured art proportions")
     parser.add_argument("--gameview-only", action="store_true",
                         help="audit every pre-build GameView case in a paired --redesign plan")
+    parser.add_argument("--atlas-ready", action="store_true",
+                        help="require the paired LogicAtlas GameView submission format and byte limit")
     parser.add_argument("--plan-key", help="reject changes to the previously reviewed plan SHA-256")
     parser.add_argument("--out", type=Path, help="local .html file, defaults to manifest stem")
     args = parser.parse_args()
@@ -610,7 +612,17 @@ def main():
     try:
         if output.suffix.lower() != ".html" or output.resolve() == args.manifest.resolve():
             raise ValueError("choose a separate .html output")
-        plan = json.loads(args.manifest.read_text(encoding="utf-8-sig"), object_pairs_hook=distinct_keys)
+        data = args.manifest.read_bytes()
+        if args.atlas_ready:
+            if not (args.redesign and args.gameview_only and args.plan_key):
+                raise ValueError("--atlas-ready requires --redesign --gameview-only and --plan-key")
+            if not re.search(r"(?:^|[ ._-])gameview-review\.json$", args.manifest.name, re.I):
+                raise ValueError("use a gameview-review.json filename for LogicAtlas")
+            if len(data) > 4 * 1024 * 1024:
+                raise ValueError(f"LogicAtlas GameView manifest is {len(data)} bytes (limit 4194304). "
+                                 "Compact JSON without dropping measurements and rerun before upload.")
+        plan = json.loads(data.decode("utf-8-sig"), object_pairs_hook=distinct_keys)
+        del data
         if args.redesign or args.plan_key:
             identity = plan_key(plan)
             if args.plan_key and args.plan_key != identity:

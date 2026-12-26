@@ -80,6 +80,18 @@ the same profiles and states, including their order, across repairs. For subsequ
   attaches the sheet and evidence, then copies the final successful `UI-Review:` line into the
   Markdown audit. A missing line, revision mismatch or reduced coverage blocks a pass.
 
+For LogicAtlas add `--atlas-ready` to the GameView command below and validate the actual
+`gameview-review.json` before uploading. The review endpoint accepts at most 4 MiB even when
+the attachment uploader permits more. Remove whitespace first. If necessary use a common
+hierarchy prefix and elide identical derived fields only if the original values can be
+reconstructed and compared with the source. Never discard observations, paths or measurement
+precision. Keep the uncompressed original and rerun the checks on the delivery file.
+
+Check card capacity before uploading optional screenshots. Budget space for the developer's
+manifest and XML, the independent XML and audit, and the final signed bundle. Use the project
+report for grouped screenshots. Remove only authorized superseded files after verifying active
+links and replacements. Review-locked cards must remain intact.
+
 ## GameView before an Android build
 
 For full Android acceptance freeze the **complete** plan above, including both targets. Use four
