@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.17.2] - 2026-12-26
+
+- Check the foreground Android window on the verified device. A game process behind an
+  unresponsive system dialog cannot receive the final receipt.
+
 ## [3.17.1] - 2026-12-26
 
 - Require a revision-bound, hashed Play Mode NUnit report for final Android QA. Reject empty,

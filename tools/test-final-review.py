@@ -27,7 +27,8 @@ class FinalTests(unittest.TestCase):
         with zipfile.ZipFile(self.apk, "w") as archive:
             archive.writestr("AndroidManifest.xml", b"fixture")
         digest = tool["apk"]["archive"](self.apk)["sha256"]
-        self.shell = [REV, "package:" + PATH, digest + "  " + PATH, "105"]
+        self.shell = [REV, "package:" + PATH, digest + "  " + PATH, "105",
+                      "  mCurrentFocus=Window{bcb022 u0 com.example.game/com.unity3d.player.UnityPlayerActivity}"]
         self.receipt = {"pass": True, "package": "com.example.game", "signing": "signed", "sha256": digest}
         self.review = dict(revision=REV, profiles={}, states=[dict(id="home", art={}, controls=[])], captures=[])
         for i, target in enumerate(("android", "gameview")):
@@ -95,7 +96,17 @@ class FinalTests(unittest.TestCase):
                                f"ui={self.plan['ui']} passed=12 failed=0")
         self.assertEqual(calls[1:], [["adb", "-s", "test", "shell", *args] for args in
                                     [["pm", "path", "com.example.game"], ["sha256sum", PATH],
-                                     ["pidof", "com.example.game"]]])
+                                     ["pidof", "com.example.game"], ["dumpsys", "window"]]])
+
+    def test_running_behind_an_overlay_is_not_a_playable_build(self):
+        for focus in ("null", "Window{123 u0 Application Not Responding: com.example.game}",
+                      "Window{123 u0 com.android.systemui/.ErrorDialog}",
+                      "Window{123 u0 com.example.game.beta/.Launcher}",
+                      "Window{123 u0 com.example.game/.MainActivity EXITING}"):
+            self.shell[4] = "mCurrentFocus=" + focus + "\nmFocusedApp=com.example.game/.MainActivity"
+            self.verify(1, "not the confirmed foreground")
+        self.shell[4] = "  mCurrentFocus=Window{a7f u10 com.example.game/.MainActivity}"
+        self.verify(0, "Final-Review:")
 
     def test_scope_and_levels(self):
         self.run_data["results"] = [row for row in self.run_data["results"] if row["id"] != "level:B"]

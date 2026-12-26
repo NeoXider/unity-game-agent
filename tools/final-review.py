@@ -66,6 +66,13 @@ def installed(adb, serial, package, digest):
     if not re.fullmatch(r"[1-9]\d*(?:\s+[1-9]\d*)*", shell("pidof", package)):
         raise ValueError("app process not running")
 
+    # A running game behind Android's System UI or an ANR dialog is not a
+    # playable foreground build. Do not copy the device's window list into logs.
+    focus = re.findall(r"(?m)^[ \t]*mCurrentFocus\s*=\s*([^\r\n]+)", shell("dumpsys", "window"))
+    activity = r"Window\{[a-fA-F0-9]+\s+(?:u[0-9]+\s+)?" + re.escape(package) + r"/[A-Za-z0-9_$.]+\}"
+    if len(focus) != 1 or not re.fullmatch(activity, focus[0].strip()):
+        raise ValueError("game window is not the confirmed foreground activity")
+
 
 def check_results(expected, results, base, revision, digest):
     rows = ui["unique_map"](results, ["id"])

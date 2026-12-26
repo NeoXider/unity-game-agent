@@ -99,7 +99,7 @@ Keep failed, skipped or inconclusive tests open. A standalone engine simulation 
 ## Verify and hand off
 
 Use Python 3.9+, Pillow, Git and ADB. Set `$game` to the game checkout, `$apk` to the verified
-artifact and `$serial` to the tested ADB target. Keep the game running. Supply `--adb $adb` if needed.
+artifact and `$serial` to the tested ADB target. Keep the game running in the foreground. Finish device prompts and return to a playable game screen before checking. A matching installation behind a system dialog cannot pass. Supply `--adb $adb` if needed.
 
 ```powershell
 python -B "$tools/final-review.py" final-plan.json --plan-key $key --run final-run.json --repo $game --apk $apk --serial $serial
