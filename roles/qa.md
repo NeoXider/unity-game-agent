@@ -111,6 +111,9 @@ Apply relevant cases, not this entire list for every small feature:
 
 - Motion, visibility before input, interrupted transitions and button rest state.
 - Result reveal order and rewarded/paid/free actions using held states.
+- Verify each concurrent reward and its count with unique trace IDs. Review the rendered opening
+  sequence before the reward appears. Test an interrupted reveal and a repeated claim after reload.
+  See [motion and reveal evidence](../tools/ui-review.md#ordered-reveals).
 - Rewards/payments once, replay behavior, collected progress and save/app-restart persistence.
 - Hints/progress across Back, Restart and return; applicable phone/tablet resolutions and safe areas.
 - Native Back/popup/root behavior and audio pause/resume during background/ads.

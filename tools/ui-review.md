@@ -166,7 +166,10 @@ the visible `ink` rectangle of the moving item including its count, and `protect
 visible text rectangles keyed by the declared names. Use the same bottom-left pixel units as bounds.
 
 An example sample is `{"frame":65,"ink":[840,880,975,1015],"protected":{"score":[237,914,839,1036],"next":[440,471,639,522]}}`.
-Record actual positions after layout. Missing frames, unchanged geometry, a stale revision and any
+Record actual positions after layout. Assign stable IDs before adding entries to a map.
+Reject duplicate IDs at the producer. Once one entry has overwritten another the JSON parser
+cannot recover it. The CLI rejects duplicate JSON keys and checks declared motion guards in
+supplemental reviews too. Missing frames, unchanged geometry, a stale revision and any
 positive intersection fail the check. Review the worst frame and full animation visually too.
 Keep pre-existing frozen plans intact and record this check as an additional regression for those runs.
 

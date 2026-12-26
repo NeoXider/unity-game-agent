@@ -14,6 +14,15 @@ from urllib.parse import quote
 from PIL import Image, ImageChops
 
 
+def distinct_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
 def required(row, key):
     value = row.get(key)
     if not isinstance(value, str) or not value.strip():
@@ -446,6 +455,7 @@ def audit(plan, base, *, redesign=False, gameview_only=False):
         if not case:
             issues.append("capture missing")
             continue
+        issues.extend(motion_issues(case, spec))
         if "reveal_steps" in spec:
             try:
                 row["reveal"] = reveal_frames(case, spec, profiles[profile], base)
@@ -454,7 +464,6 @@ def audit(plan, base, *, redesign=False, gameview_only=False):
         if redesign:
             issues.extend(design_issues(case, spec, profiles[profile]["locale"]))
             issues.extend(review_bounds(case, spec, profiles[profile]))
-            issues.extend(motion_issues(case, spec))
             issues.extend(backdrop_issues(case, spec, profiles[profile]))
         if gameview_only:
             if case.get("target") != "gameview":
@@ -560,7 +569,7 @@ def main():
     try:
         if output.suffix.lower() != ".html" or output.resolve() == args.manifest.resolve():
             raise ValueError("choose a separate .html output")
-        plan = json.loads(args.manifest.read_text(encoding="utf-8-sig"))
+        plan = json.loads(args.manifest.read_text(encoding="utf-8-sig"), object_pairs_hook=distinct_keys)
         if args.redesign or args.plan_key:
             identity = plan_key(plan)
             if args.plan_key and args.plan_key != identity:
@@ -578,6 +587,12 @@ def main():
                     for icon in case.get("icons", {}).values():
                         if isinstance(icon.get("mask"), str):
                             evidence.add((base / icon["mask"].strip()).resolve())
+        for case in plan.get("captures", []):
+            reveal = case.get("reveal")
+            if isinstance(reveal, dict):
+                for frame in reveal.get("frames", []):
+                    if isinstance(frame, dict) and isinstance(frame.get("image"), str):
+                        evidence.add((base / frame["image"].strip()).resolve())
         if output.resolve() in evidence:
             raise ValueError("output must not replace evidence")
         html = render(rows, plan["revision"], output.resolve().parent, gameview_only=args.gameview_only)

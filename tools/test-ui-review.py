@@ -105,6 +105,26 @@ class ReviewTests(unittest.TestCase):
         frames.pop(1)
         self.assertTrue(issues())
 
+    def test_supplemental_motion_cannot_lose_parallel_effects(self):
+        self.plan["states"][0]["motion_guards"] = {"hint": ["score"], "shuffle": ["score"]}
+        self.verify(1, "hint: missing or stale motion trace")
+        self.verify(1, "shuffle: missing or stale motion trace")
+        raw = json.dumps(self.plan).replace('"shuffle":', '"hint":')
+        (self.folder / "plan.json").write_text(raw)
+        result = self.run_tool("ui-review.py", "plan.json")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("duplicate JSON key: hint", result.stderr)
+
+    def test_invalid_reveal_still_protects_raw_evidence(self):
+        self.plan["states"][0]["reveal_steps"] = ["start", "middle", "end", "result"]
+        self.entry["reveal"] = {"frames": [{"image": "raw.html"}]}
+        path = self.folder / "raw.html"
+        path.write_text("original")
+        (self.folder / "plan.json").write_text(json.dumps(self.plan))
+        result = self.run_tool("ui-review.py", "plan.json", "--out", path.name)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(path.read_text(), "original")
+
     def run_tool(self, name, *args):
         return subprocess.run([sys.executable, "-X", "utf8", str(ROOT / name), *args], cwd=self.folder,
                               capture_output=True, text=True, encoding="utf-8", timeout=45)

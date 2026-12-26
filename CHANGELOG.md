@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.5] - 2026-12-26
+
+- Validate motion guards in supplemental audits, reject duplicate evidence keys and protect
+  intermediate captures even on incomplete runs.
+
 ## [3.19.4] - 2026-12-26
 
 - Check ordered reveals before rewards. Require distinct subject frames and link the sequence
