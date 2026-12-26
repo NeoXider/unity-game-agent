@@ -46,14 +46,21 @@ installed in `Reconstruction/project.json` under `android.packages`.
 In PowerShell from the evidence directory set `$tools` to this skill's tools folder.
 
 ```powershell
-python -B "$tools/final-review.py" final-plan.json --freeze
+python -B "$tools/final-review.py" final-plan.json --freeze --repo $game --ui-plan review.json
 if ($LASTEXITCODE -ne 0) { throw "Invalid scope" }
 ```
 
 Keep the printed `plan` digest as `$key` in the original brief, outside the mutable result log.
-Plain `--freeze` only prints scope and works outside Git. Add `--repo $game` for an early
-check against HEAD when the project is assembled. A scope change needs explicit review.
+Plain `--freeze` computes the key outside Git. Include `--repo` to validate project materials and
+`--ui-plan` to check the UI key, count and every state against the full editor and device inventory.
+This step reads plans only. It never uses ADB or an APK. Keep at least four pairs with identical
+sizes and locales within each pair. The final run checks the same inventory again. A scope change needs explicit review.
 Retain the prior key and reason.
+
+For supplemental overlay rules, calculate `(Get-FileHash guards.json -Algorithm SHA256).Hash.ToLowerInvariant()`
+and record it in the brief before testing. In a new plan also set `overlay_sha256` to that value.
+Use the same file with `ui-review.py --overlay-guards guards.json` in the editor cycle. Keep the
+per-image measurement JSON for every guarded state, including the later Android captures.
 
 ## Unity first
 
@@ -161,6 +168,11 @@ artifact and `$serial` to the tested ADB target. Keep the game running in the fo
 python -B "$tools/final-review.py" final-plan.json --plan-key $key --run final-run.json --repo $game --apk $apk --serial $serial
 if ($LASTEXITCODE -ne 0) { throw "Final evidence incomplete or invalid" }
 ```
+
+When using supplemental rules, append `--overlay-guards guards.json` to this final command.
+For a previously frozen plan without `overlay_sha256`, also pass `--overlay-sha256 $guardHash`
+from the original brief. Never regenerate the trusted digest from the received evidence.
+The verifier rejects an absent file for a pinned plan and rechecks both targets.
 
 The final command requires a shared Git and Unity root, a committed Assets tree, local tracked
 Unity markers, GDD, approved TZ, recovery index, schema-1 manifest and additional text materials.

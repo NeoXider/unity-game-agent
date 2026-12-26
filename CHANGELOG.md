@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.11] - 2026-12-27
+
+- Require full paired coverage for each state at final verification. Cross-check the
+  scope before capture and carry pinned overlay measurements through device review.
+- Reject ambiguous duplicate keys in final evidence manifests.
+
 ## [3.19.10] - 2026-12-27
 
 - Check transient UI against underlying glyphs and sprite faces. Apply supplemental

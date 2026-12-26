@@ -32,16 +32,18 @@ class FinalTests(unittest.TestCase):
                       "  mCurrentFocus=Window{bcb022 u0 com.example.game/com.unity3d.player.UnityPlayerActivity}"]
         self.receipt = {"pass": True, "package": "com.example.game", "signing": "signed", "sha256": digest}
         self.review = dict(revision=REV, profiles={}, states=[dict(id="home", art={}, controls=[])], captures=[])
-        for i, target in enumerate(("android", "gameview")):
-            self.review["profiles"][target] = dict(size=[10, 10], locale="en")
+        names = [f"{target}-{i}" for i in range(4) for target in ("android", "gameview")]
+        for i, profile in enumerate(names):
+            target = profile.split("-")[0]
+            self.review["profiles"][profile] = dict(size=[10, 10], locale="en")
             frame = Image.new("RGB", (10, 10))
             frame.putpixel((i, 1), (255, 255, 255))
-            frame.save(self.root / (target + ".png"))
+            frame.save(self.root / (profile + ".png"))
             self.review["captures"].append(dict(
-                state="home", profile=target, target=target, revision=REV, apk_sha256=digest, locale="en",
-                image=target + ".png", review="pass", note="Fits", checks=dict.fromkeys(tool["ui"]["DESIGN_CHECKS"], "pass")))
-        self.plan = dict(package=self.receipt["package"], ui=tool["ui"]["plan_key"](self.review) + ":2",
-                         android_profiles=["android"], levels=["A", "B"],
+                state="home", profile=profile, target=target, revision=REV, apk_sha256=digest, locale="en",
+                image=profile + ".png", review="pass", note="Fits", checks=dict.fromkeys(tool["ui"]["DESIGN_CHECKS"], "pass")))
+        self.plan = dict(package=self.receipt["package"], ui=tool["ui"]["plan_key"](self.review) + ":8",
+                         android_profiles=names[::2], levels=["A", "B"],
                          checks=[dict(area=a, id=a, expected="fixture") for a in sorted(tool["AREAS"])])
         self.key, ids = tool["freeze"](self.plan)
         (self.root / "trace.log").write_text("fixture")
@@ -70,7 +72,7 @@ class FinalTests(unittest.TestCase):
             self.write_tests(f'<test-run result="Passed"><test-case result="{status}"/></test-run>')
             self.verify(2, "incomplete or failing")
 
-    def verify(self, code, message, freeze=False, project_error=None):
+    def verify(self, code, message, freeze=False, project_error=None, extra=()):
         for name, data in [("plan", self.plan), ("run", self.run_data), ("review", self.review), ("apk", self.receipt)]:
             (self.root / (name + ".json")).write_text(json.dumps(data))
         args = [str(self.root / "plan.json")]
@@ -86,7 +88,7 @@ class FinalTests(unittest.TestCase):
         with patch.dict(tool["apk"], run=fake_run), redirect_stdout(log), redirect_stderr(log), \
                 patch.dict(tool["verify"].__globals__, verify_project=self.project_check):
             self.project_error = project_error
-            status = tool["main"](args)
+            status = tool["main"](args + list(extra))
         self.assertEqual(status, code, log.getvalue())
         self.assertIn(message, log.getvalue())
         if code or freeze:
@@ -105,7 +107,7 @@ class FinalTests(unittest.TestCase):
     def test_freeze_and_read_only_live_verification(self):
         self.assertEqual(self.verify(0, self.key, freeze=True), [])
         calls = self.verify(0, f"Final-Review: rev={REV} apk={self.receipt['sha256']} plan={self.key} "
-                               f"ui={self.plan['ui']} passed=12 failed=0")
+                               f"ui={self.plan['ui']} passed=18 failed=0")
         self.assertEqual(calls[1:], [["adb", "-s", "test", "shell", *args] for args in
                                     [["pm", "path", "com.example.game"], ["sha256sum", PATH],
                                      ["pidof", "com.example.game"], ["dumpsys", "window"]]])
@@ -152,6 +154,62 @@ class FinalTests(unittest.TestCase):
         self.verify(1, "empty evidence")
         self.run_data["results"].append(row)
         self.verify(2, "duplicate entry")
+
+    def test_require_the_whole_paired_matrix_before_device_access(self):
+        def refreeze(count):
+            self.plan["ui"] = tool["ui"]["plan_key"](self.review) + ":" + str(count)
+            self.key, _ = tool["freeze"](self.plan)
+
+        self.assertEqual(self.verify(0, self.key, freeze=True, extra=["--ui-plan", str(self.root / "review.json")]), [])
+        self.review["states"][0]["profiles"] = ["android-0", "gameview-0"]
+        self.review["captures"] = self.review["captures"][:2]
+        # An undersized plan must fail even when the submitted key matches it.
+        self.plan["ui"] = tool["ui"]["plan_key"](self.review) + ":2"
+        self.verify(2, "incomplete paired UI count", freeze=True)
+        self.review["states"].append(dict(id="other", profiles=list(self.review["profiles"])[2:]))
+        refreeze(8)
+        self.assertEqual(len(self.verify(2, "every GameView and Android profile")), 1)
+        self.review["profiles"]["android-1"]["locale"] = "ru"
+        refreeze(8)
+        self.verify(2, "paired size or locale differs")
+        self.review["profiles"]["android-1"]["locale"] = "en"
+        self.plan["android_profiles"][0] = "android-unknown"
+        refreeze(8)
+        self.verify(2, "Android profile inventory")
+        self.plan["android_profiles"].pop()
+        self.verify(2, "at least four", freeze=True)
+
+    def test_supplemental_overlay_rules_check_device_and_editor_with_the_same_scope(self):
+        guards = {"home": {"overlap": {"overlays": ["Toast"], "protect": ["Hint"]}}}
+        path = self.root / "guards.json"
+        path.write_text(json.dumps(guards))
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        args = ["--overlay-guards", str(path), "--overlay-sha256", digest]
+        self.verify(2, "together", extra=args[:2])
+        self.verify(2, "guard hash", extra=args[:-1] + ["f" * 64])
+        self.verify(1, "missing measurements", extra=args)
+        for case in self.review["captures"]:
+            case["measurements"] = case["profile"] + ".json"
+            (self.root / case["measurements"]).write_text(json.dumps(
+                dict(size=[10, 10], Toast=dict(ink=[0, 0, 4, 4]), Hint=dict(ink=[4, 0, 8, 4]))))
+        self.verify(0, "Final-Review:", extra=args)
+        self.plan["overlay_sha256"] = digest
+        self.key, _ = tool["freeze"](self.plan)
+        self.verify(2, "pinned overlay hash")
+        self.verify(2, "differs from frozen plan", extra=args[:-1] + ["f" * 64])
+        self.verify(0, "Final-Review:", extra=args[:2])
+        for case in self.review["captures"][:2]:
+            measure = self.root / case["measurements"]
+            original = measure.read_text()
+            measure.write_text(original.replace("[4, 0, 8, 4]", "[3, 0, 8, 4]"))
+            self.verify(1, "home " + case["profile"] + ": overlap: Toast overlaps Hint", extra=args)
+            measure.write_text(original)
+
+    def test_duplicate_json_keys_cannot_replace_an_earlier_result(self):
+        path = self.root / "ambiguous.json"
+        path.write_text('{"status":"fail","status":"pass"}')
+        with self.assertRaisesRegex(ValueError, "duplicate JSON key"):
+            tool["load"](path)
 
     def test_ui_rechecked_in_strict_mode(self):
         capture = self.review["captures"][0]
@@ -208,7 +266,7 @@ class ProjectTests(unittest.TestCase):
         tool["verify_project"](repo or self.root, self.revision, package)
 
     def test_preflight_is_optional_and_preserves_the_scope_key(self):
-        plan = dict(package="com.example.Game", ui="ab" * 32 + ":2", android_profiles=["phone"],
+        plan = dict(package="com.example.Game", ui="ab" * 32 + ":8", android_profiles=[f"android-{i}" for i in range(4)],
                     levels=["01"], checks=[dict(area=a, id=a, expected="fixture") for a in sorted(tool["AREAS"])])
         self.write("plan.json", json.dumps(plan))
         args = [str(self.root / "plan.json"), "--freeze"]

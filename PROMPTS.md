@@ -96,7 +96,11 @@ Keep two places for the independent reviewer's XML and report. Attach GameView-R
 After a source change, repeat Unity QA before rebuilding. Keep the same full paired plan.
 Check toast, combo and floating score ink against all visible underlying targets, including
 disabled controls and tile faces. Use overlay_guards or --overlay-guards for a frozen plan.
-Preserve the same rules for independent review. Declare motion_guards for all concurrent flights with distinct IDs. Where the specification
+Record the guard file SHA-256 with the brief. Pin overlay_sha256 in new final plans.
+Run final-review.py final-plan.json --freeze --ui-plan review.json --repo [game] before repairs.
+Pass the original --overlay-guards file to the final verifier for both editor and device frames.
+For older frozen plans supply --overlay-sha256 from the brief too. Keep all existing scope keys.
+Declare motion_guards for all concurrent flights with distinct IDs. Where the specification
 requires an opening before a reward, declare reveal_steps and capture the ordered sequence on
 every profile. For frozen scopes use a supplemental audit. Missing measurements block approval.
 Track failures by stable ID with reproduction, measurements, before/after and affected regressions.

@@ -23,7 +23,7 @@ CACHE_DIRS = {"library", "temp", "obj", ".cache", "__pycache__", "node_modules",
 
 
 def load(path):
-    return json.loads(path.read_text(encoding="utf-8-sig"))
+    return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=ui["distinct_keys"])
 
 
 def freeze(plan):
@@ -35,6 +35,12 @@ def freeze(plan):
     if (not isinstance(devices, list) or not devices
             or not all(isinstance(d, str) and d.strip() for d in devices) or len(set(devices)) != len(devices)):
         raise ValueError("list the unique Android profile IDs")
+    if len(devices) < 4 or any(not item.startswith("android-") or not item[8:].strip() for item in devices):
+        raise ValueError("require at least four android-<id> profiles")
+    if int(plan["ui"].split(":")[1]) % (2 * len(devices)):
+        raise ValueError("incomplete paired UI count")
+    if "overlay_sha256" in plan and not re.fullmatch("[0-9a-f]{64}", required(plan, "overlay_sha256")):
+        raise ValueError("invalid supplemental overlay guard hash")
     checks = ui["unique_map"](plan["checks"], ["id"])
     areas = set()
     for (name,), check in checks.items():
@@ -195,6 +201,21 @@ def verify_playmode(base, run, revision):
     return len(cases)
 
 
+def verify_ui_scope(plan, review):
+    """The final gate must cover the same complete matrix as the pre-build editor gate."""
+    profiles = review["profiles"]
+    ui["verify_pairs"](profiles)
+    if {name for name in profiles if name.startswith("android-")} != set(plan["android_profiles"]):
+        raise ValueError("Android profile inventory differs from the frozen UI scope")
+    states = ui["unique_map"](review["states"], ["id"])
+    for (name,), state in states.items():
+        targets = state.get("profiles", list(profiles))
+        if not isinstance(targets, list) or len(targets) != len(profiles) or set(targets) != profiles.keys():
+            raise ValueError(f"{name}: require every GameView and Android profile")
+    if f"{ui['plan_key'](review)}:{len(states) * len(profiles)}" != plan["ui"]:
+        raise ValueError("UI plan changed")
+
+
 def verify(args, plan, key, expected):
     base = args.run.resolve().parent
     run = load(args.run)
@@ -215,9 +236,22 @@ def verify(args, plan, key, expected):
     review = load(path)
     if review["revision"] != revision:
         raise ValueError("stale UI revision")
-    rows = ui["audit"](review, path.resolve().parent, redesign=True)
-    if f"{ui['plan_key'](review)}:{len(rows)}" != plan["ui"]:
-        raise ValueError("UI plan changed")
+    verify_ui_scope(plan, review)
+    guards = None
+    pinned = plan.get("overlay_sha256")
+    if pinned and args.overlay_sha256 is not None and pinned != args.overlay_sha256:
+        raise ValueError("supplemental overlay guard hash differs from frozen plan")
+    expected_hash = pinned or args.overlay_sha256
+    if args.overlay_guards is not None or expected_hash is not None:
+        if not args.overlay_guards or not expected_hash:
+            raise ValueError("provide --overlay-guards together with a pinned overlay hash")
+        data = args.overlay_guards.read_bytes()
+        if hashlib.sha256(data).hexdigest() != expected_hash:
+            raise ValueError("supplemental overlay guard hash mismatch")
+        guards = json.loads(data.decode("utf-8-sig"), object_pairs_hook=ui["distinct_keys"])
+        if not isinstance(guards, dict) or not guards:
+            raise ValueError("empty supplemental overlay guards")
+    rows = ui["audit"](review, path.resolve().parent, redesign=True, overlay_guards=guards)
     issues = list(check_results(expected, run["results"], base, revision, digest))
     devices = set(plan["android_profiles"])
     if devices - {row["profile"] for row in rows}:
@@ -259,15 +293,24 @@ def main(argv=None):
     parser.add_argument("--apk", type=Path, help="exact tested signed APK")
     parser.add_argument("--serial", help="authorized running Android target")
     parser.add_argument("--adb", default="adb")
+    parser.add_argument("--ui-plan", type=Path, help="cross-check the paired UI scope during --freeze")
+    parser.add_argument("--overlay-guards", type=Path, help="supplemental guards used during GameView QA")
+    parser.add_argument("--overlay-sha256", help="guard SHA-256 recorded before QA")
     args = parser.parse_args(argv)
     try:
         plan = load(args.plan)
         key, expected = freeze(plan)
         if args.freeze:
+            if args.overlay_guards is not None or args.overlay_sha256 is not None:
+                raise ValueError("supplemental overlays require a verification run")
+            if args.ui_plan:
+                verify_ui_scope(plan, load(args.ui_plan))
             if args.repo:
                 verify_project(args.repo, "HEAD", plan["package"])
             print(f"Final plan: plan={key} checks={len(expected)} levels={len(plan['levels'])} ui={plan['ui']}")
             return 0
+        if args.ui_plan:
+            raise ValueError("--ui-plan is only for --freeze, verification uses the run's review")
         if key != args.plan_key:
             raise ValueError("final plan changed")
         if not all((args.run, args.repo, args.apk, args.serial)):

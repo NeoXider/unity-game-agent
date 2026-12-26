@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.10
+  version: 3.19.11
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -27,7 +27,8 @@ specification checks, level inventory and paired UI coverage. **Unity first.** C
 state and profile in live GameView, repair all findings and have independent QA rerun the entire
 [GameView review](tools/ui-review.md#gameview-before-an-android-build) on the final revision.
 No build, installation or APK testing until that pass. Source changes reopen the Unity stage.
-Then verify the complete candidate independently on its exact Git revision and installed APK.
+Cross-check the final scope with `--freeze --ui-plan review.json`. Keep all paired profiles
+and any supplemental overlay checks through independent verification of the installed candidate.
 Keep ordinary UI-only and build-only tasks scoped.
 
 For recurrent LogicAtlas findings [compare QA cycles](tools/final-review.md#comparing-repeated-qa-cycles-in-logicatlas)
