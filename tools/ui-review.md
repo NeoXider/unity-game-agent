@@ -154,3 +154,18 @@ input or a write failure. Never reuse an earlier report after an error. The tool
 language, route correctness, build provenance, safe areas or visual quality from pixels. Check
 the actual trace and original captures. For matching approved layouts, also run
 [design-diff.py](design-diff.py) with explicitly measured regions. See [the design pass](ui-redesign.md).
+
+## Moving rewards and protected text
+
+If a reward, badge or animated counter can pass over a score or button label, declare a motion guard
+in the state before freezing the plan. For example, `"motion_guards":{"shuffle":["score","next"]}`.
+Use a separate key for each moving item, including simultaneous rewards. For a live capture,
+`motion_traces.shuffle` contains `revision`, `first`, `last` and `frames`. Record the first and last
+visible rendered frame numbers and every frame between them. Each sample has an integer `frame`,
+the visible `ink` rectangle of the moving item including its count, and `protected` with that frame's
+visible text rectangles keyed by the declared names. Use the same bottom-left pixel units as bounds.
+
+An example sample is `{"frame":65,"ink":[840,880,975,1015],"protected":{"score":[237,914,839,1036],"next":[440,471,639,522]}}`.
+Record actual positions after layout. Missing frames, unchanged geometry, a stale revision and any
+positive intersection fail the check. Review the worst frame and full animation visually too.
+Keep pre-existing frozen plans intact and record this check as an additional regression for those runs.

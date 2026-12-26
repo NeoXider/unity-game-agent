@@ -33,6 +33,35 @@ class ReviewTests(unittest.TestCase):
                          captures=[self.entry])
         (self.folder / "tap.xml").write_text("<test/>")
 
+    def test_motion_checks_the_middle_even_when_endpoints_are_clear(self):
+        spec = self.plan["states"][0]
+        before = ui["plan_key"](self.plan)
+        spec["motion_guards"] = {"reward": ["score"]}
+        self.assertNotEqual(before, ui["plan_key"](self.plan))
+        self.assertTrue(list(ui["motion_issues"](self.entry, spec)))
+        # Last digit of 11600 covered by a moving Shuffle icon in a live 1080 x 1920 capture.
+        score = [237, 914.2, 839, 1036.2]
+        frames = [dict(frame=i, ink=ink, protected={"score":score}) for i, ink in enumerate([
+            [700, 1100, 835, 1235], [751.3, 879.7, 886.3, 1014.7], [853, 55, 983, 185]
+        ], 64)]
+        trace = dict(revision="v2", first=64, last=66, frames=frames)
+        self.entry["motion_traces"] = {"reward":trace}
+        def errors():
+            return list(ui["motion_issues"](self.entry, spec))
+        self.assertIn("overlaps score at frame 65 (87.70 x 100.50 px)", errors()[0])
+        frames[1]["ink"] = [840, 880, 975, 1015]
+        self.assertEqual(errors(), [])
+        frames[1]["frame"] = 64
+        self.assertTrue(errors())
+        frames[1]["frame"] = 65
+        trace["revision"] = "old"
+        self.assertTrue(errors())
+        trace["revision"] = "v2"
+        frames[1]["protected"].clear()
+        self.assertTrue(errors())
+        del frames[1]
+        self.assertTrue(errors())
+
     def run_tool(self, name, *args):
         return subprocess.run([sys.executable, "-X", "utf8", str(ROOT / name), *args], cwd=self.folder,
                               capture_output=True, text=True, encoding="utf-8", timeout=45)

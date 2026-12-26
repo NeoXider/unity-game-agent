@@ -53,6 +53,57 @@ def plan_key(plan):
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
+def motion_issues(case, spec):
+    """Prove moving ink clears protected text throughout each declared flight."""
+    guards = spec.get("motion_guards")
+    if guards is None:
+        return
+    if not isinstance(guards, dict) or not guards:
+        raise ValueError("motion_guards must map each effect to the text it must clear")
+    traces = case.get("motion_traces")
+    for effect, protected in guards.items():
+        if (not isinstance(effect, str) or not effect.strip() or not isinstance(protected, list)
+                or not protected or not all(isinstance(k, str) and k.strip() for k in protected)
+                or len(set(protected)) != len(protected)):
+            raise ValueError("invalid motion guard or protected identifiers")
+        trace = traces.get(effect) if isinstance(traces, dict) else None
+        if not isinstance(trace, dict) or trace.get("revision") != case.get("revision"):
+            yield f"{effect}: missing or stale motion trace"
+            continue
+        first, last = trace.get("first"), trace.get("last")
+        samples = trace.get("frames")
+        if (type(first) is not int or first < 0 or type(last) is not int or last-first < 2
+                or not isinstance(samples, list) or len(samples) != last-first+1):
+            yield f"{effect}: need all frames from appearance to arrival"
+            continue
+        seen = set()
+        for index, row in enumerate(samples, first):
+            if (not isinstance(row, dict) or type(row.get("frame")) is not int
+                    or row["frame"] != index or not valid_rect(row.get("ink"))):
+                yield f"{effect}: missing frame or invalid ink at {index}"
+                break
+            left, bottom, right, top = row["ink"]
+            seen.add(tuple(row["ink"]))
+            regions = row.get("protected")
+            for name in protected:
+                rect = regions.get(name) if isinstance(regions, dict) else None
+                if not valid_rect(rect):
+                    yield f"{effect}: missing {name} bounds at frame {index}"
+                    break
+                x0, y0, x1, y1 = rect
+                width = min(right, x1) - max(left, x0)
+                height = min(top, y1) - max(bottom, y0)
+                if width > 0 and height > 0:
+                    yield f"{effect} overlaps {name} at frame {index} ({width:.2f} x {height:.2f} px)"
+                    break
+            else:
+                continue
+            break
+        else:
+            if len(seen) < 2:
+                yield f"{effect}: no movement measured"
+
+
 def review_bounds(case, spec, profile):
     """Check declared visible regions, in bottom-left screen pixels after layout."""
     names = spec.get("controls")
@@ -347,6 +398,7 @@ def audit(plan, base, *, redesign=False, gameview_only=False):
         if redesign:
             issues.extend(design_issues(case, spec, profiles[profile]["locale"]))
             issues.extend(review_bounds(case, spec, profiles[profile]))
+            issues.extend(motion_issues(case, spec))
             issues.extend(backdrop_issues(case, spec, profiles[profile]))
         if gameview_only:
             if case.get("target") != "gameview":

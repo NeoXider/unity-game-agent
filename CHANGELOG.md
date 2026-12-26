@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.3] - 2026-12-26
+
+- Validate per-frame motion against protected text, including mid-flight score overlap,
+  incomplete sequences and stale measurements.
+
 ## [3.19.2] - 2026-12-26
 
 - Check Windows commit headroom before each Unity launch or restart, including a retry after an interrupted capture.
