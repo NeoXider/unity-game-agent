@@ -7,6 +7,7 @@ import re
 import runpy
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 import zipfile
 import zlib
 
@@ -89,12 +90,41 @@ def check_results(expected, results, base, revision, digest):
                 yield f"{name}: {exc}"
 
 
+
+def verify_playmode(base, run, revision):
+    """Unity Test Runner can exit successfully after discovering zero tests."""
+    tests = run.get("playmode")
+    if not isinstance(tests, dict) or tests.get("revision") != revision:
+        raise ValueError("missing or stale Play Mode results")
+    path = base / required(tests, "xml")
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != required(tests, "sha256"):
+        raise ValueError("Play Mode XML hash mismatch")
+    try:
+        root = ET.fromstring(data)
+    except ET.ParseError as exc:
+        raise ValueError(f"unreadable Play Mode XML: {exc}") from exc
+    cases = root.findall(".//test-case")
+    if root.tag != "test-run" or not cases:
+        raise ValueError("no Play Mode tests discovered")
+    if root.get("result") != "Passed" or any(c.get("result") != "Passed" for c in cases):
+        raise ValueError("incomplete or failing Play Mode results")
+    for field in ("total", "passed", "testcasecount"):
+        if field in root.attrib and root.get(field) != str(len(cases)):
+            raise ValueError(f"Play Mode {field} disagrees with XML test cases")
+    for field in ("failed", "skipped", "inconclusive"):
+        if root.get(field, "0") != "0":
+            raise ValueError(f"nonzero Play Mode {field} count")
+    return len(cases)
+
+
 def verify(args, plan, key, expected):
     base = args.run.resolve().parent
     run = load(args.run)
     revision = apk["run"](["git", "-C", args.repo, "rev-parse", "--verify", "HEAD^{commit}"])[1].strip()
     if not re.fullmatch("[0-9a-f]{40}", revision) or revision != run["revision"]:
         raise ValueError("expected full Git HEAD in revision")
+    verify_playmode(base, run, revision)
     digest = apk["archive"](args.apk)["sha256"]
     if run["apk_sha256"] != digest:
         raise ValueError("APK SHA-256 mismatch")

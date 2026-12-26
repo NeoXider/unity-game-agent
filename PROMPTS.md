@@ -74,6 +74,7 @@ functional flows, responsive UI, audio, animation, VFX and the installed Android
 Track failures by stable ID with reproduction, measurements, before/after and affected regressions.
 Reopen recurring IDs. When authorized, improve the versioned skill or prompt that missed the pattern,
 test the failure and fix, and push only the reviewed changes within scope. Report its remote SHA.
+Run the Unity Play Mode suite. Attach the NUnit XML, revision and file hash. Zero tests cannot pass.
 Run independent QA on the exact final Git HEAD and APK. Attach Markdown with the successful review
 lines and evidence links, or the open IDs and blockers. Keep owner acceptance and publishing separate.
 ```

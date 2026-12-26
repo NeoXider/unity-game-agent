@@ -1,6 +1,7 @@
 """Offline end-to-end contract for the final matrix. Git and ADB output are simulated."""
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
+import hashlib
 import json
 from pathlib import Path
 import runpy
@@ -45,6 +46,27 @@ class FinalTests(unittest.TestCase):
         self.run_data = dict(revision=REV, apk_sha256=digest, review="review.json", apk_check="apk.json",
                              results=[dict(id=name, status="pass", revision=REV, apk_sha256=digest,
                                            evidence="trace.log", note="measured") for name in sorted(ids)])
+
+        self.write_tests('<test-run result="Passed" total="1"><test-case fullname="Game.Open" result="Passed"/></test-run>')
+
+    def write_tests(self, text):
+        data = text.encode("utf-8")
+        (self.root / "playmode.xml").write_bytes(data)
+        self.run_data["playmode"] = dict(xml="playmode.xml", revision=REV, sha256=hashlib.sha256(data).hexdigest())
+
+    def test_test_runner_must_run_real_passing_cases_on_this_revision(self):
+        self.run_data["playmode"]["revision"] = "previous"
+        self.verify(2, "stale Play Mode")
+        self.run_data["playmode"]["revision"] = REV
+        (self.root / "playmode.xml").write_bytes(b"replaced")
+        self.verify(2, "XML hash mismatch")
+        self.write_tests('<test-run result="Passed" total="0"/>')
+        self.verify(2, "no Play Mode tests")
+        self.write_tests('<test-run result="Passed" total="3"><test-case result="Passed"/></test-run>')
+        self.verify(2, "disagrees")
+        for status in ("Skipped", "Failed", "Inconclusive"):
+            self.write_tests(f'<test-run result="Passed"><test-case result="{status}"/></test-run>')
+            self.verify(2, "incomplete or failing")
 
     def verify(self, code, message, freeze=False):
         for name, data in [("plan", self.plan), ("run", self.run_data), ("review", self.review), ("apk", self.receipt)]:

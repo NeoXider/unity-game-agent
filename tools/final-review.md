@@ -78,6 +78,7 @@ individual event, timestamp or test in each note. This example omits the remaini
 {
   "revision":"<40 lowercase hex>", "apk_sha256":"<64 lowercase hex>",
   "review":"review.json", "apk_check":"apk.json",
+  "playmode":{"xml":"playmode.xml", "revision":"<40 lowercase hex>", "sha256":"<XML SHA-256>"},
   "results":[
     {"id":"level:01", "status":"pass", "revision":"<40 lowercase hex>",
      "apk_sha256":"<64 lowercase hex>", "evidence":"play.log",
@@ -88,6 +89,12 @@ individual event, timestamp or test in each note. This example omits the remaini
   ]
 }
 ```
+
+Save the actual Unity Test Runner Play Mode NUnit XML for this revision. Compute its SHA-256
+with `(Get-FileHash playmode.xml -Algorithm SHA256).Hash.ToLowerInvariant()`. Attach that report
+and check that the expected suites ran. A green process exit with zero discovered cases is a
+coverage defect. Check package resolution, assembly definitions and discoverability, then rerun.
+Keep failed, skipped or inconclusive tests open. A standalone engine simulation is separate evidence.
 
 ## Verify and hand off
 
