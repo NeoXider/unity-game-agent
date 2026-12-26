@@ -4,6 +4,13 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.18.0] - 2026-12-26
+
+- Check the shared Git and Unity root, committed GDD, approved TZ, reconstruction materials
+  and exact Android package IDs during final game QA. Keep standalone plan freezing available.
+- Document BlueStacks cleanup after explicit owner acceptance, with active builds, other
+  devices and saves protected.
+
 ## [3.17.3] - 2026-12-26
 
 - Validate full-screen background coverage on every design profile. Proportional artwork fitted

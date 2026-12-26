@@ -16,6 +16,10 @@ ui = runpy.run_path(str(Path(__file__).with_name("ui-review.py")))
 apk = runpy.run_path(str(Path(__file__).with_name("apk-check.py")))
 required = ui["required"]
 AREAS = {"tz", "gameplay", "audio", "animation", "vfx", "android", "build"}
+PACKAGE = re.compile(r"[a-zA-Z]\w*(?:\.[a-zA-Z]\w*)+", re.ASCII)
+PROJECT_FILES = ("Packages/manifest.json", "ProjectSettings/ProjectVersion.txt",
+                 "GDD/GDD.md", "TZ/MVP.md", "Reconstruction/README.md", "Reconstruction/project.json")
+CACHE_DIRS = {"library", "temp", "obj", ".cache", "__pycache__", "node_modules", ".gradle"}
 
 
 def load(path):
@@ -23,7 +27,7 @@ def load(path):
 
 
 def freeze(plan):
-    if not re.fullmatch(r"[a-zA-Z]\w*(?:\.[a-zA-Z]\w*)+", required(plan, "package"), re.ASCII):
+    if not PACKAGE.fullmatch(plan["package"]):
         raise ValueError("invalid package")
     if not re.fullmatch(r"[0-9a-f]{64}:[1-9][0-9]*", required(plan, "ui")):
         raise ValueError("expected ui plan key:count")
@@ -50,6 +54,72 @@ def freeze(plan):
         expected.add(f"level:{level}")
     data = json.dumps(plan, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     return hashlib.sha256(data.encode("utf-8")).hexdigest(), expected
+
+
+def verify_project(repo, revision, package):
+    """Only final game acceptance needs a complete, committed Unity checkout."""
+    root = repo.resolve(strict=True)
+
+    def git(*args):
+        result = subprocess.run(["git", "-C", root, *args], capture_output=True,
+                                encoding="utf-8", errors="replace", timeout=120)
+        if result.returncode:
+            raise ValueError(f"git {args[0]} failed: {result.stderr.strip()}")
+        return result.stdout.rstrip("\r\n")
+
+    if Path(git("rev-parse", "--show-toplevel")).resolve() != root:
+        raise ValueError("--repo must be both the Unity root and Git top level")
+    assets = root / "Assets"
+    if (not assets.is_dir() or assets.resolve() != assets
+            or not git("ls-tree", revision, "--", "Assets").startswith("040000 tree ")):
+        raise ValueError("missing tracked Assets tree at Unity root")
+
+    paths = (*PROJECT_FILES, "Reconstruction")
+    entries = git("ls-tree", "-rz", revision, "--", *paths)
+    tracked = set()
+    for entry in entries.split("\0"):
+        if not entry:
+            continue
+        meta, name = entry.split("\t", 1)
+        path = root / name
+        if (not meta.startswith(("100644 blob ", "100755 blob ")) or not path.is_file()
+                or path.resolve() != path):
+            raise ValueError(f"expected a local tracked file: {name}")
+        tracked.add(name)
+    for name in PROJECT_FILES:
+        if name not in tracked or not (root / name).read_text(encoding="utf-8-sig").strip():
+            raise ValueError(f"missing or empty committed file: {name}")
+    changes = git("diff", "--name-only", "--no-ext-diff", revision, "--", *paths)
+    if changes:
+        raise ValueError(f"project materials differ from reviewed revision: {changes}")
+
+    verify_reconstruction(root, tracked - set(PROJECT_FILES), package)
+
+
+def verify_reconstruction(root, materials, package):
+    has_source = False
+    for name in sorted(materials):
+        path = Path(name)
+        if (CACHE_DIRS.intersection(part.lower() for part in path.parts[1:-1])
+                or path.suffix.lower() in {".apk", ".aab", ".obb", ".dmp", ".pyc"}):
+            raise ValueError(f"generated cache or dump in Reconstruction: {name}")
+        if not has_source and path.name not in (".gitignore", ".gitattributes", ".gitkeep", ".DS_Store"):
+            with (root / name).open("rb") as stream:
+                sample = stream.read(4096)
+            has_source = bool(sample.strip()) and b"\0" not in sample and not sample.startswith(
+                b"version https://git-lfs.github.com/spec/")
+    if not has_source:
+        raise ValueError("include tracked reconstruction sources or inventories")
+
+    project = load(root / "Reconstruction/project.json")
+    if type(project.get("schema")) is not int or project["schema"] != 1:
+        raise ValueError("expected Reconstruction/project.json schema 1")
+    for field in ("slug", "game_id"):
+        required(project, field)
+    packages = project.get("android", {}).get("packages")
+    if (not isinstance(packages, list) or not all(isinstance(p, str) and PACKAGE.fullmatch(p) for p in packages)
+            or len(set(packages)) != len(packages) or package not in packages):
+        raise ValueError("android.packages must list unique exact IDs including the tested package")
 
 
 def installed(adb, serial, package, digest):
@@ -131,6 +201,7 @@ def verify(args, plan, key, expected):
     revision = apk["run"](["git", "-C", args.repo, "rev-parse", "--verify", "HEAD^{commit}"])[1].strip()
     if not re.fullmatch("[0-9a-f]{40}", revision) or revision != run["revision"]:
         raise ValueError("expected full Git HEAD in revision")
+    verify_project(args.repo, revision, plan["package"])
     verify_playmode(base, run, revision)
     digest = apk["archive"](args.apk)["sha256"]
     if run["apk_sha256"] != digest:
@@ -184,7 +255,7 @@ def main(argv=None):
     mode.add_argument("--freeze", action="store_true", help="print the plan key only, without checking QA")
     mode.add_argument("--plan-key", help="previously frozen final plan SHA-256")
     parser.add_argument("--run", type=Path, help="QA result manifest")
-    parser.add_argument("--repo", type=Path, help="game Git checkout")
+    parser.add_argument("--repo", type=Path, help="Unity/Git root, also enables a project preflight with --freeze")
     parser.add_argument("--apk", type=Path, help="exact tested signed APK")
     parser.add_argument("--serial", help="authorized running Android target")
     parser.add_argument("--adb", default="adb")
@@ -193,6 +264,8 @@ def main(argv=None):
         plan = load(args.plan)
         key, expected = freeze(plan)
         if args.freeze:
+            if args.repo:
+                verify_project(args.repo, "HEAD", plan["package"])
             print(f"Final plan: plan={key} checks={len(expected)} levels={len(plan['levels'])} ui={plan['ui']}")
             return 0
         if key != args.plan_key:

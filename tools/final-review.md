@@ -7,6 +7,12 @@ and their receipts intact. Prepare a separate final plan when their scope lacks 
 
 ## Freeze coverage before repairs
 
+Check [the full-cycle project layout](project-structure.md#full-cycle-game-repositories).
+Use the game's top level for `$game`. Confirm the committed `TZ/MVP.md` matches the accepted
+workstation alias. Compare it with the owner updates and `GDD/GDD.md`. Review the recovery
+index, source inventories, evidence and file sizes. Include the tested package exactly as
+installed in `Reconstruction/project.json` under `android.packages`.
+
 1. Read the approved specification (TZ), subsequent owner decisions, production level catalog
    and selected art direction. Map every in-scope clause and clarification to stable check IDs.
    Record the exact source versions with the plan. Independent QA compares the plan against these
@@ -44,7 +50,9 @@ if ($LASTEXITCODE -ne 0) { throw "Invalid scope" }
 ```
 
 Keep the printed `plan` digest as `$key` in the original brief, outside the mutable result log.
-Freeze only prints scope. A scope change needs explicit review. Retain the prior key and reason.
+Plain `--freeze` only prints scope and works outside Git. Add `--repo $game` for an early
+check against HEAD when the project is assembled. A scope change needs explicit review.
+Retain the prior key and reason.
 
 ## Run and repair by ID
 
@@ -106,6 +114,12 @@ python -B "$tools/final-review.py" final-plan.json --plan-key $key --run final-r
 if ($LASTEXITCODE -ne 0) { throw "Final evidence incomplete or invalid" }
 ```
 
+The final command requires a shared Git and Unity root, a committed Assets tree, local tracked
+Unity markers, GDD, approved TZ, recovery index, schema-1 manifest and additional text materials.
+It rejects edits to these documents or tracked recovery content relative to the tested commit,
+common generated cache directories and build dumps, and a missing or case-mismatched package.
+Reviewers still verify completeness, relevance, size and owner approval of those materials.
+
 The verifier checks Git HEAD, local APK CRC and SHA-256, signed receipt, every result and
 nonempty evidence path, strict UI audit and live `pm path`, `sha256sum` and `pidof`. It never
 installs or launches the game. Split packages and unreadable installed bytes cannot pass.
@@ -120,3 +134,23 @@ plan, run, build/install logs, APK receipt, tests, paired frames, sound and moti
 Label estimates separately. On failure attach the open ID list and latest diagnostics without a
 success line. Keep raw artifacts and private device IDs local. Only a complete independent pass
 without open defects goes to the owner for final acceptance.
+
+## After owner acceptance
+
+Repeat this step for each handoff. Final QA is read-only. A green report, an uploaded APK,
+a selected design or a quiet owner cannot trigger removal.
+
+1. Record explicit owner confirmation of completed handoff for that game and revision.
+   Keep the active QA install until then. Check whether cleanup is authorized for the
+   specific disposable BlueStacks instance and test installations.
+2. Read `android.packages` from the accepted commit's `Reconstruction/project.json`.
+   Match exact case-sensitive IDs to test install records and installed packages on
+   that verified BlueStacks instance. A port, prefix, display name or package list alone
+   cannot establish ownership. Never target a phone, another emulator or a different instance.
+3. Preview the precise instance and obsolete IDs. Exclude active games, open tasks, current
+   tests, shared IDs, requested retained builds, unknown installs and any saves to preserve.
+   In case of ambiguity leave the installation intact and report why.
+4. Use the authorized cleanup tool separately after checking the preview. Recheck the target
+   and active work before removal. Verify each removed ID is absent and protected installs
+   remain. Record removed, skipped and failed items. An already absent ID needs no further
+   action. Never reset the emulator, sweep packages or clear unrelated data.

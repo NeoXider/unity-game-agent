@@ -69,6 +69,9 @@ route and what will unblock it. Do not count unverified cases as complete.
 
 ```
 Use $unity-game-agent and tools/final-review.md for [game] with [approved specification and updates].
+Open the Git top level as the Unity root. Check GDD/GDD.md, TZ/MVP.md, Reconstruction/README.md,
+Reconstruction/project.json and tracked recovery sources against the tested commit. Preserve TZ aliases.
+Verify exact Android package IDs. Keep caches, dumps and large temporary exports out of Git.
 Preserve [selected design]. Freeze the scope before repairs. Cover every requirement and level,
 functional flows, responsive UI, audio, animation, VFX and the installed Android candidate.
 Track failures by stable ID with reproduction, measurements, before/after and affected regressions.
@@ -77,6 +80,9 @@ test the failure and fix, and push only the reviewed changes within scope. Repor
 Run the Unity Play Mode suite. Attach the NUnit XML, revision and file hash. Zero tests cannot pass.
 Run independent QA on the exact final Git HEAD and APK. Attach Markdown with the successful review
 lines and evidence links, or the open IDs and blockers. Keep owner acceptance and publishing separate.
+After explicit owner confirmation of handoff, follow the BlueStacks cleanup steps in tools/final-review.md.
+Preview obsolete test installs from android.packages on the verified instance. Protect active games,
+other devices and saves. Report what was removed or retained and why.
 ```
 
 ## Create UI Screen

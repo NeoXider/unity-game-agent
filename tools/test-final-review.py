@@ -1,10 +1,11 @@
-"""Offline end-to-end contract for the final matrix. Git and ADB output are simulated."""
+"""Offline matrix checks with temporary Git fixtures and simulated Android output."""
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import hashlib
 import json
 from pathlib import Path
 import runpy
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -69,7 +70,7 @@ class FinalTests(unittest.TestCase):
             self.write_tests(f'<test-run result="Passed"><test-case result="{status}"/></test-run>')
             self.verify(2, "incomplete or failing")
 
-    def verify(self, code, message, freeze=False):
+    def verify(self, code, message, freeze=False, project_error=None):
         for name, data in [("plan", self.plan), ("run", self.run_data), ("review", self.review), ("apk", self.receipt)]:
             (self.root / (name + ".json")).write_text(json.dumps(data))
         args = [str(self.root / "plan.json")]
@@ -82,13 +83,24 @@ class FinalTests(unittest.TestCase):
             calls.append(command)
             return 0, self.shell[len(calls) - 1] + "\n"
 
-        with patch.dict(tool["apk"], run=fake_run), redirect_stdout(log), redirect_stderr(log):
+        with patch.dict(tool["apk"], run=fake_run), redirect_stdout(log), redirect_stderr(log), \
+                patch.dict(tool["verify"].__globals__, verify_project=self.project_check):
+            self.project_error = project_error
             status = tool["main"](args)
         self.assertEqual(status, code, log.getvalue())
         self.assertIn(message, log.getvalue())
         if code or freeze:
             self.assertNotIn("Final-Review:", log.getvalue())
         return calls
+
+    def project_check(self, repo, revision, package):
+        self.assertEqual((repo, revision, package), (self.root, REV, "com.example.game"))
+        if self.project_error:
+            raise ValueError(self.project_error)
+
+    def test_incomplete_project_blocks_receipt_before_device_access(self):
+        calls = self.verify(2, "missing project", project_error="missing project")
+        self.assertEqual(len(calls), 1)
 
     def test_freeze_and_read_only_live_verification(self):
         self.assertEqual(self.verify(0, self.key, freeze=True), [])
@@ -161,6 +173,101 @@ class FinalTests(unittest.TestCase):
         self.verify(1, "hash mismatch")
         self.shell[1] += "\npackage:/other.apk"
         self.assertEqual(len(self.verify(1, "standalone APK")), 2)
+
+
+class ProjectTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.git("init", "-q")
+        self.project = dict(schema=1, slug="example", game_id="61d662ed-4160-49c7-9e45-3d804e539831", extra=True,
+                            android=dict(packages=["com.example.other", "com.example.Game"]))
+        for name in ("Packages/manifest.json", "ProjectSettings/ProjectVersion.txt", "Assets/Menu.unity",
+                     "GDD/GDD.md", "TZ/MVP.md", "Reconstruction/README.md", "Reconstruction/src/levels.csv"):
+            self.write(name, "fixture\n")
+        self.commit()
+
+    def git(self, *args):
+        return subprocess.check_output(["git", "-C", self.root, "-c", "user.name=Fixture",
+                                        "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false",
+                                        "-c", "core.autocrlf=false", *args], text=True, timeout=30).strip()
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def commit(self):
+        self.write("Reconstruction/project.json", json.dumps(self.project))
+        self.git("add", "-f", ".")
+        self.git("commit", "-qm", "Fixture")
+        self.revision = self.git("rev-parse", "HEAD")
+
+    def check(self, repo=None, package="com.example.Game"):
+        tool["verify_project"](repo or self.root, self.revision, package)
+
+    def test_preflight_is_optional_and_preserves_the_scope_key(self):
+        plan = dict(package="com.example.Game", ui="ab" * 32 + ":2", android_profiles=["phone"],
+                    levels=["01"], checks=[dict(area=a, id=a, expected="fixture") for a in sorted(tool["AREAS"])])
+        self.write("plan.json", json.dumps(plan))
+        args = [str(self.root / "plan.json"), "--freeze"]
+        log = StringIO()
+        with redirect_stdout(log), redirect_stderr(log):
+            self.assertEqual(tool["main"](args), 0)
+            self.assertEqual(tool["main"](args + ["--repo", str(self.root)]), 0)
+            self.write("TZ/MVP.md", "uncommitted")
+            self.assertEqual(tool["main"](args + ["--repo", str(self.root)]), 2)
+            self.assertEqual(tool["main"](args), 0)
+        lines = [line for line in log.getvalue().splitlines() if line.startswith("Final plan:")]
+        self.assertEqual(len(lines), 3)
+        self.assertEqual(len(set(lines)), 1)
+
+    def test_git_and_unity_roots_must_match(self):
+        self.check()
+        with self.assertRaisesRegex(ValueError, "Git top level"):
+            self.check(self.root / "Assets")
+        (self.root / "Assets/Menu.unity").unlink()
+        self.commit()
+        with self.assertRaisesRegex(ValueError, "tracked Assets"):
+            self.check()
+
+    def test_documents_must_be_present_at_the_reviewed_commit(self):
+        self.write("TZ/MVP.md", "changed locally")
+        with self.assertRaisesRegex(ValueError, "differ"):
+            self.check()
+        self.write("TZ/MVP.md", " \n")
+        self.commit()
+        with self.assertRaisesRegex(ValueError, "TZ/MVP.md"):
+            self.check()
+        (self.root / "GDD/GDD.md").unlink()
+        self.commit()
+        self.write("GDD/GDD.md", "untracked")
+        with self.assertRaisesRegex(ValueError, "GDD/GDD.md"):
+            self.check()
+
+    def test_reconstruction_needs_sources_and_excludes_caches(self):
+        (self.root / "Reconstruction/src/levels.csv").unlink()
+        self.commit()
+        with self.assertRaisesRegex(ValueError, "sources or inventories"):
+            self.check()
+        self.write("Reconstruction/src/export.py", "print(1)")
+        self.write("Reconstruction/Library/cache.txt", "temporary")
+        self.commit()
+        with self.assertRaisesRegex(ValueError, "cache or dump"):
+            self.check()
+
+    def test_exact_package_allowlist_and_schema(self):
+        with self.assertRaisesRegex(ValueError, "android.packages"):
+            self.check(package="com.example.game")
+        self.project["android"]["packages"].append("com.example.*")
+        self.commit()
+        with self.assertRaisesRegex(ValueError, "android.packages"):
+            self.check()
+        self.project["schema"] = True
+        self.commit()
+        with self.assertRaisesRegex(ValueError, "schema 1"):
+            self.check()
 
 
 if __name__ == "__main__":

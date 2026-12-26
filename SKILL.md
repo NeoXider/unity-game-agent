@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.17.3
+  version: 3.18.0
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -25,6 +25,12 @@ chosen style. A blocked check stays open. Use the same plan for independent QA.
 keep the selected design and use [the final game review](tools/final-review.md). Freeze the approved
 specification checks, level inventory and UI coverage. Verify the complete candidate independently
 on its exact Git revision and installed APK. Keep ordinary UI-only and build-only tasks scoped.
+
+**Full-cycle game projects.** Use one [Git and Unity root](tools/project-structure.md#full-cycle-game-repositories)
+with the game's GDD, approved TZ and reconstruction sources. Preserve existing workstation aliases.
+Early research, Quick Fix and ordinary non-Git work do not require a repository migration.
+After explicit owner acceptance, follow [BlueStacks cleanup](tools/final-review.md#after-owner-acceptance).
+Protect active games, saves and other devices.
 
 ## Prime Rule: Find Ready-Made First
 

@@ -12,6 +12,38 @@ Run the read-only policy check with:
 Pass `-AuthoringRoot` when the project uses a different project-owned root; the audit does not detect
 it. Exit code 1 means at least one `ERROR`; `WARN` findings are advisory.
 
+## Full-cycle game repositories
+
+For games delivered as complete Git projects, open the Git top level directly in Unity.
+Each game owns one repository. Keep its references and recovery work beside the Unity project.
+Existing `Docs/` task records and local QA output can stay in their established locations.
+
+| Tracked path from the shared root | Contents |
+|---|---|
+| `Assets/`, `Packages/manifest.json`, `ProjectSettings/ProjectVersion.txt` | Game assets, dependencies and Unity version |
+| `GDD/GDD.md` | Game design research with links to the relevant materials |
+| `TZ/MVP.md` | Approved implementation and QA scope, subject to subsequent owner decisions |
+| `Reconstruction/README.md` | Index of recovery projects, available inputs, reproduction steps and evidence |
+| `Reconstruction/project.json` | Project identity and exact Android IDs |
+| `Reconstruction/` subfolders | Actual text sources, scripts, inventories and compact representative evidence |
+
+```json
+{"schema":1,"slug":"example","game_id":"61d662ed-4160-49c7-9e45-3d804e539831","android":{"packages":["com.example.Game"]}}
+```
+
+Use the game's assigned UUID. Keep package IDs case-sensitive and unique. Include only confirmed
+IDs for this game. Extra manifest fields are allowed. The package list identifies the project and
+grants no device access by itself. Keep temporary exports, raw capture sets, built packages, large
+dumps, caches and private data outside the tracked recovery materials. Record origin, location and
+hashes where needed for reproducibility. Review staged paths and file sizes.
+
+Keep existing workstation TZ paths as aliases to the approved version in the game repository.
+Check the alias resolves to the same content. Report any divergence before overwriting either
+version. Keep repository links portable. Until GDD work and specification approval are complete,
+track the actual stage and leave the future TZ pending. Never invent approval or placeholders.
+Apply the full check at [final game acceptance](final-review.md). Ordinary non-Git work,
+narrow fixes and UI-only reviews do not require Git initialization or moving an existing root.
+
 ## Existing Project
 
 Preserve the project's established authoring root and naming. Extend its existing feature layout
