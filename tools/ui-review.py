@@ -1,6 +1,7 @@
 """Build a local HTML review sheet and audit declared UI evidence. Python 3.9+, Pillow."""
 import argparse
 import hashlib
+from fnmatch import fnmatchcase
 from html import escape
 import json
 import math
@@ -425,7 +426,49 @@ def verify_pairs(profiles):
         raise ValueError("require at least four paired GameView and Android profiles")
 
 
-def audit(plan, base, *, redesign=False, gameview_only=False):
+def overlay_issues(case, rules, profile, base):
+    """Check specified visible layers even when the background cannot receive input."""
+    def regions(patterns):
+        if not isinstance(patterns, list) or not patterns:
+            raise ValueError("declare nonempty overlay and protected path lists")
+        result = {}
+        for pattern in patterns:
+            if not isinstance(pattern, str) or not pattern.strip():
+                raise ValueError("invalid overlay path pattern")
+            matches = [key for key, node in data.items() if isinstance(node, dict)
+                       and fnmatchcase(key, pattern)]
+            if not matches:
+                raise ValueError(f"missing visible region: {pattern}")
+            for name in matches:
+                ink = data[name].get("ink")
+                if not valid_rect(ink):
+                    raise ValueError(f"invalid visible bounds: {name}")
+                result[name] = ink
+        return result
+
+    path = (base / required(case, "measurements")).resolve()
+    if path != (base / required(case, "image")).with_suffix(".json").resolve():
+        raise ValueError("measurements must accompany the same captured image")
+    data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=distinct_keys)
+    if not isinstance(data, dict) or data.get("size") != profile["size"]:
+        raise ValueError("wrong measurement size")
+    for field in ("revision", "state", "profile"):
+        if field in data and data[field] != case[field]:
+            raise ValueError(f"measurement {field} mismatch")
+    for issue, rule in rules.items():
+        if not isinstance(rule, dict) or set(rule) != {"overlays", "protect"} or not issue.strip():
+            raise ValueError("invalid overlay guard")
+        front, back = regions(rule["overlays"]), regions(rule["protect"])
+        if front.keys() & back.keys():
+            raise ValueError(f"{issue}: a region cannot guard itself")
+        for name, (x0, y0, x1, y1) in front.items():
+            for target, (a, b, c, d) in back.items():
+                width, height = min(x1, c) - max(x0, a), min(y1, d) - max(y0, b)
+                if width > 0 and height > 0:
+                    yield f"{issue}: {name} overlaps {target} ({width:.2f} x {height:.2f} px)"
+
+
+def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=None):
     revision = required(plan, "revision")
     profiles = plan["profiles"]
     if not isinstance(profiles, dict) or not profiles:
@@ -437,7 +480,21 @@ def audit(plan, base, *, redesign=False, gameview_only=False):
             raise ValueError("GameView requires a full lowercase Git revision")
         verify_pairs(profiles)
     expected = {}
-    for (state,), item in unique_map(plan["states"], ["id"]).items():
+    states = unique_map(plan["states"], ["id"])
+    if overlay_guards is not None and (not isinstance(overlay_guards, dict) or not overlay_guards
+            or any((name,) not in states for name in overlay_guards)):
+        raise ValueError("declare supplemental overlay guards for planned states")
+    for (state,), item in states.items():
+        rules = {}
+        for source in (item.get("overlay_guards", {}), (overlay_guards or {}).get(state, {})):
+            if not isinstance(source, dict) or rules.keys() & source.keys():
+                raise ValueError(f"{state}: invalid or duplicate overlay guard")
+            rules.update(source)
+        if (state in (overlay_guards or {}) and not overlay_guards[state]
+                or "overlay_guards" in item and not item["overlay_guards"]):
+            raise ValueError(f"{state}: empty overlay guards")
+        if rules:
+            item = dict(item, overlay_guards=rules)
         if "test" in item:
             required(item, "test")
         if "action" in item or "destination" in item or "test" in item:
@@ -495,6 +552,11 @@ def audit(plan, base, *, redesign=False, gameview_only=False):
         if not case:
             issues.append("capture missing")
             continue
+        if "overlay_guards" in spec:
+            try:
+                issues.extend(overlay_issues(case, spec["overlay_guards"], profiles[profile], base))
+            except (OSError, ValueError, UnicodeError) as exc:
+                issues.append(f"invalid overlay evidence: {exc}")
         issues.extend(scroll_issues(case, spec, profiles[profile]))
         issues.extend(motion_issues(case, spec))
         if "reveal_steps" in spec:
@@ -603,6 +665,7 @@ def main():
     parser.add_argument("--redesign", action="store_true", help="require visual checks and measured art proportions")
     parser.add_argument("--gameview-only", action="store_true",
                         help="audit every pre-build GameView case in a paired --redesign plan")
+    parser.add_argument("--overlay-guards", type=Path, help="additional protected regions by planned state")
     parser.add_argument("--atlas-ready", action="store_true",
                         help="require the paired LogicAtlas GameView submission format and byte limit")
     parser.add_argument("--atlas-occupied", type=int, help="current attachment count from task_work_get")
@@ -642,7 +705,12 @@ def main():
             if args.plan_key and args.plan_key != identity:
                 raise ValueError("review plan changed")
         base = args.manifest.resolve().parent
-        rows = audit(plan, base, redesign=args.redesign, gameview_only=args.gameview_only)
+        guards = None
+        if args.overlay_guards:
+            guards = json.loads(args.overlay_guards.read_text(encoding="utf-8-sig"), object_pairs_hook=distinct_keys)
+            if not guards:
+                raise ValueError("empty supplemental overlay guards")
+        rows = audit(plan, base, redesign=args.redesign, gameview_only=args.gameview_only, overlay_guards=guards)
         evidence = {row.get(field) for row in rows for field in ("reference", "trace", "image")}
         if args.gameview_only:
             # The editor sheet must also preserve Android traces outside this pass.

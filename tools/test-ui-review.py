@@ -33,6 +33,54 @@ class ReviewTests(unittest.TestCase):
                          captures=[self.entry])
         (self.folder / "tap.xml").write_text("<test/>")
 
+    def test_check_transient_ink_against_background_controls_and_board(self):
+        key = ui["plan_key"](self.plan)
+        self.plan["states"][0]["overlay_guards"] = {
+            "TOAST-3": {"overlays": ["*/Toast"], "protect": ["*/Hint/Text", "*/Shuffle/Badge"]},
+            "FX-5": {"overlays": ["*/Fx_Float*"], "protect": ["*/Tile_*/Face"]}}
+        self.assertNotEqual(key, ui["plan_key"](self.plan))
+        self.entry["measurements"] = "screen A.json"
+        path = self.folder / "screen A.json"
+        data = {"size": [80, 120], "Root/Toast": {"ink":[5, 2, 70, 18]},
+                "Bar/Hint/Text":{"ink":[10, 4, 25, 16]}, "Bar/Shuffle/Badge":{"ink":[54, 2, 65, 16]},
+                "FX/Fx_Float_1":{"ink":[5, 71, 28, 80]}, "FX/Fx_Float_2":{"ink":[5, 82, 28, 92]},
+                "Board/Tile_1/Face":{"ink":[6, 90, 32, 110]}}
+        def check():
+            path.write_text(json.dumps(data))
+            return ui["audit"](self.plan, self.folder)[0]["issues"]
+        self.assertIn("TOAST-3", " ".join(check()))
+        self.assertIn("FX/Fx_Float_2", " ".join(check()))
+        data["Root/Toast"]["ink"] = [5, 16, 70, 32]
+        data["FX/Fx_Float_2"]["ink"] = [5, 82, 28, 90]
+        self.assertEqual([], check())
+        data["revision"] = "older"
+        self.assertTrue(check())
+        del data["revision"]
+        del data["Bar/Shuffle/Badge"]
+        self.assertTrue(check())
+        self.entry["measurements"] = "wrong.json"
+        self.assertTrue(check())
+
+    def test_supplemental_overlay_check_keeps_frozen_plan_and_cannot_mask_existing_rule(self):
+        key = ui["plan_key"](self.plan)
+        self.entry["measurements"] = "screen A.json"
+        path = self.folder / "screen A.json"
+        path.write_text('{"size":[80,120],"t":{"ink":[2,2,12,8]},"p":{"ink":[4,4,16,14]}}')
+        rule = {"sample":{"overlays":["t"],"protect":["p"]}}
+        def run(guards):
+            (self.folder/"guards.json").write_text(json.dumps(guards))
+            (self.folder/"plan.json").write_text(json.dumps(self.plan))
+            return self.run_tool("ui-review.py","plan.json","--plan-key",key,"--overlay-guards","guards.json")
+        result = run({"shop":rule})
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("8.00 x 4.00", result.stdout)
+        self.assertEqual(run({"typo":rule}).returncode, 2)
+        self.assertEqual(run({}).returncode, 2)
+        self.assertEqual(run({"shop":{}}).returncode, 2)
+        self.plan["states"][0]["overlay_guards"] = rule
+        key = ui["plan_key"](self.plan)
+        self.assertEqual(run({"shop":rule}).returncode, 2)
+
     def test_motion_checks_the_middle_even_when_endpoints_are_clear(self):
         spec = self.plan["states"][0]
         before = ui["plan_key"](self.plan)

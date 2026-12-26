@@ -94,7 +94,9 @@ Read task_work_get before delivery. Pass --atlas-occupied [attachment count] --a
 [remaining developer uploads]. Recheck after uploads with the refreshed count and zero pending.
 Keep two places for the independent reviewer's XML and report. Attach GameView-Review. Only then build, install and test the Android candidate.
 After a source change, repeat Unity QA before rebuilding. Keep the same full paired plan.
-Declare motion_guards for all concurrent flights with distinct IDs. Where the specification
+Check toast, combo and floating score ink against all visible underlying targets, including
+disabled controls and tile faces. Use overlay_guards or --overlay-guards for a frozen plan.
+Preserve the same rules for independent review. Declare motion_guards for all concurrent flights with distinct IDs. Where the specification
 requires an opening before a reward, declare reveal_steps and capture the ordered sequence on
 every profile. For frozen scopes use a supplemental audit. Missing measurements block approval.
 Track failures by stable ID with reproduction, measurements, before/after and affected regressions.

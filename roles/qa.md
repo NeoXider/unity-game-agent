@@ -111,6 +111,9 @@ Apply relevant cases, not this entire list for every small feature:
 
 - Motion, visibility before input, interrupted transitions and button rest state.
 - Result reveal order and rewarded/paid/free actions using held states.
+- Compare toasts with underlying labels and counters, and floating text with the remaining
+  playable artwork. Rerun the developer's overlay guards on fresh measurements and check
+  missing layers yourself. See [overlay evidence](../tools/ui-review.md#transient-ui-and-protected-content).
 - Verify each concurrent reward and its count with unique trace IDs. Review the rendered opening
   sequence before the reward appears. Test an interrupted reveal and a repeated claim after reload.
   See [motion and reveal evidence](../tools/ui-review.md#ordered-reveals).

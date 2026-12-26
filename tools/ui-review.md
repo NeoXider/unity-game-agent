@@ -250,3 +250,40 @@ scroll up. Measure the actual viewport after the layout settles and check the di
 requested movement. If input produces no movement and no new page, record the target, offset and
 bounds, then stop that route. Repeated screenshots cannot establish coverage of missing pages.
 Retain the screenshots and input log for visual and independent review.
+
+## Transient UI and protected content
+
+Check overlay placement against visible content underneath, even while a popup disables
+the underlying buttons. Include messages above booster labels and counts, tutorial callouts,
+combo and score text above tile faces. Seeing an effect is only the first check.
+
+For a new plan add `overlay_guards` to a state. For existing frozen plans supply an additional
+state-to-guards JSON file with `--overlay-guards guards.json`. Keep that file and its hash with
+the report and give the same guard definitions to the independent reviewer. The supplemental
+check cannot replace a rule in the original plan. Example supplement:
+
+```json
+{
+  "video-unavailable": {
+    "TOAST-3": {
+      "overlays": ["*/Toast"],
+      "protect": ["*/Hint/Text", "*/Shuffle/Text", "*/Hint/Count", "*/Shuffle/Count"]
+    }
+  },
+  "level-combo": {
+    "FX-5": {"overlays": ["*/Fx_Float*"], "protect": ["*/Tile_*/Face"]}
+  }
+}
+```
+
+The value for a state is its inline `overlay_guards` object. Use paths from the actual
+hierarchy. Each pattern is case sensitive and must match at least one region. Every matched
+foreground rectangle must clear every matched protected rectangle. Select visible glyph or
+sprite ink, excluding fully hidden layers. Give simultaneous labels unique names before
+serializing. Add separate selectors when each of several labels is required.
+
+Set `measurements` to the JSON next to the capture, with the same filename stem. The JSON
+contains `size` in pixels, optional `revision`, `state` and `profile` matching the capture,
+and one entry per visible path, e.g. `"Root/Toast":{"ink":[30,240,850,338]}`. Use bottom-left
+screen coordinates. Missing regions, duplicate paths and positive intersections fail the
+check. Compare flagged frames visually and use motion guards for the full moving trajectory.

@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.10] - 2026-12-27
+
+- Check transient UI against underlying glyphs and sprite faces. Apply supplemental
+  checks without changing the paired UI plan.
+
 ## [3.19.9] - 2026-12-26
 
 - Measure elapsed time to review, repeated and reopened findings on one card.

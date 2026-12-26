@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.9
+  version: 3.19.10
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -35,6 +35,9 @@ using full card history and explicit recheck IDs.
 
 Check [scroll coverage](tools/ui-review.md#scroll-coverage) for required list pages, including
 reopening at the bottom and navigating back up across profiles.
+
+[Guard overlays](tools/ui-review.md#transient-ui-and-protected-content) against underlying
+gameplay, labels and counts even when the controls are temporarily disabled.
 
 For animated rewards over text, use [per-frame motion guards](tools/ui-review.md#moving-rewards-and-protected-text).
 Verify the entire trajectory of each icon and its counter, including concurrent flights and long scores.
