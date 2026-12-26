@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.0
+  version: 3.19.1
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -29,6 +29,10 @@ state and profile in live GameView, repair all findings and have independent QA 
 No build, installation or APK testing until that pass. Source changes reopen the Unity stage.
 Then verify the complete candidate independently on its exact Git revision and installed APK.
 Keep ordinary UI-only and build-only tasks scoped.
+
+**Required tutorial steps.** Follow the [tutorial branch checks](tools/playmode-qa-automation.md#mandatory-tutorial-branches)
+before signing off onboarding or combat changes. Replay legal alternatives and the actual button,
+including early wins during cascades. Keep regression seeds after the fix.
 
 **Full-cycle game projects.** Use one [Git and Unity root](tools/project-structure.md#full-cycle-game-repositories)
 with the game's GDD, approved TZ and reconstruction sources. Preserve existing workstation aliases.

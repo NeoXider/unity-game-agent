@@ -2,6 +2,14 @@
 
 Action-oriented prompts for the Unity Game Agent. Replace `[...]` with your values.
 
+## First-run and difficulty audit
+
+Follow the mandatory tutorial branches in tools/playmode-qa-automation.md. Prove required actions
+cannot be skipped by any legal input in the reachable opening set. Report the seed, actual taps,
+charge, damage, transitions and counts. Keep regressions in the project. Verify real activation,
+restart and the next level. Separate training runs, held-out simulations and human playtest results.
+Never begin an Android build or device check for final acceptance before the independent Unity pass.
+
 ---
 
 ## Start New Game

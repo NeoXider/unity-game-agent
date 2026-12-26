@@ -21,6 +21,21 @@ to climb for every task. Reuse existing drivers before adding a narrow missing s
 | 7 | `BuildOrBrowserE2E` | WebGL/build/platform flows | built target or browser flow is exercised |
 | 8 | `ManualOnly` | truly unautomatable checks | actual human verification recorded; otherwise blocked/degraded |
 
+## Mandatory tutorial branches
+
+Use the project's existing gameplay driver and Test Runner. First list the interactions the player must complete and the earliest action that could end the tutorial. When the rule requires using an ability, showing the prompt or filling the meter does not count as using it.
+
+1. Reproduce the first real input from the saved starting seed. From that position enumerate legal next inputs in the engine, including swaps outside the suggested path when they are enabled. Restore identical board, inventory, progress and RNG state between attempts. For a finite small branch set test every member and assert that the set of tested IDs equals the legal set. For larger spaces record coverage and the untested boundary.
+2. Check terminal ordering on each branch. Include excess damage, a full meter during a cascade, a bonus move, an opponent turn and a restart at the decision point. Assert that an early win, defeat or automatic transition cannot skip a required interaction. If the design allows an early exit, cite that decision.
+3. On the real screen replay the failing inputs. Raycast the illuminated button, activate it, change or cancel a target when supported, commit a valid target and verify the effect and charge consumption exactly once. Continue through the result, reward and next playable level. Test ordinary levels separately so the tutorial fix cannot change normal victory ordering.
+4. Save the initial failing seed, input coordinates, pre/post values, state sequence, full source revision and failing test. Keep that case in the project regression suite. Independent QA repeats the original inputs and the complete branch set on the corrected revision. A different seed, extra enemy health or direct calls to the ability handler cannot demonstrate that the real blocked path works.
+
+For a difficulty target, report actual first attempts separately from deterministic solver wins. Freeze the AI strategy and training seeds before tuning the config. Evaluate on separate seeds with all unlocked choices and include failures, retries and boss groups. Record which observations still require a human playtest.
+
+## Waiting for a shared editor
+
+Identify the owner of the actual interactive editor by project path, the project lock and the assigned machine lease. Background batch jobs and import workers of unrelated projects can consume memory. Their process names alone do not identify an interactive editor. Respect explicit exclusivity rules, check resource headroom, and never close or take control of unrelated processes. While waiting, run independent offline checks or prepare the case inventory. Record the blocking handle, time and next action instead of repeatedly polling all processes by name.
+
 ## Required Task Decisions
 
 The canonical work brief declares only relevant checks once:

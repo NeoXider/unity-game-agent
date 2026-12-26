@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.1] - 2026-12-26
+
+- Require branch coverage for mandatory tutorial actions, including early victory and cascade ordering.
+- Separate holdout difficulty simulations from player observations. Check actual ownership when waiting for Unity.
+
 ## [3.19.0] - 2026-12-26
 
 - Require independent Unity review of every planned state on all paired profiles before Android
