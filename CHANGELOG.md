@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.6] - 2026-12-26
+
+- Check required scroll pages against measured text and viewport bounds. Reject incomplete
+  coverage even after many repeated screenshots of the same rows.
+
 ## [3.19.5] - 2026-12-26
 
 - Validate motion guards in supplemental audits, reject duplicate evidence keys and protect

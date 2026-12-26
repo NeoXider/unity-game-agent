@@ -125,6 +125,33 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(path.read_text(), "original")
 
+    def test_scrolling_must_expose_each_page_within_the_viewport(self):
+        spec = self.plan["states"][0]
+        before = ui["plan_key"](self.plan)
+        spec["scroll_pages"] = ["log-0", "log-1", "config-0"]
+        self.assertNotEqual(before, ui["plan_key"](self.plan))
+        def issues():
+            return ui["audit"](self.plan, self.folder)[0]["issues"]
+        self.assertTrue(issues())
+        bottom = dict(frame=6, viewport=[0, 10, 78, 118], pages={"config-0": [8, 24, 72, 52]})
+        trace = dict(revision="v2", frames=[dict(bottom, frame=i) for i in range(72)])
+        self.entry["scroll_trace"] = trace
+        self.assertIn("1/3", " ".join(issues()))
+        # On reopen the scroll position can be at the bottom. Going up is valid.
+        top = dict(frame=72, viewport=bottom["viewport"],
+                   pages={"log-0": [8, 72, 72, 110], "log-1": [8, 24, 72, 66]})
+        trace["frames"].append(top)
+        self.assertEqual(issues(), [])
+        for obj, key, wrong in [(trace, "revision", "old"), (top, "frame", 71),
+                               (top, "viewport", [0, 0, 81, 110]),
+                               (top["pages"], "log-0", [8, 72, 72, 119]),
+                               (top["pages"], "log-0", [8, 50, 72, 110])]:
+            with self.subTest(key=key):
+                saved = obj[key]
+                obj[key] = wrong
+                self.assertTrue(issues())
+                obj[key] = saved
+
     def run_tool(self, name, *args):
         return subprocess.run([sys.executable, "-X", "utf8", str(ROOT / name), *args], cwd=self.folder,
                               capture_output=True, text=True, encoding="utf-8", timeout=45)

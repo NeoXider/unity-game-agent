@@ -266,6 +266,46 @@ def inside(inner, outer, inset=0):
             and inner[1] >= outer[1] + inset and inner[2] <= outer[2] - inset and inner[3] <= outer[3] - inset)
 
 
+def scroll_issues(case, spec, profile):
+    """Count unique fully rendered pages, independent of initial scroll direction."""
+    if "scroll_pages" not in spec:
+        return
+    pages = spec["scroll_pages"]
+    if (not isinstance(pages, list) or not pages
+            or not all(isinstance(p, str) and p.strip() for p in pages)
+            or len(set(pages)) != len(pages)):
+        raise ValueError("declare unique scroll page IDs")
+    trace = case.get("scroll_trace")
+    if (not isinstance(trace, dict) or trace.get("revision") != case.get("revision")
+            or not isinstance(trace.get("frames"), list)):
+        yield "missing or stale scroll trace"
+        return
+    last, seen = -1, set()
+    expected = set(pages)
+    safe = profile.get("safeArea", [0, 0, *profile["size"]])
+    for sample in trace["frames"]:
+        number = sample.get("frame") if isinstance(sample, dict) else None
+        if type(number) is not int or number <= last:
+            yield "invalid or unordered scroll frame"
+            return
+        last = number
+        view, rows = sample.get("viewport"), sample.get("pages")
+        if (not inside(view, safe) or not isinstance(rows, dict) or not rows
+                or not expected.issuperset(rows)):
+            yield f"invalid viewport or pages at scroll frame {number}"
+            return
+        # Apply the same visible-ink and overlap rules as for stationary controls.
+        errors = review_bounds({"bounds":rows}, {"id":spec["id"], "controls":list(rows)},
+                               dict(profile, safeArea=view))
+        for error in errors:
+            yield f"scroll frame {number}: {error}"
+            return
+        seen.update(rows)
+    if seen != expected:
+        missing = ", ".join(sorted(expected - seen)[:5])
+        yield f"scroll: {len(seen)}/{len(expected)} pages visible, missing {missing}"
+
+
 def centred(inner, outer, axes=(0, 1)):
     return all(abs((inner[i] + inner[i+2] - outer[i] - outer[i+2]) / 2) <= 1 for i in axes)
 
@@ -455,6 +495,7 @@ def audit(plan, base, *, redesign=False, gameview_only=False):
         if not case:
             issues.append("capture missing")
             continue
+        issues.extend(scroll_issues(case, spec, profiles[profile]))
         issues.extend(motion_issues(case, spec))
         if "reveal_steps" in spec:
             try:

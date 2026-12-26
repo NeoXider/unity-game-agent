@@ -203,3 +203,32 @@ or a moving background can change pixels even when a lid never opens. Check norm
 claims, cancellation, duplicate taps and state after reload in Play Mode. Persist the grant safely
 even if the display sequence is interrupted. Keep frozen plans unchanged and run this check in
 a separate supplemental plan when required.
+
+## Scroll coverage
+
+For lists with a required set of pages, freeze their unique IDs in the state as
+`"scroll_pages":["events-0","events-1","config-0"]`. Derive the list from expected content
+before running the route. Split long sections into portions that fit the smallest viewport.
+
+For each capture include the measured scroll trace. Record each settled frame that is used as
+evidence. Include fully readable pages only. Use bottom-left screen pixels for the effective
+clipped viewport and for the complete glyph bounds before clipping.
+
+```json
+{
+  "scroll_trace": {
+    "revision": "same revision as the capture",
+    "frames": [
+      {"frame": 45, "viewport": [20,100,940,1400], "pages": {"config-0": [32,140,860,440]}},
+      {"frame": 60, "viewport": [20,100,940,1400], "pages": {"events-0": [32,880,860,1180], "events-1": [32,440,860,780]}}
+    ]
+  }
+}
+```
+
+Check page text against the expected data. Exercise real scroll input from both ends, including
+a reopen at the last saved offset. At normalized position zero a vertical ScrollRect can still
+scroll up. Measure the actual viewport after the layout settles and check the direction of the
+requested movement. If input produces no movement and no new page, record the target, offset and
+bounds, then stop that route. Repeated screenshots cannot establish coverage of missing pages.
+Retain the screenshots and input log for visual and independent review.
