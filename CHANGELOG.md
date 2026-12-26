@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.9] - 2026-12-26
+
+- Measure elapsed time to review, repeated and reopened findings on one card.
+  Keep releases, administrative returns, blocked checks and legacy verdicts separate.
+
 ## [3.19.8] - 2026-12-26
 
 - Check remaining attachment slots before locking a LogicAtlas delivery. Account for pending

@@ -72,6 +72,36 @@ Verify the independent reviewer's `GameView-Review:` receipt, associated report,
 total count, Unity count and actual Git HEAD. Only then proceed to the authorized build.
 If any repair changes the source revision, return to Unity and repeat this stage before rebuilding.
 
+## Comparing repeated QA cycles in LogicAtlas
+
+For each card in a prevention ticket, run the read-only summary on the full history.
+In a signed-in runner use the same Python environment as LogicAtlas (`la.Client` on
+the module path, existing `LA_URL` and `LA_TOKEN`). Do not print or export credentials.
+Offline, supply the JSON response from `GET /api/tasks?history=<task UUID>`. A summary
+board with only the first and last events cannot establish elapsed times or recurrence.
+
+```powershell
+python -B "$tools/qa-cycles.py" --task $taskId --split-at $rolloutTime
+python -B "$tools/qa-cycles.py" --history "$evidence/history.json" --split-at $rolloutTime
+```
+
+Use the actual rollout timestamp with timezone, or omit `--split-at` for one period.
+Record sample sizes, median elapsed seconds, repeat and reopened IDs and the linked
+skill commit on the prevention ticket outside its generated block. Use the same ID in
+the next independent check. Compare equivalent work and disclose changes in scope.
+A small sample or no comparable deliveries is inconclusive.
+
+- Elapsed time spans the latest entry into work through the move into review. It includes
+  waiting within that column. Unknown starts stay null. Count a submission by its end date.
+  For comparisons use `within_period_count` and `within_period_median_s`, which exclude work
+  already in progress at rollout.
+- Legacy verdicts, blocked verdicts, released reservations and manual returns are separate.
+  A release alone says nothing about whether a reviewer actually launched.
+- Only a structured verdict can establish a repeat or a successful check of a specific ID.
+  Reopening requires a previous explicit recheck. An unrelated PASS cannot clear an issue.
+  The output is scoped to one card. For cross-card counts use the game's prevention ticket.
+  This report cannot approve QA, change a card or authorize an APK.
+
 ## Run and repair by ID
 
 - Record each defect with check ID, steps, profile, expected and measured actual behavior, revision,
