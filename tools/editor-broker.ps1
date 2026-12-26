@@ -15,7 +15,7 @@ Exit codes: 0 ok | 2 invalid request | 3 lease queued | 4 gate says wait | 6 tim
 #>
 param(
     [Parameter(Position=0)]
-    [ValidateSet('install','doctor','session','take','renew','release','yield','gate','stage','request','wait','done','cancel','status','stats','projects','brief','say')]
+    [ValidateSet('install','doctor','memory','session','take','renew','release','yield','gate','stage','request','wait','done','cancel','status','stats','projects','brief','say')]
     [string]$Command = 'status',
     [Parameter(Position=1)][string]$Action,
     # Several projects on one machine: give every agent its project explicitly (this parameter,
@@ -1388,7 +1388,31 @@ function Wait-BrokerJob([string]$Project, [string]$JobId) {
     }
 }
 
+function Get-BrokerStartupMemory($OsInfo) {
+    if ($null -eq $OsInfo -or $null -eq $OsInfo.FreeVirtualMemory -or $null -eq $OsInfo.FreePhysicalMemory) {
+        return [ordered]@{status='unknown'; message='No memory reading. Verify system commit headroom before starting Unity.'}
+    }
+    # Win32_OperatingSystem reports KiB. Compare the raw value, not rounded display numbers.
+    $waitForMemory = [int64]$OsInfo.FreeVirtualMemory -lt (4 * 1MB)
+    $state = if ($waitForMemory) { 'wait' } else { 'ready' }
+    $commit = [math]::Round($OsInfo.FreeVirtualMemory / 1MB, 2)
+    $ram = [math]::Round($OsInfo.FreePhysicalMemory / 1MB, 2)
+    return [ordered]@{status=$state; freeCommitKiB=$OsInfo.FreeVirtualMemory; freeRamKiB=$OsInfo.FreePhysicalMemory
+        message="Available commit $commit GiB, physical RAM $ram GiB. Unity startup reserve 4 GiB."}
+}
+
 function Invoke-BrokerCli {
+    if ($Command -eq 'memory') {
+        $os = $null
+        if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
+            $os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
+        }
+        $reading = Get-BrokerStartupMemory $os
+        Write-BrokerResult $reading
+        if ($reading.status -eq 'wait') { Stop-Broker 'Insufficient commit headroom. Defer the next launch.' 4 }
+        if ($reading.status -eq 'unknown') { Stop-Broker 'Memory check unavailable.' 9 }
+        return
+    }
     if ($Command -eq 'projects') {
         $entries = Get-BrokerMachineEntries
         if ($Json) { Write-Output (@($entries) | ConvertTo-Json -Depth 5 -Compress); return }
@@ -1440,7 +1464,7 @@ function Invoke-BrokerCli {
             $text = ConvertTo-BrokerBoardText $Message
             if ([string]::IsNullOrWhiteSpace($text)) { Stop-Broker 'say needs -Message "<text>".' 2 }
             if ($text.Length -gt $script:BrokerTeamConfig.maxMessageChars) { Stop-Broker "Message is longer than $($script:BrokerTeamConfig.maxMessageChars) characters: keep it to one short note and link a file for details." 2 }
-            $recipients = @(@($To) | ForEach-Object { if ($_) { $_.Split(@(',', ';'), [StringSplitOptions]::RemoveEmptyEntries) } } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+            $recipients = @(@($To) | ForEach-Object { if ($_) { $_.Split([char[]]@(',', ';'), [StringSplitOptions]::RemoveEmptyEntries) } } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
             if ($recipients.Count -eq 0 -or @($recipients | Where-Object { $_ -ieq 'all' }).Count -gt 0) { $recipients = @('all') }
             foreach ($r in $recipients) { if ($r -ne 'all' -and -not (Test-BrokerAgent $r)) { Stop-Broker "Invalid recipient '$r': use agent names or all." 2 } }
             [void](Invoke-BrokerUpdate $project { param($s, $ctx)

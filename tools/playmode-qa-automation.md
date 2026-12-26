@@ -34,6 +34,8 @@ For a difficulty target, report actual first attempts separately from determinis
 
 ## Waiting for a shared editor
 
+On Windows run `tools/editor-broker.ps1 memory -Json` before each launch. Wait below 4 GiB of available commit even if physical memory is free. Recheck after unrelated builds terminate. On a lost session, verify the recorded launcher and Editor are gone before allowing a retry. Preserve test XML, logs and the last clean revision. Never delete ownership records to clear a wait.
+
 Identify the owner of the actual interactive editor by project path, the project lock and the assigned machine lease. Background batch jobs and import workers of unrelated projects can consume memory. Their process names alone do not identify an interactive editor. Respect explicit exclusivity rules, check resource headroom, and never close or take control of unrelated processes. While waiting, run independent offline checks or prepare the case inventory. Record the blocking handle, time and next action instead of repeatedly polling all processes by name.
 
 ## Required Task Decisions

@@ -13,6 +13,12 @@ $host_ = if ($PSVersionTable.PSEdition -eq 'Core') { (Get-Process -Id $PID).Path
 function Assert-Broker([bool]$Condition, [string]$Message) { if (-not $Condition) { throw "ASSERT: $Message" } }
 
 . $cli
+Assert-Broker ((Get-BrokerStartupMemory $null).status -eq 'unknown') 'Missing OS counters must not report ready'
+foreach ($kib in @(0, 258918, (4 * 1MB - 1), (4 * 1MB), (6 * 1MB))) {
+    $observed = Get-BrokerStartupMemory ([pscustomobject]@{FreeVirtualMemory=$kib;FreePhysicalMemory=10 * 1MB})
+    $expectedMemory = if ($kib -lt 4 * 1MB) { 'wait' } else { 'ready' }
+    Assert-Broker ($observed.status -eq $expectedMemory) "Commit gate misclassified $kib KiB"
+}
 
 # ------------------------------------------------------------------ shared vectors (same as C#)
 $vectors = [IO.File]::ReadAllText($vectorsPath) | ConvertFrom-Json

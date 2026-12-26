@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.2] - 2026-12-26
+
+- Check Windows commit headroom before each Unity launch or restart, including a retry after an interrupted capture.
+
 ## [3.19.1] - 2026-12-26
 
 - Require branch coverage for mandatory tutorial actions, including early victory and cascade ordering.
