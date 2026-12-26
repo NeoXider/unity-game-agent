@@ -169,3 +169,34 @@ An example sample is `{"frame":65,"ink":[840,880,975,1015],"protected":{"score":
 Record actual positions after layout. Missing frames, unchanged geometry, a stale revision and any
 positive intersection fail the check. Review the worst frame and full animation visually too.
 Keep pre-existing frozen plans intact and record this check as an additional regression for those runs.
+
+## Ordered reveals
+
+If a reward must follow an animation, declare `"reveal_steps":["closed","opening","open","reward"]`
+in the result state before freezing coverage. Use the actual stage names in playback order.
+For every profile, record an uninterrupted run and add this structure to the result capture:
+
+```json
+{
+  "image": "reward.png",
+  "reveal": {
+    "revision": "same revision as the capture",
+    "subject": [432, 1040, 648, 1240],
+    "frames": [
+      {"stage":"closed", "frame":120, "image":"closed.png", "result_visible":false},
+      {"stage":"opening", "frame":126, "image":"opening.png", "result_visible":false},
+      {"stage":"open", "frame":134, "image":"open.png", "result_visible":false},
+      {"stage":"reward", "frame":141, "image":"reward.png", "result_visible":true}
+    ]
+  }
+}
+```
+
+Record frame numbers and actual result visibility after rendering. Use one tight integer rectangle
+around the moving subject, in bottom-left pixels, excluding unrelated background motion.
+The check rejects identical subject crops before the result, repeated frames, premature reward
+visibility and out-of-order steps. Inspect the linked shots and the recording visually. Particles
+or a moving background can change pixels even when a lid never opens. Check normal and doubled
+claims, cancellation, duplicate taps and state after reload in Play Mode. Persist the grant safely
+even if the display sequence is interrupted. Keep frozen plans unchanged and run this check in
+a separate supplemental plan when required.

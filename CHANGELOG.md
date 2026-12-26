@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.4] - 2026-12-26
+
+- Check ordered reveals before rewards. Require distinct subject frames and link the sequence
+  from the review sheet. Keep concurrent flight evidence under separate IDs.
+
 ## [3.19.3] - 2026-12-26
 
 - Validate per-frame motion against protected text, including mid-flight score overlap,

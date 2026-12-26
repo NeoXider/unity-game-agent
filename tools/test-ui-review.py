@@ -62,6 +62,49 @@ class ReviewTests(unittest.TestCase):
         del frames[1]
         self.assertTrue(errors())
 
+    def test_reward_requires_distinct_opening_frames_before_result(self):
+        spec = self.plan["states"][0]
+        before = ui["plan_key"](self.plan)
+        spec["reveal_steps"] = ["closed", "opening", "open", "reward"]
+        self.assertNotEqual(before, ui["plan_key"](self.plan))
+        def issues():
+            return ui["audit"](self.plan, self.folder)[0]["issues"]
+        self.assertTrue(issues())
+        frames = []
+        for i, stage in enumerate(spec["reveal_steps"]):
+            filename = stage + ".png"
+            with Image.open(self.frame) as im:
+                im.paste(["red", "cyan", "green", "gold"][i], (10, 10, 20, 22))
+                im.save(self.folder / filename)
+            frames.append(dict(stage=stage, frame=100+i, image=filename, result_visible=i==3))
+        self.entry["image"] = frames[-1]["image"]
+        reveal = dict(revision="v2", subject=[10, 98, 20, 110], frames=frames)
+        self.entry["reveal"] = reveal
+        self.assertEqual(issues(), [])
+        self.verify(0, "1/1 complete")
+        self.assertIn("opening.png", (self.folder / "plan.html").read_text("utf-8"))
+        for obj, key, wrong in [(reveal, "revision", "old"), (reveal, "subject", [0, 0, 100, 100]),
+                               (frames[1], "frame", 100), (frames[1], "stage", "open"),
+                               (frames[1], "result_visible", True), (frames[3], "result_visible", False),
+                               (frames[3], "image", self.frame.name), (frames[2], "image", "absent.png")]:
+            with self.subTest(key=key):
+                saved = obj[key]
+                obj[key] = wrong
+                self.assertTrue(issues())
+                obj[key] = saved
+        with Image.open(self.folder / "open.png") as im:
+            im.save(self.folder / "copy.png")
+        self.entry["image"] = frames[-1]["image"] = "copy.png"
+        self.assertIn("repeated", " ".join(issues()))
+        self.entry["image"] = frames[-1]["image"] = "reward.png"
+        # A sparkling background over a still-closed chest is not an opening.
+        with Image.open(self.folder / "closed.png") as im:
+            im.paste("lime", (40, 10, 50, 22))
+            im.save(self.folder / "opening.png")
+        self.assertIn("unchanged", " ".join(issues()))
+        frames.pop(1)
+        self.assertTrue(issues())
+
     def run_tool(self, name, *args):
         return subprocess.run([sys.executable, "-X", "utf8", str(ROOT / name), *args], cwd=self.folder,
                               capture_output=True, text=True, encoding="utf-8", timeout=45)

@@ -53,6 +53,57 @@ def plan_key(plan):
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
+def reveal_frames(case, spec, profile, base):
+    """Check that the subject visibly changes before the result becomes visible."""
+    steps = spec["reveal_steps"]
+    if (not isinstance(steps, list) or len(steps) < 4
+            or not all(isinstance(s, str) and s.strip() for s in steps)
+            or len(set(steps)) != len(steps)):
+        raise ValueError("declare distinct start, transition, completion and result steps")
+    reveal = case.get("reveal")
+    if not isinstance(reveal, dict) or reveal.get("revision") != case.get("revision"):
+        raise ValueError("missing or stale reveal evidence")
+    frames, area = reveal.get("frames"), reveal.get("subject")
+    if not isinstance(frames, list) or len(frames) != len(steps):
+        raise ValueError("missing reveal steps")
+    width, height = profile["size"]
+    if (not valid_rect(area) or not all(type(v) is int for v in area)
+            or area[0] < 0 or area[1] < 0 or area[2] > width or area[3] > height):
+        raise ValueError("invalid reveal subject bounds")
+    crop = (area[0], height-area[3], area[2], height-area[1])
+    last, seen, images, shots = -1, set(), set(), []
+    for stage, item in zip(steps, frames):
+        if not isinstance(item, dict) or item.get("stage") != stage:
+            raise ValueError(f"expected reveal step {stage}")
+        number = item.get("frame")
+        if type(number) is not int or number <= last:
+            raise ValueError(f"out-of-order reveal frame at {stage}")
+        last = number
+        final = stage == steps[-1]
+        if item.get("result_visible") is not final:
+            raise ValueError(f"incorrect result visibility at {stage}")
+        path = (base / required(item, "image")).resolve()
+        if final and path != (base / required(case, "image")).resolve():
+            raise ValueError("result must be the reviewed capture")
+        with Image.open(path) as im:
+            if list(im.size) != profile["size"]:
+                raise ValueError(f"wrong reveal frame size at {stage}")
+            full = im.convert("RGBA")
+            image_key = hashlib.sha256(full.tobytes()).digest()
+            if image_key in images:
+                raise ValueError(f"repeated reveal frame at {stage}")
+            images.add(image_key)
+            region = full.crop(crop)
+            rendered = Image.new("RGBA", region.size, "black")
+            rendered.alpha_composite(region)
+            digest = hashlib.sha256(rendered.tobytes()).digest()
+        if not final and digest in seen:
+            raise ValueError(f"unchanged reveal subject at {stage}")
+        seen.add(digest)
+        shots.append((stage, number, path))
+    return shots
+
+
 def motion_issues(case, spec):
     """Prove moving ink clears protected text throughout each declared flight."""
     guards = spec.get("motion_guards")
@@ -395,6 +446,11 @@ def audit(plan, base, *, redesign=False, gameview_only=False):
         if not case:
             issues.append("capture missing")
             continue
+        if "reveal_steps" in spec:
+            try:
+                row["reveal"] = reveal_frames(case, spec, profiles[profile], base)
+            except (OSError, ValueError, Image.DecompressionBombError) as exc:
+                issues.append(f"invalid reveal: {exc}")
         if redesign:
             issues.extend(design_issues(case, spec, profiles[profile]["locale"]))
             issues.extend(review_bounds(case, spec, profiles[profile]))
@@ -479,6 +535,8 @@ h2{font-size:18px;margin:0}p{margin:.5em 0}</style>""",
                 url = link(row[field], folder)
                 html.append(f'<a href="{url}">{field}<img loading="lazy" src="{url}" alt="{field}"></a>')
         html.append("</section>" + escape(row.get("route", "")))
+        for stage, number, path in row.get("reveal", []):
+            html.append(f' · <a href="{link(path, folder)}">{escape(stage)} #{number}</a>')
         if "trace" in row:
             html.append(f' · <a href="{link(row["trace"], folder)}">trace</a>')
         html.append(f'<p>{escape(row["note"])}</p>')
