@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.8] - 2026-12-26
+
+- Check remaining attachment slots before locking a LogicAtlas delivery. Account for pending
+  developer uploads and leave room for both independent review files.
+
 ## [3.19.7] - 2026-12-26
 
 - Add an optional LogicAtlas delivery check for the GameView filename, exact byte limit

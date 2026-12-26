@@ -268,6 +268,22 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("GameView-Review:", check().stdout)
         self.assertNotEqual(self.editor("--plan-key", key, "--atlas-ready").returncode, 0)
 
+    def test_atlas_room_for_reviewer_after_developer_uploads(self):
+        identity = self.paired_plan()
+        path = self.folder / "gameview-review.json"
+        path.write_text(json.dumps(self.plan))
+        def check(used, pending):
+            return self.run_tool("ui-review.py", path.name, "--redesign", "--gameview-only",
+                                 "--plan-key", identity, "--atlas-ready", "--atlas-occupied", str(used),
+                                 "--atlas-pending", str(pending))
+        for used, pending in [(46, 2), (48, 0), (43, 3)]:
+            self.assertEqual(check(used, pending).returncode, 0)
+        for used, pending in [(49, 0), (47, 2), (48, 1), (-1, 2), (43, -1), (51, 0)]:
+            result = check(used, pending)
+            self.assertEqual(result.returncode, 2)
+            self.assertNotIn("GameView-Review:", result.stdout)
+            self.assertIn("attachment", result.stderr)
+
     def test_gameview_is_only_a_prebuild_pass_on_the_full_key(self):
         identity = self.paired_plan()
         result = self.editor("--plan-key", identity)

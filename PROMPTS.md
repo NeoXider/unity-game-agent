@@ -90,7 +90,9 @@ Unity, including tip alignment, HUD typography, icon silhouettes, counters and +
 Recheck every consumer of a shared change. Repeat until independent QA passes the full GameView
 stage with tools/ui-review.py review.json --redesign --gameview-only --plan-key [UI digest].
 For LogicAtlas rerun with --atlas-ready on the exact gameview-review.json before upload.
-Reserve attachment space for independent evidence. Attach GameView-Review. Only then build, install and test the Android candidate.
+Read task_work_get before delivery. Pass --atlas-occupied [attachment count] --atlas-pending
+[remaining developer uploads]. Recheck after uploads with the refreshed count and zero pending.
+Keep two places for the independent reviewer's XML and report. Attach GameView-Review. Only then build, install and test the Android candidate.
 After a source change, repeat Unity QA before rebuilding. Keep the same full paired plan.
 Declare motion_guards for all concurrent flights with distinct IDs. Where the specification
 requires an opening before a reward, declare reveal_steps and capture the ordered sequence on

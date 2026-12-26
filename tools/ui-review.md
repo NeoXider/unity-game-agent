@@ -87,7 +87,13 @@ hierarchy prefix and elide identical derived fields only if the original values 
 reconstructed and compared with the source. Never discard observations, paths or measurement
 precision. Keep the uncompressed original and rerun the checks on the delivery file.
 
-Check card capacity before uploading optional screenshots. Budget space for the developer's
+Check card capacity before uploading optional screenshots and again just before moving the task.
+With the current 50-item limit, use `--atlas-ready --atlas-occupied 43 --atlas-pending 2` when
+`task_work_get` returned 43 attachments and the developer still needs to upload two files.
+Count every incoming file, including the report and frozen plan if still needed. After uploading,
+refresh the count and use `--atlas-pending 0`. The two independent QA slots are reserved separately.
+This is a local check. The server remains authoritative if another upload occurs.
+Budget space for the developer's
 manifest and XML, the independent XML and audit, and the final signed bundle. Use the project
 report for grouped screenshots. Remove only authorized superseded files after verifying active
 links and replacements. Review-locked cards must remain intact.

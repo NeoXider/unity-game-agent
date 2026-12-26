@@ -605,6 +605,8 @@ def main():
                         help="audit every pre-build GameView case in a paired --redesign plan")
     parser.add_argument("--atlas-ready", action="store_true",
                         help="require the paired LogicAtlas GameView submission format and byte limit")
+    parser.add_argument("--atlas-occupied", type=int, help="current attachment count from task_work_get")
+    parser.add_argument("--atlas-pending", type=int, help="remaining developer uploads before QA")
     parser.add_argument("--plan-key", help="reject changes to the previously reviewed plan SHA-256")
     parser.add_argument("--out", type=Path, help="local .html file, defaults to manifest stem")
     args = parser.parse_args()
@@ -612,6 +614,18 @@ def main():
     try:
         if output.suffix.lower() != ".html" or output.resolve() == args.manifest.resolve():
             raise ValueError("choose a separate .html output")
+        if args.atlas_occupied is not None or args.atlas_pending is not None:
+            if (not args.atlas_ready or args.atlas_occupied is None or args.atlas_pending is None
+                    or not 0 <= args.atlas_occupied <= 50 or args.atlas_pending < 0):
+                raise ValueError("use --atlas-ready with valid occupied and pending attachment counts")
+            # A reserved reviewer can only append the fresh Play Mode XML and Markdown audit.
+            free = 50 - args.atlas_occupied
+            if free < args.atlas_pending + 2:
+                raise ValueError(f"{free} attachment slots available, need {args.atlas_pending} for delivery "
+                                 "and 2 for independent QA. Resolve capacity before submitting the task.")
+        elif args.atlas_ready:
+            print("LogicAtlas attachment capacity not checked. Supply --atlas-occupied and --atlas-pending.",
+                  file=sys.stderr)
         data = args.manifest.read_bytes()
         if args.atlas_ready:
             if not (args.redesign and args.gameview_only and args.plan_key):
