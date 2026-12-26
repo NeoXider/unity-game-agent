@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.16.0
+  version: 3.17.0
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -20,6 +20,11 @@ Use the shortest path that still verifies the change. For small fixes, skip the 
 Plan every affected screen and state, inspect it live, fix defects, recapture and repeat until the
 final revision passes the whole agreed matrix with no open visual or interaction defects. Keep the
 chosen style. A blocked check stays open. Use the same plan for independent QA.
+
+**Final APK acceptance.** When asked to finish a level-based Android game after design selection,
+keep the selected design and use [the final game review](tools/final-review.md). Freeze the approved
+specification checks, level inventory and UI coverage. Verify the complete candidate independently
+on its exact Git revision and installed APK. Keep ordinary UI-only and build-only tasks scoped.
 
 ## Prime Rule: Find Ready-Made First
 
@@ -233,6 +238,14 @@ After a task is completed and verified, append a skill memory entry when the tas
 Do not write project-specific decisions, user preferences for one project, secrets, private paths, one-off fixes, or noisy observations to `SKILL_MEMORY.md`. Put project-local facts in `Docs/AGENT_MEMORY.md`.
 
 Prefer `tools/append-skill-memory.ps1` for entries. If a lesson would materially change skill behavior, propose the change or patch the skill intentionally instead of only recording memory.
+
+On a recurring defect, compare prior issue IDs and evidence. Identify the shared cause and the
+missed check. For a reusable gap, when authorized, fix the narrowest instruction in the versioned
+skill or prompt source and add a regression case that fails before and passes after. Run the
+relevant tests and skill validator. Keep game fixes separate. Review the diff, staged paths and
+outgoing commits. Commit and push only your own changes to the confirmed remote and branch
+within owner authorization. Verify the remote SHA and report it separately from game QA. Without
+authorization, record the proposed correction and reproduction. Never weaken a gate to clear an ID.
 
 Keep the memory small: it is an inbox, not an archive. When `Active Learnings` passes 10 entries (the
 append tool warns), before a skill release, or when entries duplicate each other, compact it — move

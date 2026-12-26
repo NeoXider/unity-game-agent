@@ -65,6 +65,19 @@ Provide the before/after, issue IDs, interaction traces and independent QA resul
 route and what will unblock it. Do not count unverified cases as complete.
 ```
 
+## Finish a level-based game after design approval
+
+```
+Use $unity-game-agent and tools/final-review.md for [game] with [approved specification and updates].
+Preserve [selected design]. Freeze the scope before repairs. Cover every requirement and level,
+functional flows, responsive UI, audio, animation, VFX and the installed Android candidate.
+Track failures by stable ID with reproduction, measurements, before/after and affected regressions.
+Reopen recurring IDs. When authorized, improve the versioned skill or prompt that missed the pattern,
+test the failure and fix, and push only the reviewed changes within scope. Report its remote SHA.
+Run independent QA on the exact final Git HEAD and APK. Attach Markdown with the successful review
+lines and evidence links, or the open IDs and blockers. Keep owner acceptance and publishing separate.
+```
+
 ## Create UI Screen
 
 ```

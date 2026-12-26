@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.17.0] - 2026-12-26
+
+- Add a [final Android review](tools/final-review.md) for frozen full-game checks, all levels,
+  paired UI evidence and a running installation matching the signed APK and QA records.
+- Track recurring findings by ID and test authorized skill and prompt corrections separately.
+
 ## [3.16.0] - 2026-12-26
 
 - Require a per-state correction loop and independent review for redesigns.

@@ -1,0 +1,115 @@
+# Final game review on Android
+
+Use [final-review.py](final-review.py) for requested full acceptance of a level-based game with
+an installable standalone APK. Keep the approved design. Concept selection, visual approval,
+technical QA, owner acceptance and publication are separate decisions. Keep existing UI-only runs
+and their receipts intact. Prepare a separate final plan when their scope lacks device coverage.
+
+## Freeze coverage before repairs
+
+1. Read the approved specification (TZ), subsequent owner decisions, production level catalog
+   and selected art direction. Map every in-scope clause and clarification to stable check IDs.
+   Record the exact source versions with the plan. Independent QA compares the plan against these
+   sources, including the actual runtime order and last level. Never infer scope from passed tests.
+2. Plan [redesign checks](ui-review.md) for all states, routes and supported profiles. Include
+   a GameView and installed Android profile per state with matching data and locale. Include
+   supported short, tall, cutout and tablet layouts. Run `ui-review.py review.json --redesign`
+   and copy the printed `ui` value including the count. Missing captures are expected before QA.
+3. Prepare `final-plan.json`. This small example illustrates the fields. Expand each area to
+   actual requirements. Use exact level IDs as strings. Each generates a `level:<ID>` check.
+
+```json
+{
+  "package": "com.example.game",
+  "ui": "<UI plan SHA-256>:12",
+  "android_profiles": ["device-en"],
+  "levels": ["01", "02"],
+  "checks": [
+    {"id":"TZ-3.1","area":"tz","expected":"First win unlocks level 02 once"},
+    {"id":"FLOW-1","area":"gameplay","expected":"Retry restores the initial legal moves"},
+    {"id":"SFX-1","area":"audio","expected":"Effects mute persists across relaunch"},
+    {"id":"MOVE-1","area":"animation","expected":"Cancel restores position and input"},
+    {"id":"FX-1","area":"vfx","expected":"Win burst appears once above board and clears"},
+    {"id":"APK-1","area":"android","expected":"Cold start, Back, resume and save reload work"},
+    {"id":"BUILD-1","area":"build","expected":"Build logs and artifact match the tested revision"}
+  ]
+}
+```
+
+In PowerShell from the evidence directory set `$tools` to this skill's tools folder.
+
+```powershell
+python -B "$tools/final-review.py" final-plan.json --freeze
+if ($LASTEXITCODE -ne 0) { throw "Invalid scope" }
+```
+
+Keep the printed `plan` digest as `$key` in the original brief, outside the mutable result log.
+Freeze only prints scope. A scope change needs explicit review. Retain the prior key and reason.
+
+## Run and repair by ID
+
+- Record each defect with check ID, steps, profile, expected and measured actual behavior, revision,
+  APK hash, evidence and next owner. For several findings on one check use stable suffixes.
+  Return all open IDs together. Repair the root cause, replay the same steps and affected neighbors
+  and capture before/after. Reopen the same ID on recurrence. Tool failures follow the bounded QA
+  rule. Keep blocked items open and continue unaffected work.
+- Verify every level through playable input, legal completion, progression and relevant loss/retry
+  paths. A catalog, solver or forced win alone cannot establish gameplay. Include Play Mode and Test
+  Runner reports, actual controls, pause/restart, interrupted transitions, persistence and boundary
+  levels. Measure audible output, settings, background/resume behavior and repeated events. Inspect
+  animation and VFX onset, middle, end, interruption and cleanup with timed captures or traces.
+- On the final source revision, check the build inputs against Git including local changes,
+  BuildReport, error count and build log. Record revision and hash at build time. Save successful
+  [apk-check.py output](mobile-build-and-size.md#5c-verify-the-exact-apk-before-handoff) as UTF-8
+  `apk.json` with the requested package, signing and other constraints. Use the same signed file
+  throughout. Install only on an authorized device, preserve saves and retain install and launch
+  logs. Exercise the game on that target. Identify emulator vs physical device explicitly.
+- Independent QA reruns the frozen matrix on that candidate. Rebuilds invalidate final evidence.
+  Keep earlier results for diagnosis only. Each [UI capture](ui-review.md) adds `"target":"android"`
+  or `"target":"gameview"` and `"apk_sha256":"<candidate hash>"`. For GameView this identifies the
+  paired candidate. Use full Git HEAD in every `revision`. Re-run `ui-review.py --redesign` with the
+  original UI key and inspect the paired originals and interaction traces.
+
+Write `final-run.json` with one result per check and level. Paths resolve from its directory,
+UI images from their own manifest. A single measured trace may cover multiple IDs. Point to the
+individual event, timestamp or test in each note. This example omits the remaining rows.
+
+```json
+{
+  "revision":"<40 lowercase hex>", "apk_sha256":"<64 lowercase hex>",
+  "review":"review.json", "apk_check":"apk.json",
+  "results":[
+    {"id":"level:01", "status":"pass", "revision":"<40 lowercase hex>",
+     "apk_sha256":"<64 lowercase hex>", "evidence":"play.log",
+     "note":"00:21 won through input, 00:25 level 02 opened"},
+    {"id":"FX-1", "status":"fail", "revision":"<40 lowercase hex>",
+     "apk_sha256":"<64 lowercase hex>", "evidence":"win.mp4",
+     "note":"00:04 second burst on resume"}
+  ]
+}
+```
+
+## Verify and hand off
+
+Use Python 3.9+, Pillow, Git and ADB. Set `$game` to the game checkout, `$apk` to the verified
+artifact and `$serial` to the tested ADB target. Keep the game running. Supply `--adb $adb` if needed.
+
+```powershell
+python -B "$tools/final-review.py" final-plan.json --plan-key $key --run final-run.json --repo $game --apk $apk --serial $serial
+if ($LASTEXITCODE -ne 0) { throw "Final evidence incomplete or invalid" }
+```
+
+The verifier checks Git HEAD, local APK CRC and SHA-256, signed receipt, every result and
+nonempty evidence path, strict UI audit and live `pm path`, `sha256sum` and `pidof`. It never
+installs or launches the game. Split packages and unreadable installed bytes cannot pass.
+Exit 1 reports findings or blocked device checks. Exit 2 reports invalid inputs or changed scope.
+Only exit 0 **during verification** prints `Final-Review:`. The count sums checks, levels,
+UI state/profile pairs and one live installation check. Inspect the sources and evidence directly.
+The verifier cannot establish build provenance, trace contents, player experience or reviewer identity.
+
+Attach a Markdown audit with the exact successful `Final-Review:` and `UI-Review:` lines,
+reviewer, device and OS, measured totals by area, per-ID results, measurements and links to the
+plan, run, build/install logs, APK receipt, tests, paired frames, sound and motion evidence.
+Label estimates separately. On failure attach the open ID list and latest diagnostics without a
+success line. Keep raw artifacts and private device IDs local. Only a complete independent pass
+without open defects goes to the owner for final acceptance.

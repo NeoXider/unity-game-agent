@@ -98,6 +98,10 @@ including requested signing and size. Record untested device paths explicitly.
 
 ## Release-Wide Player Pass (when requested or release risk warrants it)
 
+For final acceptance of a level-based standalone Android game, use
+[the frozen final matrix](../tools/final-review.md). Compare it with the approved specification
+and shipped level inventory. Verify the exact installed candidate and attach the Markdown audit.
+
 Apply relevant cases, not this entire list for every small feature:
 
 - Motion, visibility before input, interrupted transitions and button rest state.

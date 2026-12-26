@@ -1,0 +1,175 @@
+"""Verify a frozen full-game QA matrix for one installed standalone APK. Python 3.9+, Pillow."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import runpy
+import subprocess
+import sys
+import zipfile
+import zlib
+
+
+ui = runpy.run_path(str(Path(__file__).with_name("ui-review.py")))
+apk = runpy.run_path(str(Path(__file__).with_name("apk-check.py")))
+required = ui["required"]
+AREAS = {"tz", "gameplay", "audio", "animation", "vfx", "android", "build"}
+
+
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def freeze(plan):
+    if not re.fullmatch(r"[a-zA-Z]\w*(?:\.[a-zA-Z]\w*)+", required(plan, "package"), re.ASCII):
+        raise ValueError("invalid package")
+    if not re.fullmatch(r"[0-9a-f]{64}:[1-9][0-9]*", required(plan, "ui")):
+        raise ValueError("expected ui plan key:count")
+    devices = plan["android_profiles"]
+    if (not isinstance(devices, list) or not devices
+            or not all(isinstance(d, str) and d.strip() for d in devices) or len(set(devices)) != len(devices)):
+        raise ValueError("list the unique Android profile IDs")
+    checks = ui["unique_map"](plan["checks"], ["id"])
+    areas = set()
+    for (name,), check in checks.items():
+        if name.startswith("level:"):
+            raise ValueError("level: IDs are generated from levels")
+        areas.add(required(check, "area"))
+        required(check, "expected")
+    if areas != AREAS:
+        raise ValueError(f"missing areas {sorted(AREAS - areas)}, unknown {sorted(areas - AREAS)}")
+    levels = plan["levels"]
+    if not isinstance(levels, list) or not levels:
+        raise ValueError("provide the full level inventory")
+    expected = {name for name, in checks}
+    for level in levels:
+        if not isinstance(level, str) or not level.strip() or level != level.strip() or f"level:{level}" in expected:
+            raise ValueError(f"invalid or duplicate level ID {level}")
+        expected.add(f"level:{level}")
+    data = json.dumps(plan, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(data.encode("utf-8")).hexdigest(), expected
+
+
+def installed(adb, serial, package, digest):
+    """Read only. Keep shell arguments limited to validated names and paths."""
+    def shell(*args):
+        return apk["run"]([adb, "-s", serial, "shell", *args])[1].strip()
+
+    match = re.fullmatch(r"package:(/[A-Za-z0-9._~+=/-]+\.apk)", shell("pm", "path", package))
+    if not match:
+        raise ValueError("expected one installed standalone APK")
+    path = match[1]
+    if shell("sha256sum", path).split() != [digest, path]:
+        raise ValueError("installed APK hash mismatch or unreadable")
+    if not re.fullmatch(r"[1-9]\d*(?:\s+[1-9]\d*)*", shell("pidof", package)):
+        raise ValueError("app process not running")
+
+
+def check_results(expected, results, base, revision, digest):
+    rows = ui["unique_map"](results, ["id"])
+    unexpected = [name for name, in rows if name not in expected]
+    if unexpected:
+        raise ValueError(f"unplanned results {unexpected}")
+    for name in sorted(expected):
+        row = rows.get((name,))
+        if not row:
+            yield f"{name}: missing"
+        elif row.get("revision") != revision or row.get("apk_sha256") != digest:
+            yield f"{name}: stale revision or APK"
+        elif row.get("status") != "pass":
+            yield f"{name}: {row.get('status', 'unreviewed')} {row.get('note', '')}"
+        else:
+            try:
+                required(row, "note")
+                path = base / required(row, "evidence")
+                if not path.is_file() or not path.stat().st_size:
+                    yield f"{name}: missing or empty evidence"
+            except (OSError, ValueError) as exc:
+                yield f"{name}: {exc}"
+
+
+def verify(args, plan, key, expected):
+    base = args.run.resolve().parent
+    run = load(args.run)
+    revision = apk["run"](["git", "-C", args.repo, "rev-parse", "--verify", "HEAD^{commit}"])[1].strip()
+    if not re.fullmatch("[0-9a-f]{40}", revision) or revision != run["revision"]:
+        raise ValueError("expected full Git HEAD in revision")
+    digest = apk["archive"](args.apk)["sha256"]
+    if run["apk_sha256"] != digest:
+        raise ValueError("APK SHA-256 mismatch")
+    receipt = load(base / required(run, "apk_check"))
+    if (receipt.get("pass") is not True or receipt.get("sha256") != digest
+            or receipt.get("package") != plan["package"] or receipt.get("signing") not in ("signed", "release")):
+        raise ValueError("missing, unsigned or mismatched apk-check receipt")
+
+    path = base / required(run, "review")
+    review = load(path)
+    if review["revision"] != revision:
+        raise ValueError("stale UI revision")
+    rows = ui["audit"](review, path.resolve().parent, redesign=True)
+    if f"{ui['plan_key'](review)}:{len(rows)}" != plan["ui"]:
+        raise ValueError("UI plan changed")
+    issues = list(check_results(expected, run["results"], base, revision, digest))
+    devices = set(plan["android_profiles"])
+    if devices - {row["profile"] for row in rows}:
+        raise ValueError("unused Android profile")
+    targets = {row["state"]: set() for row in rows}
+    for capture in review.get("captures", []):
+        target = "android" if capture["profile"] in devices else "gameview"
+        if capture.get("target") != target or capture.get("apk_sha256") != digest:
+            issues.append(f"{capture['state']} {capture['profile']}: wrong target or stale APK")
+        else:
+            targets[capture["state"]].add(target)
+    for state, seen in targets.items():
+        if seen != {"android", "gameview"}:
+            issues.append(f"{state}: require GameView and installed Android captures")
+    for row in rows:
+        if row["issues"]:
+            issues.append(f"{row['state']} {row['profile']}: " + " | ".join(row["issues"]))
+    try:
+        installed(args.adb, args.serial, plan["package"], digest)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        issues.append(f"android-install: {exc}")
+    if issues:
+        for issue in issues:
+            print(issue)
+        return 1
+    print(f"Final-Review: rev={revision} apk={digest} plan={key} ui={plan['ui']} "
+          f"passed={len(expected) + len(rows) + 1} failed=0")
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("plan", type=Path)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--freeze", action="store_true", help="print the plan key only, without checking QA")
+    mode.add_argument("--plan-key", help="previously frozen final plan SHA-256")
+    parser.add_argument("--run", type=Path, help="QA result manifest")
+    parser.add_argument("--repo", type=Path, help="game Git checkout")
+    parser.add_argument("--apk", type=Path, help="exact tested signed APK")
+    parser.add_argument("--serial", help="authorized running Android target")
+    parser.add_argument("--adb", default="adb")
+    args = parser.parse_args(argv)
+    try:
+        plan = load(args.plan)
+        key, expected = freeze(plan)
+        if args.freeze:
+            print(f"Final plan: plan={key} checks={len(expected)} levels={len(plan['levels'])} ui={plan['ui']}")
+            return 0
+        if key != args.plan_key:
+            raise ValueError("final plan changed")
+        if not all((args.run, args.repo, args.apk, args.serial)):
+            parser.error("verification needs --run, --repo, --apk and --serial")
+        return verify(args, plan, key, expected)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, RuntimeError,
+            zipfile.BadZipFile, zlib.error, subprocess.TimeoutExpired) as exc:
+        print(f"Invalid final review: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="backslashreplace")
+    sys.exit(main())
