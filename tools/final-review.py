@@ -7,13 +7,13 @@ import re
 import runpy
 import subprocess
 import sys
-import xml.etree.ElementTree as ET
 import zipfile
 import zlib
 
 
 ui = runpy.run_path(str(Path(__file__).with_name("ui-review.py")))
 apk = runpy.run_path(str(Path(__file__).with_name("apk-check.py")))
+playmode = runpy.run_path(str(Path(__file__).with_name("playmode-scope.py")))
 required = ui["required"]
 AREAS = {"tz", "gameplay", "audio", "animation", "vfx", "android", "build"}
 PACKAGE = re.compile(r"[a-zA-Z]\w*(?:\.[a-zA-Z]\w*)+", re.ASCII)
@@ -31,6 +31,8 @@ def freeze(plan):
         raise ValueError("invalid package")
     if not re.fullmatch(r"[0-9a-f]{64}:[1-9][0-9]*", required(plan, "ui")):
         raise ValueError("expected ui plan key:count")
+    if "playmode_cases" in plan:
+        playmode["inventory"](plan["playmode_cases"])
     devices = plan["android_profiles"]
     if (not isinstance(devices, list) or not devices
             or not all(isinstance(d, str) and d.strip() for d in devices) or len(set(devices)) != len(devices)):
@@ -200,7 +202,7 @@ def check_results(expected, results, base, revision, digest):
 
 
 
-def verify_playmode(base, run, revision):
+def verify_playmode(base, run, revision, expected=None):
     """Unity Test Runner can exit successfully after discovering zero tests."""
     tests = run.get("playmode")
     if not isinstance(tests, dict) or tests.get("revision") != revision:
@@ -209,22 +211,7 @@ def verify_playmode(base, run, revision):
     data = path.read_bytes()
     if hashlib.sha256(data).hexdigest() != required(tests, "sha256"):
         raise ValueError("Play Mode XML hash mismatch")
-    try:
-        root = ET.fromstring(data)
-    except ET.ParseError as exc:
-        raise ValueError(f"unreadable Play Mode XML: {exc}") from exc
-    cases = root.findall(".//test-case")
-    if root.tag != "test-run" or not cases:
-        raise ValueError("no Play Mode tests discovered")
-    if root.get("result") != "Passed" or any(c.get("result") != "Passed" for c in cases):
-        raise ValueError("incomplete or failing Play Mode results")
-    for field in ("total", "passed", "testcasecount"):
-        if field in root.attrib and root.get(field) != str(len(cases)):
-            raise ValueError(f"Play Mode {field} disagrees with XML test cases")
-    for field in ("failed", "skipped", "inconclusive"):
-        if root.get(field, "0") != "0":
-            raise ValueError(f"nonzero Play Mode {field} count")
-    return len(cases)
+    return len(playmode["passed"](data, expected))
 
 
 def verify_ui_scope(plan, review):
@@ -249,7 +236,7 @@ def verify(args, plan, key, expected):
     if not re.fullmatch("[0-9a-f]{40}", revision) or revision != run["revision"]:
         raise ValueError("expected full Git HEAD in revision")
     verify_project(args.repo, revision, plan["package"])
-    verify_playmode(base, run, revision)
+    verify_playmode(base, run, revision, plan.get("playmode_cases"))
     digest = apk["archive"](args.apk)["sha256"]
     if run["apk_sha256"] != digest:
         raise ValueError("APK SHA-256 mismatch")

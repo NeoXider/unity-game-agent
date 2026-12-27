@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.31] - 2026-12-27
+
+- Compare named NUnit cases with reviewed Play Mode coverage before Unity handoff.
+  New final plans can pin the same inventory to catch filtered or substituted runs.
+
 ## [3.19.30] - 2026-12-27
 
 - Flag corrupted observation text in UI, recheck and final reports. Preserve

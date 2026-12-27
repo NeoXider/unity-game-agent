@@ -213,6 +213,30 @@ and check that the expected suites ran. A green process exit with zero discovere
 coverage defect. Check package resolution, assembly definitions and discoverability, then rerun.
 Keep failed, skipped or inconclusive tests open. A standalone engine simulation is separate evidence.
 
+## Preserve Play Mode coverage across repairs
+
+Choose a previously reviewed, complete Play Mode NUnit XML as the baseline. Verify its
+assembly selection and full test names against the approved scope and current project.
+For a new plan merge the JSON field from the first command into the plan before freezing.
+Include newly required cases, including all parameter values. Keep the approved baseline
+and plan key outside the submission. Do not derive the required list from a candidate
+that is still under review.
+
+```powershell
+python -B "$tools/playmode-scope.py" approved.xml --inventory
+if ($LASTEXITCODE -ne 0) { throw "Invalid test inventory" }
+python -B "$tools/playmode-scope.py" approved.xml --check fresh.xml
+if ($LASTEXITCODE -ne 0) { throw "Incomplete Play Mode run" }
+```
+
+Compare every fresh editor run before handoff, even for an older frozen plan. Keep the
+original plan unchanged. A missing, renamed or duplicated NUnit `fullname` requires
+investigation. Review intentional replacements explicitly. Additional passing cases
+are allowed. Preserve the expanded inventory for the next cycle. When `playmode_cases`
+is frozen in a plan, final verification also checks every required name in the hashed XML.
+The standalone comparison only checks coverage and outcomes. Verify the SHA, test execution
+in Play Mode and independent Unity decision separately before any Android work.
+
 ## Verify and hand off
 
 Use Python 3.9+, Pillow, Git and ADB. Set `$game` to the game checkout, `$apk` to the verified

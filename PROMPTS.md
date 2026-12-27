@@ -141,6 +141,8 @@ and the stored run cursor before counting linked chat rows. Keep missing metrics
 Record elapsed time, return types, counted rechecks and sample sizes outside the generated
 statistics. Compare equivalent deliveries and report insufficient evidence explicitly.
 Run the Unity Play Mode suite. Attach the NUnit XML, revision and file hash. Zero tests cannot pass.
+Compare approved.xml --check fresh.xml with tools/playmode-scope.py before Unity handoff.
+Keep all approved case names and parameters. Pin playmode_cases when freezing a new final plan.
 Run independent QA on the exact final Git HEAD and APK. Attach Markdown with the successful review
 lines and evidence links, or the open IDs and blockers. Keep owner acceptance and publishing separate.
 After explicit owner confirmation of handoff, follow the BlueStacks cleanup steps in tools/final-review.md.

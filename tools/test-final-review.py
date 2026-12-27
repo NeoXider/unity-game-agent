@@ -58,6 +58,45 @@ class FinalTests(unittest.TestCase):
         (self.root / "playmode.xml").write_bytes(data)
         self.run_data["playmode"] = dict(xml="playmode.xml", revision=REV, sha256=hashlib.sha256(data).hexdigest())
 
+    def test_editor_scope_inventory_and_comparison(self):
+        baseline = self.root / "approved.xml"
+        fresh = self.root / "playmode.xml"
+        baseline.write_bytes(fresh.read_bytes())
+        cli = tool["playmode"]["main"]
+        out = StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(cli([str(baseline), "--inventory"]), 0)
+        self.assertEqual(json.loads(out.getvalue()), {"playmode_cases": ["Game.Open"]})
+        with redirect_stdout(out):
+            self.assertEqual(cli([str(baseline), "--check", str(fresh)]), 0)
+        self.write_tests('<test-run result="Passed"><test-case fullname="Game.Other" result="Passed"/></test-run>')
+        with redirect_stderr(out):
+            self.assertEqual(cli([str(baseline), "--check", str(fresh)]), 2)
+        self.assertIn("missing Play Mode cases", out.getvalue())
+
+    def test_partial_or_substituted_green_run_cannot_pass_frozen_suite(self):
+        self.plan["playmode_cases"] = ["Game.Open", "Game.Claim(1)"]
+        self.key, _ = tool["freeze"](self.plan)
+        self.assertEqual(len(self.verify(2, "missing Play Mode cases")), 1)
+        self.write_tests('<test-run result="Passed" total="2"><test-case fullname="Game.Open" result="Passed"/>'
+                         '<test-case fullname="Game.Claim(2)" result="Passed"/></test-run>')
+        self.verify(2, "Game.Claim(1)")
+        self.write_tests('<test-run result="Passed" total="3"><test-case fullname="Game.New" result="Passed"/>'
+                         '<test-case fullname="Game.Claim(1)" result="Passed"/>'
+                         '<test-case fullname="Game.Open" result="Passed"/></test-run>')
+        self.verify(0, "Final-Review:")
+
+    def test_bad_inventory_or_duplicate_result_cannot_stand_in_for_two_cases(self):
+        for names in [[], [" "], "Game.Open", ["Game.Open", "Game.Open"], [1], None]:
+            self.plan["playmode_cases"] = names
+            self.verify(2, "playmode_cases", freeze=True)
+        self.plan["playmode_cases"] = ["Game.Open"]
+        self.key, _ = tool["freeze"](self.plan)
+        for tag in ['fullname="Game.Open"', 'name="Open"']:
+            self.write_tests('<test-run result="Passed"><test-case fullname="Game.Open" result="Passed"/>'
+                             f'<test-case {tag} result="Passed"/></test-run>')
+            self.verify(2, "fullname")
+
     def test_test_runner_must_run_real_passing_cases_on_this_revision(self):
         self.run_data["playmode"]["revision"] = "previous"
         self.verify(2, "stale Play Mode")
