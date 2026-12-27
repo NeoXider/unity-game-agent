@@ -323,6 +323,15 @@ report shows extra coverage separately. Its receipt still counts the original pa
 Pair each extra capture with `apk_sha256` for final review. A failed or missing additional
 case blocks the receipt. This editor evidence cannot replace Android evidence.
 
+## Localized evidence
+
+Write and read JSON in UTF-8. On Windows prefer a UTF-8 script file to piping localized text
+through a shell with an unknown output encoding. Compare the saved observations with the
+originals. A replacement character or multiple adjacent words replaced by question marks is
+flagged in review notes. For a deliberate broken-glyph reproduction, use the code point name
+such as U+FFFD in the explanation and preserve the original screenshot. Do not repair historic
+notes by guessing the lost words. Verify the new observation on its own evidence.
+
 ## Cross-reference returned findings
 
 After the full review, compare the previous failing GameView manifest with the new one.

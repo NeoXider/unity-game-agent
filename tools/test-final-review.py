@@ -143,6 +143,13 @@ class FinalTests(unittest.TestCase):
             archive.writestr("classes.dex", b"rebuilt")
         self.verify(2, "SHA-256 mismatch")
 
+    def test_corrupted_summary_blocks_the_final_receipt(self):
+        row = self.run_data["results"][0]
+        with patch.dict(row, note="TICKETS ???? ????? 136 px"):
+            self.verify(1, "review note encoding")
+        with patch.dict(row, note="Проверены билет и сумма награды."):
+            self.verify(0, "Final-Review:")
+
     def test_stale_results_blocked_duplicate_and_empty_evidence(self):
         row = self.run_data["results"][0]
         for field in ("revision", "apk_sha256"):

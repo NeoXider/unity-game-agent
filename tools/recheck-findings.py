@@ -47,6 +47,9 @@ def compare(before, after, issue, plan_key, revision, consumers=()):
         spec = states[state]
         route = spec.get("destination")
         problems = []
+        issue_text = ui["review_note_issue"](b.get("note"))
+        if issue_text:
+            problems.append(issue_text)
         if b.get("review") != "pass" or not str(b.get("note") or "").strip():
             problems.append("review not passed")
         for check in ui["DESIGN_CHECKS"]:

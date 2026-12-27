@@ -32,6 +32,13 @@ def required(row, key):
     return value.strip()
 
 
+def review_note_issue(note):
+    """Catch lossy transport of findings while allowing a literal '???' game label."""
+    if isinstance(note, str) and ("\ufffd" in note or re.search(r"[?]{3}\s+[?]{3}", note)):
+        return "review note encoding: restore UTF-8 text from the original observations"
+    return None
+
+
 def edge_issues(rgb, case, spec, viewport, base):
     """Report a flat gutter at an inset or a sharply truncated soft shadow."""
     w, h = rgb.size
@@ -831,6 +838,9 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
                                 issues.append(f"expected exactly one passing test: {test}")
                         except (OSError, ET.ParseError) as exc:
                             issues.append(f"invalid NUnit trace: {exc}")
+        issue = review_note_issue(case.get("note"))
+        if issue:
+            issues.append(issue)
         if case.get("review") != "pass" or not isinstance(case.get("note"), str) or not row["note"].strip():
             issues.append("visual review failed or pending")
     return rows

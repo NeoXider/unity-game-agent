@@ -33,6 +33,14 @@ class ReviewTests(unittest.TestCase):
                          captures=[self.entry])
         (self.folder / "tap.xml").write_text("<test/>")
 
+    def test_corrupted_review_text_cannot_silently_pass(self):
+        for note in ("MM-CUTOUT-1. ?????????? ???? ?????. 136 px", "Счётчик \ufffd обрезан"):
+            self.entry["note"] = note
+            issues = ui["audit"](self.plan, self.folder)[0]["issues"]
+            self.assertIn("review note encoding", " ".join(issues))
+        self.entry["note"] = "Закрытая награда «???» видна. Стоимость 50 ₽. Play?"
+        self.assertEqual([], ui["audit"](self.plan, self.folder)[0]["issues"])
+
     def test_named_unity_trace_cannot_substitute_a_click_or_failed_capture(self):
         self.entry.update(frame=20, trace="screen A.trace.json", measurements="screen A.json")
         geometry = dict(frame=20, width=80, height=120, profile="phone", state="shop", revision="v2",

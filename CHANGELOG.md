@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.30] - 2026-12-27
+
+- Flag corrupted observation text in UI, recheck and final reports. Preserve
+  literal question marks used as intentional game labels.
+
 ## [3.19.29] - 2026-12-27
 
 - Avoid reporting recycled launcher PIDs as live jobs in Windows monitoring.

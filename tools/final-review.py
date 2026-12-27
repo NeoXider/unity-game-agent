@@ -189,7 +189,9 @@ def check_results(expected, results, base, revision, digest):
             yield f"{name}: {row.get('status', 'unreviewed')} {row.get('note', '')}"
         else:
             try:
-                required(row, "note")
+                issue = ui["review_note_issue"](required(row, "note"))
+                if issue:
+                    yield f"{name}: {issue}"
                 path = base / required(row, "evidence")
                 if not path.is_file() or not path.stat().st_size:
                     yield f"{name}: missing or empty evidence"

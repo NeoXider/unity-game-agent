@@ -48,6 +48,11 @@ class RecheckTests(unittest.TestCase):
         self.assertEqual((failure["state"], failure["profile"]), ("refill", "gameview-b"))
         self.assertIn("wrong destination", failure["issues"])
 
+    def test_corrupted_new_note_does_not_confirm_a_recheck(self):
+        self.doc["captures"][0]["note"] = "UI-10 ?????? ??????"
+        failure, = self.check()["errors"]
+        self.assertIn("review note encoding", failure["issues"][0])
+
     def test_missing_and_reused_evidence(self):
         c = self.doc["captures"][-1]
         c["trace"] = "absent.txt"

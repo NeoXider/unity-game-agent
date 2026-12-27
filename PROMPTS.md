@@ -128,6 +128,8 @@ requires an opening before a reward, declare reveal_steps and capture the ordere
 every profile. For frozen scopes use a supplemental audit. Missing measurements block approval.
 For a returned Unity finding use tools/recheck-findings.py after the full audit, listing each
 additional consumer with --consumer. Include the comparison index with the evidence.
+Write UTF-8 evidence files directly, reopen them and verify localized notes after export.
+If transport corrupts a finding, recover from the original observation. Preserve old reports.
 Track failures by stable ID with reproduction, measurements, before/after and affected regressions.
 Reopen recurring IDs. When authorized, improve the versioned skill or prompt that missed the pattern,
 test the failure and fix, and push only the reviewed changes within scope. Report its remote SHA.
