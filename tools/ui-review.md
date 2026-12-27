@@ -98,6 +98,22 @@ Use `--expand` with a different output filename to inspect the round trip. If it
 4 MiB the packer fails without writing an output. Packing does not certify the review or reserve
 attachment slots. Rerun the same checks on the actual delivery file with `--atlas-ready`.
 
+For a full card, check whether managed reports and separate attached Markdown files
+both refer to old screenshots. Never assume that replacing one updates the other.
+Use `python tools/evidence-preflight.py selection.json --root evidence --out preview.json`
+on local copies. The input object contains `images` and `reports` lists. Each row has
+a local relative `path`, original filename in `name`, and the verified source `sha256`.
+Each image also needs `index`, `url`, `cover: false`, and `refs` listing all referring
+report IDs. Each report needs a unique `id`. Prefer the live document revision and
+downloaded file digests over hashes computed from unverified local copies.
+
+The preview verifies the inventory and simulates standard Markdown link replacements.
+It cannot discover unlisted references, grant approval, modify the server or free slots.
+Before any approved transfer check the board, comments and other documents for links.
+Keep the originals until uploaded bytes and both copies of every report are verified,
+including any attached file that must be archived or replaced. Recheck live IDs and
+the revision before changes. A question awaiting an owner decision stays pending.
+
 Check card capacity before uploading optional screenshots and again just before moving the task.
 With the current 50-item limit, use `--atlas-ready --atlas-occupied 43 --atlas-pending 2` when
 `task_work_get` returned 43 attachments and the developer still needs to upload two files.

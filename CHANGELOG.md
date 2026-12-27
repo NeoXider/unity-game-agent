@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.22] - 2026-12-27
+
+- Preview screenshot transfers against source hashes and references in both
+  managed and attached reports without modifying any remote files.
+
 ## [3.19.21] - 2026-12-27
 
 - Avoid repeated PowerShell startup during exclusive slot waits when the known

@@ -1,0 +1,54 @@
+import hashlib
+from pathlib import Path
+import runpy
+import tempfile
+import unittest
+from PIL import Image
+
+
+plan = runpy.run_path(str(Path(__file__).with_name("evidence-preflight.py")))["plan"]
+
+
+class TransferTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        pic = self.root / "sample.png"
+        Image.new("RGB", (20, 20), "orange").save(pic)
+        self.url = "/api/task-files/f_" + "a" * 32
+        self.img = dict(name=pic.name, path=pic.name, sha256=hashlib.sha256(pic.read_bytes()).hexdigest(),
+                        index=3, url=self.url, cover=False, refs=["document", "stored"])
+        self.inventory = dict(images=[self.img], reports=[])
+        for name in self.img["refs"]:
+            path = self.root / (name + ".md")
+            path.write_bytes(f"![example]({self.url})".encode())
+            self.inventory["reports"].append(dict(id=name, name=path.name, path=path.name,
+                                                   sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
+
+    def test_duplicates_in_separate_reports_preserved(self):
+        before = {p: p.read_bytes() for p in self.root.iterdir()}
+        result = plan(self.root, self.inventory)
+        self.assertEqual(result["references"], 2)
+        self.assertEqual(result["mapping"][self.url]["expected_url"], "/api/doc-images/" + self.img["sha256"] + ".png")
+        self.assertEqual(before, {p: p.read_bytes() for p in self.root.iterdir()})
+
+    def test_incomplete_or_changed_inputs_block(self):
+        for change in (dict(cover=True), dict(sha256="0"*64), dict(refs=["document"]),
+                       dict(path="../sample.png"), dict(url="/api/task-files/not-an-id")):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                plan(self.root, dict(self.inventory, images=[dict(self.img, **change)]))
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            plan(self.root, dict(self.inventory, images=[self.img, self.img]))
+
+    def test_raw_link_not_silently_lost(self):
+        row = self.inventory["reports"][0]
+        path = self.root / row["path"]
+        path.write_text(self.url)
+        row["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, "unhandled"):
+            plan(self.root, self.inventory)
+
+
+if __name__ == "__main__":
+    unittest.main()
