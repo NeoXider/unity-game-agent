@@ -853,7 +853,7 @@ def link(path, folder):
         return path.as_uri()
 
 
-def render(rows, revision, folder, *, gameview_only=False):
+def render(rows, revision, folder, *, gameview_only=False, handoff_block=None):
     failed = sum(bool(row["issues"]) for row in rows)
     title = "GameView only · Android pending" if gameview_only else "UI review"
     html = ["""<!doctype html><meta charset="utf-8"><title>Unity UI review</title>
@@ -863,7 +863,10 @@ article{background:#202a30;padding:16px;border-top:4px solid #45c9aa;overflow-wr
 .bad{border-color:#ff8869}strong{display:block;color:#ffaf94}
 section{display:flex;gap:8px}a{flex:1;color:#94d8ff;min-width:0}img{width:100%;height:440px;object-fit:contain}
 h2{font-size:18px;margin:0}p{margin:.5em 0}</style>""",
-            f"<h1>{title} · {escape(revision)}</h1><p>{len(rows)} planned · {failed} incomplete or flagged</p><main>"]
+            f"<h1>{title} · {escape(revision)}</h1><p>{len(rows)} planned · {failed} incomplete or flagged</p>"]
+    if handoff_block:
+        html.append(f"<p><strong>{escape(handoff_block)}</strong></p>")
+    html.append("<main>")
     for row in rows:
         flag = "bad" if row["issues"] else "ok"
         html.append(f'<article class="{flag}"><h2>{escape(row["state"])}</h2>')
@@ -950,7 +953,7 @@ def main():
                         help="require platform insets and matching safe root on every state of this profile")
     parser.add_argument("--compact", action="store_true", help="group repeated console findings, preserve all HTML evidence")
     parser.add_argument("--atlas-ready", action="store_true",
-                        help="require the paired LogicAtlas GameView submission format and byte limit")
+                        help="check developer handoff format, byte limit and attachment capacity")
     parser.add_argument("--atlas-occupied", type=int, help="current attachment count from task_work_get")
     parser.add_argument("--atlas-pending", type=int, help="remaining developer uploads before QA")
     parser.add_argument("--plan-key", help="reject changes to the previously reviewed plan SHA-256")
@@ -960,6 +963,7 @@ def main():
     try:
         if output.suffix.lower() != ".html" or output.resolve() == args.manifest.resolve():
             raise ValueError("choose a separate .html output")
+        handoff_block = None
         if args.atlas_occupied is not None or args.atlas_pending is not None:
             if (not args.atlas_ready or args.atlas_occupied is None or args.atlas_pending is None
                     or not 0 <= args.atlas_occupied <= 50 or args.atlas_pending < 0):
@@ -967,11 +971,11 @@ def main():
             # A reserved reviewer can only append the fresh Play Mode XML and Markdown audit.
             free = 50 - args.atlas_occupied
             if free < args.atlas_pending + 2:
-                raise ValueError(f"{free} attachment slots available, need {args.atlas_pending} for delivery "
-                                 "and 2 for independent QA. Resolve capacity before submitting the task.")
+                handoff_block = (f"LogicAtlas handoff blocked. {free} attachment slots available, "
+                                 f"need {args.atlas_pending} for delivery and 2 for independent QA.")
         elif args.atlas_ready:
-            print("LogicAtlas attachment capacity not checked. Supply --atlas-occupied and --atlas-pending.",
-                  file=sys.stderr)
+            handoff_block = ("LogicAtlas handoff blocked. Supply --atlas-occupied and --atlas-pending "
+                             "to check attachment capacity.")
         data = args.manifest.read_bytes()
         if args.atlas_ready:
             if not (args.redesign and args.gameview_only and args.plan_key):
@@ -1019,7 +1023,8 @@ def main():
                         evidence.add((base / frame["image"].strip()).resolve())
         if output.resolve() in evidence:
             raise ValueError("output must not replace evidence")
-        html = render(rows + extra, plan["revision"], output.resolve().parent, gameview_only=args.gameview_only)
+        html = render(rows + extra, plan["revision"], output.resolve().parent,
+                      gameview_only=args.gameview_only, handoff_block=handoff_block)
         output.write_text(html, encoding="utf-8")
     except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError) as exc:
         print(f"Invalid review input: {exc}", file=sys.stderr)
@@ -1036,6 +1041,9 @@ def main():
         # verify_pairs and per-state coverage guarantee exactly one Android peer per row.
         ui = f"{identity}:{2 * len(rows)}"
         print(f"UI plan: ui={ui}")
+        if handoff_block:
+            print(handoff_block, file=sys.stderr)
+            return 2
         if extra_bad:
             return 1
         if not failed:

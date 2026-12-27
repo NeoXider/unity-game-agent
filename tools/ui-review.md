@@ -80,7 +80,7 @@ the same profiles and states, including their order, across repairs. For subsequ
   attaches the sheet and evidence, then copies the final successful `UI-Review:` line into the
   Markdown audit. A missing line, revision mismatch or reduced coverage blocks a pass.
 
-For LogicAtlas add `--atlas-ready` to the GameView command below and validate the actual
+For LogicAtlas developer handoff add `--atlas-ready` with both counts below and validate the actual
 `gameview-review.json` before uploading. The review endpoint accepts at most 4 MiB even when
 the attachment uploader permits more. Remove whitespace first. If necessary use a common
 hierarchy prefix and elide identical derived fields only if the original values can be
@@ -125,7 +125,11 @@ With the current 50-item limit, use `--atlas-ready --atlas-occupied 43 --atlas-p
 `task_work_get` returned 43 attachments and the developer still needs to upload two files.
 Count every incoming file, including the report and frozen plan if still needed. After uploading,
 refresh the count and use `--atlas-pending 0`. The two independent QA slots are reserved separately.
-This is a local check. The server remains authoritative if another upload occurs.
+When the card is full or both counts are absent, a valid input still produces the complete
+HTML with a blocked handoff notice and all findings. The command exits 2 and withholds the
+receipt. Fix the issues and refresh capacity before submission. For ordinary local review
+omit all three LogicAtlas flags. Reserve the two reviewer slots at developer handoff only.
+The server remains authoritative if another upload occurs.
 Budget space for the developer's
 manifest and XML, the independent XML and audit, and the final signed bundle. Use the project
 report for grouped screenshots. Remove only authorized superseded files after verifying active

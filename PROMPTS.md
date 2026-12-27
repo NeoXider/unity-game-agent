@@ -100,7 +100,10 @@ Retain the source and verify the full output under the same plan key.
 For LogicAtlas rerun with --atlas-ready on the exact gameview-review.json before upload.
 Read task_work_get before delivery. Pass --atlas-occupied [attachment count] --atlas-pending
 [remaining developer uploads]. Recheck after uploads with the refreshed count and zero pending.
-Keep two places for the independent reviewer's XML and report. Attach GameView-Review. Only then build, install and test the Android candidate.
+Keep two places for the independent reviewer's XML and report. When blocked, inspect the full
+HTML and correct outstanding defects. Refresh capacity before handoff. Preserve linked evidence.
+Attach GameView-Review. Before any Android work confirm an independent stage=unity PASS with
+the review ID and exact full Git SHA. A local GameView report alone cannot authorize a build.
 After a source change, repeat Unity QA before rebuilding. Keep the same full paired plan.
 Check toast, combo and floating score ink against all visible underlying targets, including
 disabled controls and tile faces. Use overlay_guards or --overlay-guards for a frozen plan.

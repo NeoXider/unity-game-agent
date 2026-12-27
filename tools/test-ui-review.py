@@ -411,7 +411,8 @@ class ReviewTests(unittest.TestCase):
         path = self.folder / "gameview-review.json"
         def check():
             return self.run_tool("ui-review.py", path.name, "--redesign", "--gameview-only",
-                                 "--plan-key", key, "--atlas-ready")
+                                 "--plan-key", key, "--atlas-ready", "--atlas-occupied", "46",
+                                 "--atlas-pending", "2")
         original = json.dumps(self.plan).encode()
         # The server measures the uploaded bytes, including whitespace.
         path.write_bytes(original.ljust(4 * 1024 * 1024, b" "))
@@ -424,6 +425,35 @@ class ReviewTests(unittest.TestCase):
         path.write_bytes(original)
         self.assertIn("GameView-Review:", check().stdout)
         self.assertNotEqual(self.editor("--plan-key", key, "--atlas-ready").returncode, 0)
+
+    def test_atlas_blocked_handoff_still_audits_every_view(self):
+        identity = self.paired_plan()
+        path = self.folder / "gameview-review.json"
+        path.write_text(json.dumps(self.plan))
+        def check(*counts):
+            return self.run_tool("ui-review.py", path.name, "--redesign", "--gameview-only", "--compact",
+                                 "--plan-key", identity, "--atlas-ready", *counts)
+        missing = check()
+        self.assertEqual(missing.returncode, 2)
+        self.assertNotIn("GameView-Review:", missing.stdout)
+        self.assertIn("--atlas-occupied", missing.stderr)
+        self.plan["captures"][-1]["review"] = "fail"
+        path.write_text(json.dumps(self.plan))
+        blocked = check("--atlas-occupied", "50", "--atlas-pending", "0")
+        self.assertEqual(blocked.returncode, 2)
+        self.assertNotIn("GameView-Review:", blocked.stdout)
+        self.assertIn("0 attachment slots", blocked.stderr)
+        self.assertIn("7/8 complete", blocked.stdout)
+        report = path.with_suffix(".gameview.html").read_text(encoding="utf-8")
+        self.assertIn("LogicAtlas handoff blocked", report)
+        self.assertEqual(report.count("<article "), 8)
+        self.assertIn("visual review failed or pending", report)
+        self.plan["captures"][-1]["review"] = "pass"
+        path.write_text(json.dumps(self.plan))
+        ready = check("--atlas-occupied", "48", "--atlas-pending", "0")
+        self.assertEqual(ready.returncode, 0)
+        self.assertIn("GameView-Review:", ready.stdout)
+        self.assertNotIn("handoff blocked", path.with_suffix(".gameview.html").read_text(encoding="utf-8"))
 
     def test_atlas_room_for_reviewer_after_developer_uploads(self):
         identity = self.paired_plan()

@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.32] - 2026-12-27
+
+- Require attachment counts for LogicAtlas developer readiness. A full card
+  retains the complete GameView HTML and diagnostic output without issuing a
+  handoff receipt. Offline review still works without a card.
+
 ## [3.19.31] - 2026-12-27
 
 - Compare named NUnit cases with reviewed Play Mode coverage before Unity handoff.
