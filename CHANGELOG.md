@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.23] - 2026-12-27
+
+- Filter task run metrics by timestamp and saved ID, exclude stale chat entries,
+  reject incomplete windows and preserve missing token counters.
+
 ## [3.19.22] - 2026-12-27
 
 - Preview screenshot transfers against source hashes and references in both

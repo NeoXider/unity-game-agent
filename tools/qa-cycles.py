@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -109,6 +110,44 @@ def summarize(record, split_at=None):
                 unresolved_ids=sorted(failed-clear))
 
 
+def run_delta(page, task_id, after_id):
+    """Filter one completed-run page without trusting unbounded linked chat rows."""
+    if not task_id or type(after_id) is not int or after_id < 0:
+        raise ValueError("supply the expected task ID and last recorded run ID")
+    since = page["since"]
+    rows = page["runs"]
+    if not isinstance(rows, list) or type(since) not in (int, float) or not math.isfinite(since) or since < 0:
+        raise ValueError("invalid agent_runs response")
+    total = page["totals"]["runs"]
+    if type(total) is not int or total < 0 or total > len(rows) or len(rows) >= 200:
+        raise ValueError("possibly incomplete run window, narrow it without advancing the cursor")
+    selected = {}
+    stale = 0
+    for row in rows:
+        number, ended = row["id"], row["ended"]
+        if (row["task_id"] != task_id or type(number) is not int or number < 1
+                or type(ended) not in (int, float) or not math.isfinite(ended) or ended <= 0):
+            raise ValueError("unexpected task, run ID or completion time")
+        if ended < since:
+            stale += 1
+            continue
+        if number <= after_id:
+            continue
+        tokens = row.get("tokens") or {}
+        duration = row.get("duration_s")
+        if duration is not None and (type(duration) not in (float, int) or not math.isfinite(duration) or duration < 0):
+            raise ValueError("invalid duration")
+        counts = [tokens.get(k) for k in ("input_tokens", "cached_tokens", "output_tokens")]
+        if any(v is not None and (type(v) is not int or v < 0) for v in counts):
+            raise ValueError("invalid token counter")
+        item = dict(id=number, job=row.get("job_id"), status=row["status"], ended=ended,
+                    duration_s=duration, fresh=counts[0], cached=counts[1], output=counts[2])
+        if selected.setdefault(number, item) != item:
+            raise ValueError(f"conflicting metrics for run {number}")
+    return dict(last_id=max(selected, default=after_id), excluded_before_since=stale,
+                new_runs=[selected[n] for n in sorted(selected)])
+
+
 def read_task(client, task_id):
     return client.request("/api/tasks?" + urlencode({"history": task_id}))
 
@@ -116,11 +155,23 @@ def read_task(client, task_id):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--runs", help="agent_runs data object as JSON file, or - for stdin")
+    parser.add_argument("--task-id", help="expected task UUID for --runs")
+    parser.add_argument("--after-id", type=int, help="last accounted run ID for this task")
     source.add_argument("--history", type=Path, help="Local full history JSON from the card endpoint")
     source.add_argument("--task", help="Task UUID in the current authorized LogicAtlas runner session")
     parser.add_argument("--split-at", help="ISO timestamp of the workflow change with UTC offset")
     args = parser.parse_args()
     try:
+        if args.runs is not None:
+            if args.split_at:
+                parser.error("--split-at applies only to task history")
+            raw = sys.stdin.buffer.read() if args.runs == "-" else Path(args.runs).read_bytes()
+            print(json.dumps(run_delta(json.loads(raw.decode("utf-8-sig")), args.task_id, args.after_id),
+                             separators=(",", ":"), allow_nan=False))
+            return
+        if args.after_id is not None or args.task_id is not None:
+            parser.error("--task-id and --after-id require --runs")
         if args.history:
             record = json.loads(args.history.read_text(encoding="utf-8-sig"))
         else:

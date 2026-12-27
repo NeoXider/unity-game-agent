@@ -9,6 +9,40 @@ tool = runpy.run_path(str(Path(__file__).with_name("qa-cycles.py")))
 summary = tool["summarize"]
 
 
+class RunWindowTests(unittest.TestCase):
+    def setUp(self):
+        self.row = dict(id=362, task_id="card", job_id=1707, status="failed", ended=101)
+        self.page = dict(since=100, totals={"runs": 1}, runs=[self.row])
+
+    def delta(self):
+        return tool["run_delta"](self.page, "card", 360)
+
+    def test_chat_before_cutoff_and_previous_cursor(self):
+        self.page["runs"] = [dict(self.row, id=363, ended=99, via="chat"), dict(self.row, id=360)]
+        r = self.delta()
+        self.assertEqual((r["last_id"], r["excluded_before_since"], r["new_runs"]), (360, 1, []))
+
+    def test_distinct_run_ids_count_retries_but_not_duplicates(self):
+        second = dict(self.row, id=364, ended=100, tokens={"input_tokens": 0, "cached_tokens": 99,
+                                                        "output_tokens": 14, "reasoning_tokens": 7})
+        self.page["runs"] = [second, self.row, dict(second, via="chat")]
+        r = self.delta()
+        self.assertEqual(r["last_id"], 364)
+        a, b = r["new_runs"]
+        self.assertIsNone(a["fresh"])
+        self.assertEqual((b["fresh"], b["cached"], b["output"]), (0, 99, 14))
+
+    def test_wrong_card_partial_and_conflicts(self):
+        with self.assertRaises(ValueError):
+            tool["run_delta"](self.page, "another", 360)
+        self.page["totals"]["runs"] = 2
+        with self.assertRaises(ValueError):
+            self.delta()
+        self.page["runs"].append(dict(self.row, duration_s=22))
+        with self.assertRaises(ValueError):
+            self.delta()
+
+
 def event(minute, kind="task.move", before=None, after=None, **changes):
     if after:
         changes["column"] = dict(before=before, after=after)

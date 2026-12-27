@@ -102,6 +102,20 @@ python -B "$tools/qa-cycles.py" --task $taskId --split-at $rolloutTime
 python -B "$tools/qa-cycles.py" --history "$evidence/history.json" --split-at $rolloutTime
 ```
 
+For periodic audits, request `agent_runs` with a task, an overlapping `since` in epoch seconds,
+and limit 200. Process its data object before sending results to a model:
+
+```powershell
+python -B "$tools/qa-cycles.py" --runs runs.json --task-id $taskId --after-id $lastId
+```
+
+Use a durable per-task cursor and include the previous scan interval for clock skew.
+Count IDs once, including separate attempts on one job. Deduplicate IDs again when
+combining tasks touched by the same chat. A linked chat may be older than the requested
+window. Ignore those rows and report the exclusion count. Never add cache reads to fresh
+input or reasoning to output. Keep absent counters null. Advance the cursor only after
+persisting the complete delta. If the page is truncated, use a full export before advancing.
+
 Use the actual rollout timestamp with timezone, or omit `--split-at` for one period.
 Record sample sizes, median elapsed seconds, repeat and reopened IDs and the linked
 skill commit on the prevention ticket outside its generated block. Use the same ID in

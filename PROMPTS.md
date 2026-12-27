@@ -124,6 +124,8 @@ Track failures by stable ID with reproduction, measurements, before/after and af
 Reopen recurring IDs. When authorized, improve the versioned skill or prompt that missed the pattern,
 test the failure and fix, and push only the reviewed changes within scope. Report its remote SHA.
 For LogicAtlas prevention tickets use tools/qa-cycles.py on each full card history.
+For cost deltas use --runs with --task-id and --after-id. Enforce both the time window
+and the stored run cursor before counting linked chat rows. Keep missing metrics unknown.
 Record elapsed time, return types, counted rechecks and sample sizes outside the generated
 statistics. Compare equivalent deliveries and report insufficient evidence explicitly.
 Run the Unity Play Mode suite. Attach the NUnit XML, revision and file hash. Zero tests cannot pass.
