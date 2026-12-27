@@ -317,7 +317,11 @@ any channel. If fewer than 85% of these pixels are stable within four units, the
 and cannot pass. Inspect such frames and moving labels using motion traces. Inspect the worst
 frame even if only one glyph was affected. Missing frames, unsuitable masks and inconsistent
 dimensions block approval. Exit codes are 0 for clear, 1 for changes or instability and 2 for
-invalid inputs. This test supplements the normal complete motion and visual review.
+invalid inputs. If all sampled frames have identical decoded pixels, the result is inconclusive
+(exit 1). Widen the capture to include the effect and text together and repeat the animation.
+A clean reference outside the sample interval does not establish motion. Count distinct frames
+as a necessary check only. Verify that the effect itself is visible at onset, peak and completion
+using event timing and visual review. This test supplements the normal full motion review.
 
 Use `--compact` with ui-review.py to group repeated findings on stdout. Open the full HTML
 report for each state and exact coordinates. Both modes have the same verdict and coverage.

@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.16] - 2026-12-27
+
+- Treat identical decoded frames as inconclusive motion evidence. Report distinct
+  frame count separately from glyph changes, excluding external reference images.
+
 ## [3.19.15] - 2026-12-27
 
 - Check full-bleed image edges and measured shadow boundaries in actual screenshots.

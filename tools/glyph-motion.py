@@ -14,8 +14,9 @@ def scan(directory, first, last, reference, rect):
     x, y, right, bottom = rect
     size = None
     digest = hashlib.sha256()
+    distinct = set()
 
-    def frame(number):
+    def frame(number, *, sample=False):
         path = directory / f"{number}.png"
         with Image.open(path) as im:
             if im.format != "PNG" or (size and im.size != size):
@@ -24,7 +25,12 @@ def scan(directory, first, last, reference, rect):
                 raise ValueError("line bounds outside frame")
             if "A" in im.getbands() and im.getchannel("A").getextrema()[0] != 255:
                 raise ValueError("use composited screenshots")
-            return im.size, im.crop(rect).convert("RGB")
+            rgb = im.convert("RGB")
+            if sample:
+                # The text must be stationary, but the captured animation cannot
+                # consist solely of one still, even if PNG metadata changes.
+                distinct.add(hashlib.sha256(rgb.tobytes()).digest())
+            return im.size, rgb.crop(rect)
 
     size, settled = frame(reference)
     r, g, b = settled.split()
@@ -36,7 +42,7 @@ def scan(directory, first, last, reference, rect):
     worst = {"pixels": 0}
     digest.update(settled.tobytes())
     for n in range(first, last + 1):
-        _, current = frame(n)
+        _, current = frame(n, sample=True)
         digest.update(n.to_bytes(8, "big"))
         digest.update(current.tobytes())
         a, b, c = ImageChops.difference(settled, current).split()
@@ -54,7 +60,9 @@ def scan(directory, first, last, reference, rect):
     return {"first": first, "last": last, "reference": reference, "rect": list(rect), "ink": ink,
             "changed_frames": len(changed_frames), "unstable_frames": len(unstable),
             "first_unstable": unstable[0] if unstable else None, "worst": worst,
-            "region_sha256": digest.hexdigest(), "clear": not changed_frames and not unstable}
+            "distinct_frames": len(distinct),
+            "inconclusive": "static sequence: recapture the full effect and text" if len(distinct) < 2 else None,
+            "region_sha256": digest.hexdigest(), "clear": len(distinct) > 1 and not changed_frames and not unstable}
 
 
 def main():

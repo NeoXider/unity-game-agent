@@ -42,6 +42,20 @@ class TextMotion(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check()
 
+    def test_repeated_still_frames_do_not_prove_a_clear_animation(self):
+        for number in range(10, 13):
+            self.image.save(self.root / f"{number}.png", compress_level=number - 10)
+        # Changing only the reference outside the line must not count as motion.
+        self.image.putpixel((0, 0), (200, 200, 200))
+        self.image.save(self.root / "13.png")
+        result = self.check()
+        self.assertFalse(result["clear"])
+        self.assertEqual(result["distinct_frames"], 1)
+        self.assertEqual(result["changed_frames"], 0)
+        self.assertIn("recapture", result["inconclusive"])
+        self.image.save(self.root / "11.png")
+        self.assertEqual(self.check()["distinct_frames"], 2)
+
     def test_missing_frame_or_wrong_size(self):
         (self.root / "11.png").unlink()
         with self.assertRaises(FileNotFoundError):
