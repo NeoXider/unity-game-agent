@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.27] - 2026-12-27
+
+- Cross-reference a prior finding with every affected GameView profile and additional
+  shared consumers, including actual input traces and image paths from both deliveries.
+
 ## [3.19.26] - 2026-12-27
 
 - Check the queued commit and optional origin branch before Unity QA. Block

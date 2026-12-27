@@ -323,6 +323,26 @@ report shows extra coverage separately. Its receipt still counts the original pa
 Pair each extra capture with `apk_sha256` for final review. A failed or missing additional
 case blocks the receipt. This editor evidence cannot replace Android evidence.
 
+## Cross-reference returned findings
+
+After the full review, compare the previous failing GameView manifest with the new one.
+Use the UI digest and full commit from the brief. Identify other screens consuming the same
+component and include each with `--consumer`. For example:
+
+```powershell
+python tools/recheck-findings.py old/gameview-review.json new/gameview-review.json --issue UI-10 --consumer refill --plan-key $uiKey --revision $sha --out evidence-index.json
+```
+
+The previous failed notes must carry the exact issue ID. Each affected state is expanded
+to every GameView profile. Keep the same frozen states and profiles in both manifests.
+For supplemental cutout evidence use its own before and after files and digest. The index
+records the route, expected and observed result, and paired image and trace paths relative
+to the respective manifest directories. The tool rejects missing or reused evidence and
+flags new failed observations even outside the selected consumers. Exit 0 means the index
+is consistent. It does not grant QA approval or replace inspection of the images, motion
+and independent interaction tests. A missing capture, unsupported trace or unchanged
+revision still needs direct review. Keep each output in a fresh file.
+
 ## Frame-bound Unity interactions
 
 When exporting Unity event traces, set the capture's integer `frame` and name the evidence

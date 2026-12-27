@@ -124,6 +124,8 @@ For older frozen plans supply --overlay-sha256 from the brief too. Keep all exis
 Declare motion_guards for all concurrent flights with distinct IDs. Where the specification
 requires an opening before a reward, declare reveal_steps and capture the ordered sequence on
 every profile. For frozen scopes use a supplemental audit. Missing measurements block approval.
+For a returned Unity finding use tools/recheck-findings.py after the full audit, listing each
+additional consumer with --consumer. Include the comparison index with the evidence.
 Track failures by stable ID with reproduction, measurements, before/after and affected regressions.
 Reopen recurring IDs. When authorized, improve the versioned skill or prompt that missed the pattern,
 test the failure and fix, and push only the reviewed changes within scope. Report its remote SHA.
