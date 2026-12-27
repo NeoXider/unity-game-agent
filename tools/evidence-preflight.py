@@ -34,13 +34,44 @@ def source(root, item):
     return data
 
 
-def plan(root, inventory):
+def check_card(inventory, card, task_id):
+    """Match stored IDs and positions before any proposed transfer. Never authorize a write."""
+    if not task_id or not isinstance(card, dict) or card.get("id") != task_id:
+        raise ValueError("supply the expected task ID and its task_work_get result")
+    rows = card.get("attachments")
+    rev = card.get("rev")
+    if not isinstance(rev, str) or not rev.strip() or not isinstance(rows, list) or card.get("ok", True) is not True:
+        raise ValueError("incomplete card snapshot")
+    for pos, row in enumerate(rows):
+        if type(row.get("index")) is not int or row["index"] != pos:
+            raise ValueError("attachment order is stale or incomplete")
+    checked = set()
+    for group in ("images", "reports"):
+        for item in inventory[group]:
+            if group == "reports" and "index" not in item and "url" not in item:
+                continue  # managed document, verified separately by revision
+            index = item.get("index")
+            if type(index) is not int or index in checked or not 0 <= index < len(rows):
+                raise ValueError("duplicate or missing attachment index")
+            row = rows[index]
+            url = item.get("url")
+            if (not isinstance(url, str) or not re.fullmatch(r"/api/task-files/f_[0-9a-f]{32}", url)
+                    or row.get("url") != url or row.get("name") != item.get("name")
+                    or row.get("cover") is not False or row.get("image") is not (group == "images")
+                    or sum(other.get("url") == url for other in rows) != 1):
+                raise ValueError(f"attachment {index} changed, duplicated or protected")
+            checked.add(index)
+    return dict(id=task_id, rev=rev, occupied=len(rows), checked=len(checked))
+
+
+def plan(root, inventory, *, card=None, task_id=None):
     """Plan references only. The caller must independently verify live uploads and authorization."""
     root = root.resolve(strict=True)
     images = inventory["images"]
     reports = inventory["reports"]
     if not images or not reports:
         raise ValueError("supply selected images and all referring reports")
+    snapshot = check_card(inventory, card, task_id) if card is not None or task_id is not None else None
     mapping, indices, reports_by_id = {}, set(), {}
     for item in reports:
         key = item["id"]
@@ -77,7 +108,7 @@ def plan(root, inventory):
                 raise ValueError(f"unhandled link in {key}, attachment {row['index']}")
         drafts[key] = {"before": report["sha256"],
                        "preview": hashlib.sha256(updated.encode()).hexdigest()}
-    return {"preview_only": True, "images": len(images), "reports": drafts, "mapping": mapping,
+    return {"preview_only": True, "checked_card": snapshot, "images": len(images), "reports": drafts, "mapping": mapping,
             "references": sum(sum(v["references"].values()) for v in mapping.values())}
 
 
@@ -86,10 +117,18 @@ if __name__ == "__main__":
     parser.add_argument("inventory", type=Path)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--card", type=Path, help="fresh task_work_get JSON, or - for stdin")
+    parser.add_argument("--task-id", help="expected LogicAtlas card ID for --card")
     args = parser.parse_args()
     try:
         inventory = json.loads(args.inventory.read_text(encoding="utf-8-sig"), object_pairs_hook=unique)
-        preview = plan(args.root, inventory)
+        card = None
+        if args.card is not None:
+            data = sys.stdin.buffer.read() if str(args.card) == "-" else args.card.read_bytes()
+            card = json.loads(data.decode("utf-8-sig"), object_pairs_hook=unique)
+            if not isinstance(card, dict) or not args.task_id:
+                raise ValueError("supply --card and --task-id together")
+        preview = plan(args.root, inventory, card=card, task_id=args.task_id)
         if args.out:
             with args.out.open("x", encoding="utf-8") as output:
                 json.dump(preview, output, ensure_ascii=False, indent=2)

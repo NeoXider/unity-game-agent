@@ -92,7 +92,7 @@ stage with tools/ui-review.py review.json --redesign --gameview-only --plan-key 
 On an exclusive Windows runner use tools/unity-slot.py --wait 120 before editor launch.
 After memory exhaustion add --stable 30 to the 120-second probe. Keep the checkpoint and recheck ownership before opening Unity.
 On full cards use tools/evidence-preflight.py for a read-only link and checksum preview.
-Check attached Markdown and managed documents separately. Preserve linked evidence.
+Bind the preview to a fresh task_work_get with --card and --task-id. Check attached Markdown and managed documents separately. Preserve linked evidence.
 For large GameView exports, use tools/pack-review.py on the completed manifest before upload.
 Retain the source and verify the full output under the same plan key.
 For LogicAtlas rerun with --atlas-ready on the exact gameview-review.json before upload.

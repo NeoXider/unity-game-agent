@@ -41,6 +41,33 @@ class TransferTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate"):
             plan(self.root, dict(self.inventory, images=[self.img, self.img]))
 
+    def card(self):
+        rows = [dict(index=i, name=f"row-{i}", cover=False, url=f"/api/task-files/f_{i:032x}", image=False)
+                for i in range(4)]
+        rows[3].update(name=self.img["name"], url=self.url, image=True)
+        self.inventory["reports"][1].update(index=1, name="stored.md", url=rows[1]["url"])
+        rows[1]["name"] = "stored.md"
+        return dict(id="card", rev="r1", attachments=rows)
+
+    def test_bind_fresh_card_snapshot(self):
+        card = self.card()
+        preview = plan(self.root, self.inventory, card=card, task_id="card")
+        self.assertEqual(preview["checked_card"], dict(id="card", rev="r1", occupied=4, checked=2))
+        self.assertTrue(preview["preview_only"])
+
+    def test_reject_stale_target_and_stale_report(self):
+        for index, changed in [(3, dict(cover=True)), (3, dict(url="/api/task-files/f_" + "b"*32)),
+                               (1, dict(name="replaced.md")), (3, dict(image=False)),
+                               (3, dict(index=2))]:
+            card = self.card()
+            card["attachments"][index].update(changed)
+            with self.subTest(index=index, changed=changed), self.assertRaises(ValueError):
+                plan(self.root, self.inventory, card=card, task_id="card")
+        with self.assertRaises(ValueError):
+            plan(self.root, self.inventory, card=self.card(), task_id="other")
+        with self.assertRaises(ValueError):
+            plan(self.root, self.inventory, task_id="card")
+
     def test_raw_link_not_silently_lost(self):
         row = self.inventory["reports"][0]
         path = self.root / row["path"]

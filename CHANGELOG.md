@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.24] - 2026-12-27
+
+- Preflight evidence against a fresh card snapshot, including stored Markdown
+  references, cover changes, ambiguous IDs and shifted attachment indices.
+
 ## [3.19.23] - 2026-12-27
 
 - Filter task run metrics by timestamp and saved ID, exclude stale chat entries,

@@ -107,6 +107,12 @@ Each image also needs `index`, `url`, `cover: false`, and `refs` listing all ref
 report IDs. Each report needs a unique `id`. Prefer the live document revision and
 downloaded file digests over hashes computed from unverified local copies.
 
+Before proposing any move, include `--card card.json --task-id <card UUID>` with the fresh
+task_work_get data object. Include the index and URL for attached reports as well as images.
+A managed document without those fields needs its own revision check. The tool rejects
+moved, replaced, ambiguous or protected rows and records the observed board revision.
+Refresh the snapshot after any change. Never apply an index from an earlier revision.
+
 The preview verifies the inventory and simulates standard Markdown link replacements.
 It cannot discover unlisted references, grant approval, modify the server or free slots.
 Before any approved transfer check the board, comments and other documents for links.
