@@ -33,6 +33,42 @@ class ReviewTests(unittest.TestCase):
                          captures=[self.entry])
         (self.folder / "tap.xml").write_text("<test/>")
 
+    def test_named_unity_trace_cannot_substitute_a_click_or_failed_capture(self):
+        self.entry.update(frame=20, trace="screen A.trace.json", measurements="screen A.json")
+        geometry = dict(frame=20, width=80, height=120, profile="phone", state="shop", revision="v2",
+                        complete=True, active=True, condition=True, errors=[], screen="store")
+        def event(n, kind, frame, detail):
+            return dict(seq=n, group="menu", type=kind, frame=frame, detail=detail)
+        log = dict(source="v2", geometry="screen A.json", actual="store", frame=20, events=[
+            event(1, "route-begin", 1, "menu"),
+            event(2, "ray", 10, "/HUD/Buy @(20.00, 50.00) top=/HUD/Buy/Icon"),
+            event(3, "click", 10, "/HUD/Buy"),
+            event(4, "capture", 20, "shop root=store active=True predicate=True"),
+            event(5, "route-end", 21, "menu")])
+
+        def check():
+            for field, data in [("trace", log), ("measurements", geometry)]:
+                (self.folder / self.entry[field]).write_text(json.dumps(data))
+            return " ".join(ui["audit"](self.plan, self.folder)[0]["issues"])
+
+        self.assertEqual("", check())
+        del self.entry["frame"]
+        self.assertIn("invalid Unity trace", check())
+        self.entry["frame"] = 20
+        for obj, key, wrong in [
+                (log, "frame", 21), (log, "source", "old"), (geometry, "condition", False),
+                (geometry, "screen", "home"), (geometry, "errors", ["exception"]),
+                (log["events"][1], "detail", "/HUD/Buy @(20, 50) top=/HUD/BuyOther"),
+                (log["events"][1], "detail", "/HUD/Buy @(800, 50) top=/HUD/Buy"),
+                (log["events"][2], "detail", "/HUD/Other"), (log["events"][2], "frame", 19),
+                (log["events"][3], "type", "extra"), (log["events"][0], "seq", 2),
+                (log["events"][-1], "type", "route-failure"), (log, "events", [])]:
+            with self.subTest(key=key, wrong=wrong):
+                original = obj[key]
+                obj[key] = wrong
+                self.assertIn("invalid Unity trace", check())
+                obj[key] = original
+
     def test_lower_shadow_edge_uses_visible_pixels_and_excludes_occluded_content(self):
         image = Image.new("RGB", (80, 120), (80, 80, 80))
         image.paste((50, 50, 50), (8, 24, 72, 90))

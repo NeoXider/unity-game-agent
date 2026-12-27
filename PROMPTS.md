@@ -107,6 +107,8 @@ Verify Screen.safeArea and the laid-out safe root per frame. Reject a simulator 
 insets. Select the same inset profile for independent QA. Pin cutout_profiles in new final plans.
 If no cutout simulator fits the frozen viewports, add a separate --cutout-review with a pinned
 --cutout-key for every state at a supported size. Keep every original pair.
+For frame-bound Unity UI captures preserve the numbered frame, geometry and route.trace.json
+with raycasts and actual hits. A nonempty log alone does not establish a successful interaction.
 Check interrupted shadows and image edges against actual safe-area boundaries. Run glyph-motion.py
 on stationary light reward text during particle flights and inspect the worst frames. Never skip
 unstable frames. Recapture a static sequence with the full effect visible alongside the text.

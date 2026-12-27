@@ -602,6 +602,61 @@ def restore_icon_paths(plan):
     return result
 
 
+def validate_unity_trace(case, trace, base, profile):
+    """Check the frame-bound Unity event export, including the actual UI raycast target."""
+    def read(path):
+        return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=distinct_keys)
+
+    image = (base / required(case, "image")).resolve()
+    measurement = (base / required(case, "measurements")).resolve()
+    if trace != image.with_suffix(".trace.json") or measurement != image.with_suffix(".json"):
+        raise ValueError("use the screenshot's own trace and geometry")
+    log, frame = read(trace), read(measurement)
+    number = case["frame"]
+    if (type(number) is not int or number < 0 or log["frame"] != number or frame["frame"] != number
+            or log["geometry"] != measurement.name or log["source"] != case["revision"]
+            or any(frame[key] != case[key] for key in ("state", "profile", "revision"))
+            or [frame["width"], frame["height"]] != profile["size"]):
+        raise ValueError("trace, frame or capture identity mismatch")
+    screen = required(log, "actual")
+    if (frame["screen"] != screen or frame["errors"] != []
+            or any(frame[key] is not True for key in ("complete", "active", "condition"))):
+        raise ValueError("inactive or incomplete Unity destination")
+    events = log["events"]
+    if (not isinstance(events, list) or not events or events[0]["type"] != "route-begin"
+            or events[-1]["type"] != "route-end"):
+        raise ValueError("incomplete interaction route")
+    expected = f"{case['state']} root={screen} active=True predicate=True"
+    previous = None
+    captures = 0
+    inputs = 0
+    for event in events:
+        kind = event["type"]
+        if (event["group"] != events[0]["group"] or type(event["frame"]) is not int
+                or type(event["seq"]) is not int or (previous and (
+                    event["seq"] <= previous["seq"] or event["frame"] < previous["frame"]))):
+            raise ValueError("inconsistent interaction event order")
+        if kind in {"route-failure", "console-error", "failed"}:
+            raise ValueError(f"{kind} in interaction trace")
+        if kind == "capture" and event["frame"] == number and event["detail"] == expected:
+            captures += 1
+        if kind in ("click", "swipe"):
+            if not previous or previous["type"] != "ray" or previous["frame"] != event["frame"]:
+                raise ValueError(f"{kind} without matching ray at frame {event['frame']}")
+            target, sep, hit = required(previous, "detail").rpartition(" top=")
+            target, at, position = target.rpartition(" @")
+            point = re.fullmatch(r"\(([0-9]+(?:\.[0-9]+)?),\s*([0-9]+(?:\.[0-9]+)?)\)", position)
+            if not point or any(float(n) >= size for n, size in zip(point.groups(), profile["size"])):
+                raise ValueError(f"{kind} has invalid screen coordinates at frame {event['frame']}")
+            if (not sep or not at or not target or (kind == "click" and target != event["detail"])
+                    or not (hit == target or hit.startswith(target + "/"))):
+                raise ValueError(f"{kind} hit a different control at frame {event['frame']}")
+            inputs += 1
+        previous = event
+    if captures != 1 or not inputs:
+        raise ValueError("require a unique matching capture and a measured input on the route")
+
+
 def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=None, sweep_overlays=False,
           cutout_profiles=()):
     plan = restore_icon_paths(plan)
@@ -761,6 +816,11 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
                     issues.append("interaction trace empty or same as frame")
                 else:
                     row["trace"] = trace
+                    if trace.name.endswith(".trace.json") and ("frame" in case or "measurements" in case):
+                        try:
+                            validate_unity_trace(case, trace, base, viewport)
+                        except (OSError, KeyError, TypeError, AttributeError, ValueError, UnicodeError) as exc:
+                            issues.append(f"invalid Unity trace: {exc}")
                     if "test" in spec:
                         test = spec["test"]
                         try:

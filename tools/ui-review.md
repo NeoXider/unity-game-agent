@@ -323,6 +323,24 @@ report shows extra coverage separately. Its receipt still counts the original pa
 Pair each extra capture with `apk_sha256` for final review. A failed or missing additional
 case blocks the receipt. This editor evidence cannot replace Android evidence.
 
+## Frame-bound Unity interactions
+
+When exporting Unity event traces, set the capture's integer `frame` and name the evidence
+`state.png`, `state.json` (measurements) and `state.trace.json` (trace) in the same profile folder.
+Keep the trace fields `source` (full revision), `geometry` (measurement filename), `actual` (screen
+root), `frame` and `events`. Match the geometry's revision, profile, state, width, height, screen,
+frame, active, complete, condition and empty errors array. Use the actual root name, which can
+differ from the logical state ID.
+
+Each event needs a strictly increasing seq, nondecreasing frame, common group, type and detail.
+Record the route from route-begin through route-end. Include one matching capture event at
+the measured frame with detail `state root=screen active=True predicate=True`. A click or
+swipe must follow a same-frame ray event. For example, `/HUD/Buy @(20.00, 50.00) top=/HUD/Buy/Icon`
+can precede a click on `/HUD/Buy`. A sibling hit, invalid point, console error, failed route or
+unconfirmed outcome blocks the case. Verify that navigation actually reached the intended screen.
+Shared route logs are checked against each frame, not counted as separate physical inputs.
+Other established evidence formats such as NUnit XML still use their own checks.
+
 ## Edge and text regressions
 
 In a redesign review the tool inspects the image already decoded for hashing. A solid strip

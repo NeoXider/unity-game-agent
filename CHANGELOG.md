@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.25] - 2026-12-27
+
+- Check frame-bound Unity interaction traces against measured geometry, route
+  completion and actual hit targets before counting the captured state.
+
 ## [3.19.24] - 2026-12-27
 
 - Preflight evidence against a fresh card snapshot, including stored Markdown
