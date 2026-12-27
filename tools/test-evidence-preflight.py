@@ -33,6 +33,22 @@ class TransferTests(unittest.TestCase):
         self.assertEqual(result["mapping"][self.url]["expected_url"], "/api/doc-images/" + self.img["sha256"] + ".png")
         self.assertEqual(before, {p: p.read_bytes() for p in self.root.iterdir()})
 
+    def test_hash_of_truncated_jpeg_does_not_prove_a_readable_screenshot(self):
+        path = self.root / "sample.jpg"
+        Image.new("RGB", (480, 320), "orange").save(path)
+        original = path.read_bytes()
+        self.img.update(name=path.name, path=path.name, sha256=hashlib.sha256(original).hexdigest())
+        preview = plan(self.root, self.inventory)
+        self.assertEqual(preview["images"], 1)
+        self.assertTrue(preview["mapping"][self.url]["expected_url"].endswith(".jpg"))
+        # Simulate an already incomplete export whose recorded hash matches the damaged bytes.
+        truncated = original[:len(original) * 3 // 4]
+        path.write_bytes(truncated)
+        self.img["sha256"] = hashlib.sha256(truncated).hexdigest()
+        with self.assertRaisesRegex(ValueError, "cannot decode attachment 3"):
+            plan(self.root, self.inventory)
+        self.assertEqual(path.read_bytes(), truncated)
+
     def test_incomplete_or_changed_inputs_block(self):
         for change in (dict(cover=True), dict(sha256="0"*64), dict(refs=["document"]),
                        dict(path="../sample.png"), dict(url="/api/task-files/not-an-id")):

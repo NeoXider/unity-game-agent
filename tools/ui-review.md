@@ -113,7 +113,9 @@ A managed document without those fields needs its own revision check. The tool r
 moved, replaced, ambiguous or protected rows and records the observed board revision.
 Refresh the snapshot after any change. Never apply an index from an earlier revision.
 
-The preview verifies the inventory and simulates standard Markdown link replacements.
+The preview checks the inventory and decodes each screenshot before simulating Markdown
+link replacements. On a decode failure preserve the original evidence and locate a complete
+copy from the same capture. Verify it against the live source before preparing another preview.
 It cannot discover unlisted references, grant approval, modify the server or free slots.
 Before any approved transfer check the board, comments and other documents for links.
 Keep the originals until uploaded bytes and both copies of every report are verified,

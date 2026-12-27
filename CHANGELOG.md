@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.33] - 2026-12-27
+
+- Decode screenshot pixels during the transfer preview. Reject truncated JPEG
+  exports even when the file hash and image header match the inventory.
+
 ## [3.19.32] - 2026-12-27
 
 - Require attachment counts for LogicAtlas developer readiness. A full card

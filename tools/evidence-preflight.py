@@ -86,11 +86,19 @@ def plan(root, inventory, *, card=None, task_id=None):
         if item.get("cover") is not False:
             raise ValueError("exclude covers and unknown cover status")
         indices.add(index)
-        with Image.open(BytesIO(source(root, item))) as frame:
-            ext = {"JPEG": ".jpg", "PNG": ".png"}.get(frame.format)
-            if not ext or Path(item["name"]).suffix.lower() not in ({".jpg", ".jpeg"} if ext == ".jpg" else {ext}):
-                raise ValueError("expected a matching PNG or JPEG")
-            frame.verify()
+        data = source(root, item)
+        try:
+            with Image.open(BytesIO(data), formats=("JPEG", "PNG")) as frame:
+                ext = ".jpg" if frame.format == "JPEG" else ".png"
+                if Path(item["name"]).suffix.lower() not in ({".jpg", ".jpeg"} if ext == ".jpg" else {ext}):
+                    raise ValueError("expected a matching PNG or JPEG")
+                frame.verify()
+            # verify() checks PNG integrity but can accept a truncated JPEG scan.
+            # Pillow requires reopening the same verified bytes before decoding pixels.
+            with Image.open(BytesIO(data), formats=("JPEG", "PNG")) as frame:
+                frame.load()
+        except (OSError, SyntaxError) as exc:
+            raise ValueError(f"cannot decode attachment {index} ({item['name']}): {exc}") from exc
         refs = {key: body.count(url) for key, body in reports_by_id.items() if url in body}
         if not refs or set(refs) != set(item["refs"]):
             raise ValueError(f"unexpected references to attachment {index}")
