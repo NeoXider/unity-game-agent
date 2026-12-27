@@ -27,6 +27,26 @@ class SlotTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             probe["observe"](280, 4096, lambda: busy)
 
+    def test_stability_window_restarts_after_a_memory_drop_or_editor(self):
+        for transient in (busy, dict(idle, commit_mib=251)):
+            waits = []
+            seq = iter([idle, transient, idle, idle, idle])
+            result = probe["observe"](90, 4096, lambda: next(seq), lambda: sum(waits), waits.append,
+                                      stable_seconds=30)
+            self.assertEqual(result["elapsed_s"], 60)
+            self.assertEqual(result["stable_s"], 30)
+            self.assertEqual(result["status"], "recheck_lease")
+
+    def test_last_clear_sample_is_not_a_stable_window(self):
+        waits = []
+        seq = iter([busy, busy, idle])
+        result = probe["observe"](30, 4096, lambda: next(seq), lambda: sum(waits), waits.append,
+                                  stable_seconds=30)
+        self.assertEqual(result["reasons"], ["stability_pending"])
+        self.assertEqual(result["status"], "waiting")
+        with self.assertRaises(ValueError):
+            probe["observe"](10, 4096, lambda: idle, stable_seconds=30)
+
     def test_release_requires_lease_recheck(self):
         waits = []
         observations = iter([busy, idle])

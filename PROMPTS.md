@@ -90,7 +90,7 @@ Unity, including tip alignment, HUD typography, icon silhouettes, counters and +
 Recheck every consumer of a shared change. Repeat until independent QA passes the full GameView
 stage with tools/ui-review.py review.json --redesign --gameview-only --plan-key [UI digest].
 On an exclusive Windows runner use tools/unity-slot.py --wait 120 before editor launch.
-Waiting is not failure. Keep the checkpoint and recheck ownership before opening Unity.
+After memory exhaustion add --stable 30 to the 120-second probe. Keep the checkpoint and recheck ownership before opening Unity.
 For large GameView exports, use tools/pack-review.py on the completed manifest before upload.
 Retain the source and verify the full output under the same plan key.
 For LogicAtlas rerun with --atlas-ready on the exact gameview-review.json before upload.

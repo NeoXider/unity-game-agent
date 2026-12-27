@@ -4,7 +4,11 @@
 
 For a machine with one Unity operator at a time, before opening the editor use
 `python -B tools/unity-slot.py --wait 120 --min-mib 4096` on the assigned Windows runner.
-Use a higher headroom requirement when the project needs it. The tool checks both physical
+After a memory exhaustion or repeated short-lived availability, add `--stable 30` to the
+120-second probe. The clear period restarts after each blocked observation. A final free
+sample without enough history returns `stability_pending`. This is a sampled preflight,
+not a reservation. Save a checkpoint before waiting. Use a higher headroom requirement
+when the project needs it. The tool checks both physical
 memory and commit headroom. It never acquires or releases a lock or touches a live editor.
 A 280-second silent wait can exhaust a five-minute runner budget with process startup and
 scheduler latency. Use at most 120 seconds per observation and reduce this further under

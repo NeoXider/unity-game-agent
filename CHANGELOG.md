@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.20] - 2026-12-27
+
+- Require a stable free window on request after memory pressure. Reset the sampled
+  interval if a competing editor appears or either memory threshold fails.
+
 ## [3.19.19] - 2026-12-27
 
 - Check Windows editor occupancy and both memory limits in a bounded read-only probe.

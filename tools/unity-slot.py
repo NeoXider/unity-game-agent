@@ -43,27 +43,43 @@ def blockers(data, minimum):
     return reasons
 
 
-def observe(seconds, minimum, read=snapshot, clock=time.monotonic, sleep=time.sleep):
+def observe(seconds, minimum, read=snapshot, clock=time.monotonic, sleep=time.sleep, *, stable_seconds=0):
     if not 0 <= seconds <= 120 or minimum < 1:
         raise ValueError("wait between 0 and 120 seconds and use a positive memory threshold")
+    if not 0 <= stable_seconds <= seconds:
+        raise ValueError("the stability window must fit inside the wait budget")
     start = clock()
+    clear_since = None
+    samples = 0
     while True:
         data = read()
         reasons = blockers(data, minimum)
         elapsed = clock() - start
+        samples += 1
+        if reasons:
+            clear_since = None
+        elif clear_since is None:
+            clear_since = elapsed
+        stable = 0 if clear_since is None else elapsed - clear_since
+        if not reasons and stable < stable_seconds:
+            reasons.append("stability_pending")
         if not reasons or elapsed >= seconds:
             return dict(data, status="waiting" if reasons else "recheck_lease", reasons=reasons,
-                        elapsed_s=round(elapsed, 2))
-        sleep(min(15, seconds - elapsed))
+                        elapsed_s=round(elapsed, 2), stable_s=round(stable, 2), samples=samples)
+        pause = min(15, seconds - elapsed)
+        if clear_since is not None:
+            pause = min(pause, stable_seconds - stable)
+        sleep(pause)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wait", type=int, default=0, help="maximum observation window, 0 to 120 seconds")
+    parser.add_argument("--stable", type=int, default=0, help="require consecutive clear observations for this many seconds")
     parser.add_argument("--min-mib", type=int, default=4096, help="minimum available RAM and commit headroom")
     args = parser.parse_args()
     try:
-        result = observe(args.wait, args.min_mib)
+        result = observe(args.wait, args.min_mib, stable_seconds=args.stable)
     except (OSError, RuntimeError, subprocess.TimeoutExpired, ValueError, AttributeError) as exc:
         print(type(exc).__name__ + ": cannot establish readiness", file=sys.stderr)
         sys.exit(2)
