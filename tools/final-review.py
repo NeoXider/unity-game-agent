@@ -41,6 +41,12 @@ def freeze(plan):
         raise ValueError("incomplete paired UI count")
     if "overlay_sha256" in plan and not re.fullmatch("[0-9a-f]{64}", required(plan, "overlay_sha256")):
         raise ValueError("invalid supplemental overlay guard hash")
+    if "cutout_profiles" in plan:
+        names = plan["cutout_profiles"]
+        allowed = set(devices) | {"gameview-" + item[8:] for item in devices}
+        if (not isinstance(names, list) or not names or not all(isinstance(k, str) and k in allowed for k in names)
+                or len(set(names)) != len(names)):
+            raise ValueError("invalid pinned cutout profiles")
     checks = ui["unique_map"](plan["checks"], ["id"])
     areas = set()
     for (name,), check in checks.items():
@@ -251,7 +257,9 @@ def verify(args, plan, key, expected):
         guards = json.loads(data.decode("utf-8-sig"), object_pairs_hook=ui["distinct_keys"])
         if not isinstance(guards, dict) or not guards:
             raise ValueError("empty supplemental overlay guards")
-    rows = ui["audit"](review, path.resolve().parent, redesign=True, overlay_guards=guards, sweep_overlays=True)
+    cutouts = set(plan.get("cutout_profiles", ())) | set(args.cutout_profile)
+    rows = ui["audit"](review, path.resolve().parent, redesign=True, overlay_guards=guards,
+                       sweep_overlays=True, cutout_profiles=cutouts)
     issues = list(check_results(expected, run["results"], base, revision, digest))
     devices = set(plan["android_profiles"])
     if devices - {row["profile"] for row in rows}:
@@ -293,6 +301,8 @@ def main(argv=None):
     parser.add_argument("--apk", type=Path, help="exact tested signed APK")
     parser.add_argument("--serial", help="authorized running Android target")
     parser.add_argument("--adb", default="adb")
+    parser.add_argument("--cutout-profile", action="append", default=[],
+                        help="additional cutout profile to verify across all states")
     parser.add_argument("--ui-plan", type=Path, help="cross-check the paired UI scope during --freeze")
     parser.add_argument("--overlay-guards", type=Path, help="supplemental guards used during GameView QA")
     parser.add_argument("--overlay-sha256", help="guard SHA-256 recorded before QA")
@@ -301,6 +311,8 @@ def main(argv=None):
         plan = load(args.plan)
         key, expected = freeze(plan)
         if args.freeze:
+            if args.cutout_profile:
+                raise ValueError("pin cutout_profiles in the plan or use --cutout-profile during verification")
             if args.overlay_guards is not None or args.overlay_sha256 is not None:
                 raise ValueError("supplemental overlays require a verification run")
             if args.ui_plan:

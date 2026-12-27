@@ -426,6 +426,33 @@ def verify_pairs(profiles):
         raise ValueError("require at least four paired GameView and Android profiles")
 
 
+def measured_cutout(case, profile, base):
+    """Match the live platform inset and the laid-out safe root to this exact frame."""
+    path = (base / required(case, "measurements")).resolve()
+    if path != (base / required(case, "image")).with_suffix(".json").resolve():
+        raise ValueError("cutout measurements must accompany the same captured image")
+    data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=distinct_keys)
+    if not isinstance(data, dict):
+        raise ValueError("invalid cutout geometry")
+    width, height = profile["size"]
+    if data.get("size", [data.get("width"), data.get("height")]) != [width, height]:
+        raise ValueError("wrong cutout viewport size")
+    for field in ("revision", "state", "profile"):
+        if required(data, field) != required(case, field):
+            raise ValueError(f"cutout measurement {field} mismatch")
+    area = data.get("reportedSafeArea", data.get("safeArea"))
+    if not valid_rect(area) or not inside(area, [0, 0, width, height]):
+        raise ValueError("platform safe area outside the captured viewport")
+    if max(area[0], area[1], width - area[2], height - area[3]) < 1:
+        raise ValueError("full viewport cannot demonstrate a cutout")
+    if "safeArea" in profile and profile["safeArea"] != area:
+        raise ValueError("measured inset differs from the frozen profile")
+    root = data.get("safe")
+    if not valid_rect(root) or any(abs(a-b) > 1 for a, b in zip(area, root)):
+        raise ValueError("safe root differs from the reported platform area")
+    return area
+
+
 def overlay_issues(case, rules, profile, base, *, sweep=()):
     """Check specified visible layers even when the background cannot receive input."""
     def regions(patterns, mandatory):
@@ -476,7 +503,8 @@ def overlay_issues(case, rules, profile, base, *, sweep=()):
                     yield f"{issue}: {name} overlaps {target} ({width:.2f} x {height:.2f} px)"
 
 
-def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=None, sweep_overlays=False):
+def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=None, sweep_overlays=False,
+          cutout_profiles=()):
     revision = required(plan, "revision")
     profiles = plan["profiles"]
     if not isinstance(profiles, dict) or not profiles:
@@ -489,6 +517,9 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
         verify_pairs(profiles)
     expected = {}
     states = unique_map(plan["states"], ["id"])
+    for key in cutout_profiles:
+        if not redesign or key not in profiles or (gameview_only and not key.startswith("gameview-")):
+            raise ValueError(f"{key}: choose an active redesign cutout profile")
     if overlay_guards is not None and (not isinstance(overlay_guards, dict) or not overlay_guards
             or any((name,) not in states for name in overlay_guards)):
         raise ValueError("declare supplemental overlay guards for planned states")
@@ -516,6 +547,8 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
         targets = item.get("profiles", list(profiles))
         if not isinstance(targets, list) or not targets:
             raise ValueError(f"{state}: no profiles")
+        if set(cutout_profiles) - set(targets):
+            raise ValueError(f"{state}: missing cutout profile")
         if gameview_only and set(targets) != profiles.keys():
             raise ValueError(f"{state}: require every GameView and Android profile")
         for profile in targets:
@@ -565,13 +598,19 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
         if not case:
             issues.append("capture missing")
             continue
+        viewport = profiles[profile]
+        if profile in cutout_profiles:
+            try:
+                viewport = dict(viewport, safeArea=measured_cutout(case, viewport, base))
+            except (OSError, ValueError, UnicodeError) as exc:
+                issues.append(f"invalid cutout evidence: {exc}")
         if sweep or "overlay_guards" in spec:
             try:
                 issues.extend(overlay_issues(case, spec.get("overlay_guards", {}), profiles[profile], base,
                                              sweep=sweep))
             except (OSError, ValueError, UnicodeError) as exc:
                 issues.append(f"invalid overlay evidence: {exc}")
-        issues.extend(scroll_issues(case, spec, profiles[profile]))
+        issues.extend(scroll_issues(case, spec, viewport))
         issues.extend(motion_issues(case, spec))
         if "reveal_steps" in spec:
             try:
@@ -580,12 +619,12 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
                 issues.append(f"invalid reveal: {exc}")
         if redesign:
             issues.extend(design_issues(case, spec, profiles[profile]["locale"]))
-            issues.extend(review_bounds(case, spec, profiles[profile]))
+            issues.extend(review_bounds(case, spec, viewport))
             issues.extend(backdrop_issues(case, spec, profiles[profile]))
         if gameview_only:
             if case.get("target") != "gameview":
                 issues.append("expected target gameview")
-            issues.extend(layout_issues(case, spec, profiles[profile], base))
+            issues.extend(layout_issues(case, spec, viewport, base))
         if case.get("revision") != revision:
             issues.append("stale or unknown revision")
         try:
@@ -680,6 +719,8 @@ def main():
     parser.add_argument("--gameview-only", action="store_true",
                         help="audit every pre-build GameView case in a paired --redesign plan")
     parser.add_argument("--overlay-guards", type=Path, help="additional protected regions by planned state")
+    parser.add_argument("--cutout-profile", action="append", default=[],
+                        help="require platform insets and matching safe root on every state of this profile")
     parser.add_argument("--atlas-ready", action="store_true",
                         help="require the paired LogicAtlas GameView submission format and byte limit")
     parser.add_argument("--atlas-occupied", type=int, help="current attachment count from task_work_get")
@@ -724,7 +765,8 @@ def main():
             guards = json.loads(args.overlay_guards.read_text(encoding="utf-8-sig"), object_pairs_hook=distinct_keys)
             if not guards:
                 raise ValueError("empty supplemental overlay guards")
-        rows = audit(plan, base, redesign=args.redesign, gameview_only=args.gameview_only, overlay_guards=guards)
+        rows = audit(plan, base, redesign=args.redesign, gameview_only=args.gameview_only, overlay_guards=guards,
+                     cutout_profiles=args.cutout_profile)
         evidence = {row.get(field) for row in rows for field in ("reference", "trace", "image")}
         if args.gameview_only:
             # The editor sheet must also preserve Android traces outside this pass.

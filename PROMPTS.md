@@ -96,6 +96,9 @@ Keep two places for the independent reviewer's XML and report. Attach GameView-R
 After a source change, repeat Unity QA before rebuilding. Keep the same full paired plan.
 Check toast, combo and floating score ink against all visible underlying targets, including
 disabled controls and tile faces. Use overlay_guards or --overlay-guards for a frozen plan.
+For cutout support use --cutout-profile [actual inset profile ID] in GameView and final review.
+Verify Screen.safeArea and the laid-out safe root per frame. Reject a simulator fallback to zero
+insets. Select the same inset profile for independent QA. Pin cutout_profiles in new final plans.
 Save measurements for every captured state. Recheck shared overlays wherever they appear,
 including tutorial, cascade and transition frames. Record the guard file SHA-256 with the brief. Pin overlay_sha256 in new final plans.
 Run final-review.py final-plan.json --freeze --ui-plan review.json --repo [game] before repairs.

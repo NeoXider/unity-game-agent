@@ -62,6 +62,12 @@ and record it in the brief before testing. In a new plan also set `overlay_sha25
 Use the same file with `ui-review.py --overlay-guards guards.json` in the editor cycle. Keep the
 per-image measurement JSON for every state in a guarded matrix, including all Android captures.
 
+For games with cutout support, include `"cutout_profiles": ["gameview-tall-en"]` using real profile IDs
+in a new plan. Check the [measured inset](ui-review.md#cutouts-and-safe-roots) at the editor gate.
+On older frozen plans supply `--cutout-profile gameview-tall-en` to both editor and final verification.
+Repeat it for each additional supported profile with a measured inset. Keep any Android ID for
+the device stage only. The command line can add checks to the pinned set without removing any.
+
 ## Unity first
 
 Finish every page in Play Mode, including all states and profiles. Check nested tips, HUD text

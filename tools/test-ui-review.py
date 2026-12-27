@@ -383,6 +383,35 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("shop", result.stdout)
         self.assertNotIn("GameView-Review:", result.stdout)
 
+    def test_measured_cutout_survives_frozen_scope_and_rejects_simulator_fallback(self):
+        key = self.paired_plan()
+        args = ["--plan-key", key, "--cutout-profile", "gameview-0"]
+        self.assertEqual(self.editor(*args[:-1], "android-0").returncode, 2)
+        self.assertIn("missing measurements", self.editor(*args).stdout)
+        for case in self.plan["captures"]:
+            if case["profile"] != "gameview-0":
+                continue
+            case["measurements"] = Path(case["image"]).with_suffix(".json").name
+            path = self.folder / case["measurements"]
+            record = dict(state=case["state"], profile=case["profile"], revision=case["revision"],
+                          width=80, height=120, reportedSafeArea=[0, 3, 80, 110], safe=[0, 3.01, 80, 110])
+            path.write_text(json.dumps(record))
+        self.assertEqual(self.editor(*args).returncode, 0)
+        for changes, text in [
+                ({"reportedSafeArea": [0, 102, 1170, 2391]}, "outside the captured viewport"),
+                ({"reportedSafeArea": [0, 0, 80, 120]}, "cannot demonstrate"),
+                ({"safe": [0, 0, 80, 120]}, "safe root differs"),
+                ({"state": "home"}, "state mismatch"),
+                ({"profile": "gameview-1"}, "profile mismatch"),
+                ({"revision": "old"}, "revision mismatch"),
+                ({"safe": [0, 12, 80, 110], "reportedSafeArea": [0, 12, 80, 110]}, "outside safe area")]:
+            with self.subTest(changes=changes):
+                path.write_text(json.dumps(dict(record, **changes)))
+                result = self.editor(*args)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(text, result.stdout)
+                self.assertNotIn("GameView-Review:", result.stdout)
+
     def test_gameview_is_only_a_prebuild_pass_on_the_full_key(self):
         identity = self.paired_plan()
         result = self.editor("--plan-key", identity)

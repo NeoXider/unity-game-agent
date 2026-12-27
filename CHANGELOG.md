@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.13] - 2026-12-27
+
+- Check platform safe areas and measured canvas roots against each captured viewport.
+  Keep inset profiles in independent GameView and final review, including frozen scopes.
+
 ## [3.19.12] - 2026-12-27
 
 - Recheck transient overlay rules across all measured states in GameView and final

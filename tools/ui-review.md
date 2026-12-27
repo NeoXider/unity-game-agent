@@ -251,6 +251,28 @@ requested movement. If input produces no movement and no new page, record the ta
 bounds, then stop that route. Repeated screenshots cannot establish coverage of missing pages.
 Retain the screenshots and input log for visual and independent review.
 
+## Cutouts and safe roots
+
+For portrait games supporting notches or rounded corners, select a real inset profile before capture.
+Record the profile ID with the approved brief. For a frozen plan keep the same ID, size, locale and
+states. Configure the simulator at that exact GameView resolution. Use the same ID for the entire
+editor run, e.g. `--cutout-profile gameview-tall-en`. Repeat the option for additional profiles.
+Supply it to both independent passes, including `final-review.py` when reviewing the paired results.
+
+On every selected frame set `measurements` to the adjacent JSON with the same filename stem.
+Capture after layout. Bind the measurement to its exact `state`, `profile`, full `revision` and
+`size` (or `width` and `height`). Record two independent rectangles in bottom-left screen pixels:
+
+- `reportedSafeArea` (also accepted as `safeArea`) from Unity's Screen.safeArea.
+- `safe` from the transformed corners of the actual safe root after the canvas has settled.
+
+Both use [left, bottom, right, top]. A full viewport, foreign simulator rectangle, missing measurement,
+stale frame identity or root edge differing by more than one pixel blocks this check.
+For example, a 1170-wide simulator rectangle cannot prove inset coverage on a 1080-wide capture.
+Repair the capture setup and retake the frames. Never substitute assumed insets or edit old geometry.
+Controls and tips are evaluated against the measured area. Keep full-bleed artwork outside the
+safe root when appropriate. Inspect the actual screenshots and test interaction near each edge.
+
 ## Transient UI and protected content
 
 Check overlay placement against visible content underneath, even while a popup disables

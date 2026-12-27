@@ -224,6 +224,21 @@ class FinalTests(unittest.TestCase):
         self.review["states"][0]["art"] = {"hero": [3, 5]}
         self.verify(2, "UI plan changed")
 
+    def test_pinned_cutout_remains_required_in_final_review(self):
+        self.plan["cutout_profiles"] = ["no-such-profile"]
+        self.verify(2, "invalid pinned cutout", freeze=True)
+        self.plan["cutout_profiles"] = ["gameview-1"]
+        self.key, _ = tool["freeze"](self.plan)
+        self.verify(1, "invalid cutout evidence")
+        for case in self.review["captures"]:
+            if case["profile"] == "gameview-1":
+                case["measurements"] = "gameview-1.json"
+                (self.root / case["measurements"]).write_text(json.dumps(dict(
+                    size=[10, 10], state=case["state"], profile=case["profile"], revision=REV,
+                    safeArea=[0, 1, 10, 8], safe=[0, 1, 10, 8])))
+        self.verify(0, "Final-Review:")
+        self.verify(1, "android-1: invalid cutout evidence", extra=["--cutout-profile", "android-1"])
+
     def test_install_must_match_and_be_running(self):
         self.shell[3] = ""
         self.verify(1, "process not running")
