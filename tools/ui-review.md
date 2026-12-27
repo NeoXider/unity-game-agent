@@ -92,6 +92,8 @@ For a completed export with repeated absolute icon paths use
 with the correct tools path. Use a fresh output name beside the input. This removes whitespace
 and stores a shared icon prefix once in `pathPrefix` when smaller. It preserves all captures,
 numbers and the scope key. The validator restores full icon paths before geometry checks.
+Bare control IDs and explicit icon roles such as `icon` remain unchanged. A collision with
+a shortened path prevents prefix packing. Check both kinds of key in the round trip.
 Use `--expand` with a different output filename to inspect the round trip. If it still exceeds
 4 MiB the packer fails without writing an output. Packing does not certify the review or reserve
 attachment slots. Rerun the same checks on the actual delivery file with `--atlas-ready`.

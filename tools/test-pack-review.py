@@ -59,6 +59,24 @@ class PackingTests(unittest.TestCase):
             convert(self.src, self.dst)
         self.assertFalse(self.dst.exists())
 
+    def test_packed_hierarchy_preserves_named_control_aliases_and_explicit_roles(self):
+        state = self.obj["states"][0]
+        state.update(controls=["icon"], measure={"icons": ["wallet"]})
+        row = self.obj["captures"][0]
+        row["icons"].update(icon={"mask": "gift.png"}, wallet={"mask": "cash.png"})
+        packed = tool["pack"](self.obj)
+        self.assertIn("pathPrefix", packed)
+        restored = tool["ui"]["restore_icon_paths"](packed)
+        self.assertEqual(restored, self.obj)
+        del packed["captures"][0]["icons"]["icon"]
+        self.assertNotIn("icon", tool["ui"]["restore_icon_paths"](packed)["captures"][0]["icons"])
+
+    def test_alias_collision_keeps_both_original_paths(self):
+        self.obj["states"][0]["controls"] = ["icon"]
+        row = self.obj["captures"][0]
+        row["icons"].update({"icon": {"slot": 1}, "/Canvas/Safe/icon": {"slot": 2}})
+        self.assertEqual(tool["pack"](self.obj), self.obj)
+
     def test_simple_icon_names_are_not_shortened(self):
         self.obj["captures"][0]["icons"] = {"hint": {}, "shuffle": {}}
         self.assertEqual(self.obj, tool["pack"](self.obj))

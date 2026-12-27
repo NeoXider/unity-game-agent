@@ -572,6 +572,13 @@ def overlay_issues(case, rules, profile, base, *, sweep=()):
                     yield f"{issue}: {name} overlaps {target} ({width:.2f} x {height:.2f} px)"
 
 
+def named_icon_keys(plan):
+    """Logical controls are not truncated Transform paths, even in a packed file."""
+    return {state["id"]: {key for key in (*state.get("controls", []),
+                                          *state.get("measure", {}).get("icons", []))
+                          if "/" not in key} for state in plan["states"]}
+
+
 def restore_icon_paths(plan):
     """Expand only capture icon paths before comparing with the original control IDs."""
     if "pathPrefix" not in plan:
@@ -579,13 +586,16 @@ def restore_icon_paths(plan):
     prefix = plan["pathPrefix"]
     if not isinstance(prefix, str) or not prefix.startswith("/") or not prefix.endswith("/") or len(prefix) < 3:
         raise ValueError("invalid icon pathPrefix")
+    names = named_icon_keys(plan)
     restored = []
     for row in plan["captures"]:
         if "icons" in row:
             icons = row["icons"]
             if not isinstance(icons, dict) or any(not name or name.startswith("/") for name in icons):
                 raise ValueError("invalid compact icon path")
-            row = dict(row, icons={prefix + name: icon for name, icon in icons.items()})
+            reserved = names[row["state"]]
+            row = dict(row, icons={(name if name in reserved else prefix + name): icon
+                                   for name, icon in icons.items()})
         restored.append(row)
     result = dict(plan, captures=restored)
     del result["pathPrefix"]

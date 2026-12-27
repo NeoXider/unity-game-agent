@@ -19,16 +19,22 @@ def encode(plan):
 def pack(plan):
     if "pathPrefix" in plan:
         raise ValueError("manifest is already packed. Expand it first")
-    paths = [name for row in plan["captures"] for name in row.get("icons", {})]
+    names = ui["named_icon_keys"](plan)
+    paths = [name for row in plan["captures"] for name in row.get("icons", {})
+             if name not in names[row["state"]]]
     prefix = os.path.commonprefix(paths).rpartition("/")[0] + "/"
     if not paths or prefix == "/" or not prefix.startswith("/"):
         return plan
     rows = []
     for row in plan["captures"]:
         if "icons" in row:
-            icons = {name[len(prefix):]: data for name, data in row["icons"].items()}
-            if "" in icons or any(name.startswith("/") for name in icons):
-                return plan
+            icons = {}
+            reserved = names[row["state"]]
+            for name, data in row["icons"].items():
+                key = name if name in reserved else name[len(prefix):]
+                if not key or key.startswith("/") or key in icons or (key in reserved and key != name):
+                    return plan
+                icons[key] = data
             row = dict(row, icons=icons)
         rows.append(row)
     result = dict(plan, pathPrefix=prefix, captures=rows)

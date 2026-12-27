@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.18] - 2026-12-27
+
+- Preserve named controls and explicit icon roles when packing and reading mixed
+  hierarchy manifests. Refuse ambiguous abbreviations without changing coverage.
+
 ## [3.19.17] - 2026-12-27
 
 - Pack repeated GameView icon paths losslessly for the 4 MiB LogicAtlas gate. Restore
