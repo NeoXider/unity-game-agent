@@ -43,19 +43,49 @@ def blockers(data, minimum):
     return reasons
 
 
-def observe(seconds, minimum, read=snapshot, clock=time.monotonic, sleep=time.sleep, *, stable_seconds=0):
+def unity_still_present(entries):
+    """A positive observation can only prolong a wait. Never infer readiness here."""
+    try:
+        import psutil
+    except ImportError:
+        return False
+    for entry in entries:
+        pid = entry.get("pid") if isinstance(entry, dict) else None
+        if type(pid) is not int or pid <= 0:
+            continue
+        try:
+            if psutil.Process(pid).name().lower() == "unity.exe":
+                return True
+        except (OSError, psutil.Error):
+            continue
+    return False
+
+
+def observe(seconds, minimum, read=snapshot, clock=time.monotonic, sleep=time.sleep, *,
+            stable_seconds=0, still_busy=None):
     if not 0 <= seconds <= 120 or minimum < 1:
         raise ValueError("wait between 0 and 120 seconds and use a positive memory threshold")
     if not 0 <= stable_seconds <= seconds:
         raise ValueError("the stability window must fit inside the wait budget")
     start = clock()
     clear_since = None
-    samples = 0
+    samples = busy_rechecks = 0
+    previous = []
+    if still_busy is None and read is snapshot:
+        still_busy = unity_still_present
     while True:
+        remaining = seconds - (clock() - start)
+        if previous and remaining > 0 and still_busy and still_busy(previous):
+            # Skip only intermediate blocked samples. The last report and every
+            # clear observation must use current process and memory data.
+            busy_rechecks += 1
+            sleep(max(0, min(15, seconds - (clock() - start))))
+            continue
         data = read()
         reasons = blockers(data, minimum)
         elapsed = clock() - start
         samples += 1
+        previous = data["unity"]
         if reasons:
             clear_since = None
         elif clear_since is None:
@@ -65,7 +95,7 @@ def observe(seconds, minimum, read=snapshot, clock=time.monotonic, sleep=time.sl
             reasons.append("stability_pending")
         if not reasons or elapsed >= seconds:
             return dict(data, status="waiting" if reasons else "recheck_lease", reasons=reasons,
-                        elapsed_s=round(elapsed, 2), stable_s=round(stable, 2), samples=samples)
+                        elapsed_s=round(elapsed, 2), stable_s=round(stable, 2), samples=samples, busy_rechecks=busy_rechecks)
         pause = min(15, seconds - elapsed)
         if clear_since is not None:
             pause = min(pause, stable_seconds - stable)

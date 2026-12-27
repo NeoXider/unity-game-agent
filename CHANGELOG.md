@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.21] - 2026-12-27
+
+- Avoid repeated PowerShell startup during exclusive slot waits when the known
+  Unity process is still running. Keep fresh final, memory and readiness probes.
+
 ## [3.19.20] - 2026-12-27
 
 - Require a stable free window on request after memory pressure. Reset the sampled

@@ -10,6 +10,12 @@ sample without enough history returns `stability_pending`. This is a sampled pre
 not a reservation. Save a checkpoint before waiting. Use a higher headroom requirement
 when the project needs it. The tool checks both physical
 memory and commit headroom. It never acquires or releases a lock or touches a live editor.
+With psutil already available, a known live Unity PID can keep an intermediate
+observation blocked without launching PowerShell. The counters `samples` and
+`busy_rechecks` distinguish full probes from these quick checks. Readiness,
+memory and the final observation always require fresh full probes. Missing psutil
+falls back to the original checks without installing anything.
+
 A 280-second silent wait can exhaust a five-minute runner budget with process startup and
 scheduler latency. Use at most 120 seconds per observation and reduce this further under
 shorter runner budgets. Do not stack waits inside another long-running command.

@@ -1,6 +1,8 @@
 """Exercise the slot preflight without opening or closing any editor."""
 import runpy
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
 from pathlib import Path
 
 probe = runpy.run_path(str(Path(__file__).with_name("unity-slot.py")))
@@ -46,6 +48,39 @@ class SlotTests(unittest.TestCase):
         self.assertEqual(result["status"], "waiting")
         with self.assertRaises(ValueError):
             probe["observe"](10, 4096, lambda: idle, stable_seconds=30)
+
+    def test_busy_process_avoids_repeated_full_probes_but_expiry_is_fresh(self):
+        waits, reads = [], []
+        def read():
+            reads.append(sum(waits))
+            return busy if len(reads) == 1 else dict(busy, commit_mib=251)
+        result = probe["observe"](120, 4096, read, lambda: sum(waits), waits.append,
+                                  still_busy=lambda entries: bool(entries))
+        self.assertEqual(reads, [0, 120])
+        self.assertEqual(result["reasons"], ["unity_present", "low_commit_mib"])
+        self.assertEqual(result["busy_rechecks"], 7)
+        self.assertEqual(result["samples"], 2)
+
+    def test_process_disappearance_always_needs_fresh_memory_and_stability(self):
+        waits = []
+        seq = iter([busy, dict(idle, ram_mib=300), idle, idle, idle])
+        result = probe["observe"](120, 4096, lambda: next(seq), lambda: sum(waits), waits.append,
+                                  stable_seconds=30, still_busy=lambda entries: sum(waits) < 30)
+        self.assertEqual((result["status"], result["elapsed_s"]), ("recheck_lease", 75))
+        self.assertEqual((result["samples"], result["busy_rechecks"]), (5, 1))
+
+    def test_fast_check_is_only_positive_evidence(self):
+        check = probe["unity_still_present"]
+        with patch.dict("sys.modules", {"psutil": None}):
+            self.assertFalse(check(busy["unity"]))
+        def process(pid):
+            if pid == 42:
+                raise OSError("process exited")
+            return SimpleNamespace(name=lambda: "Unity.exe" if pid == 77 else "other.exe")
+        fake = SimpleNamespace(Process=process, Error=OSError)
+        with patch.dict("sys.modules", {"psutil": fake}):
+            self.assertFalse(check([{"pid": 42}, {"pid": 73}]))
+            self.assertTrue(check([{"pid": 42}, {"pid": 77}]))
 
     def test_release_requires_lease_recheck(self):
         waits = []
