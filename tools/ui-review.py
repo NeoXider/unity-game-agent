@@ -426,9 +426,9 @@ def verify_pairs(profiles):
         raise ValueError("require at least four paired GameView and Android profiles")
 
 
-def overlay_issues(case, rules, profile, base):
+def overlay_issues(case, rules, profile, base, *, sweep=()):
     """Check specified visible layers even when the background cannot receive input."""
-    def regions(patterns):
+    def regions(patterns, mandatory):
         if not isinstance(patterns, list) or not patterns:
             raise ValueError("declare nonempty overlay and protected path lists")
         result = {}
@@ -437,7 +437,7 @@ def overlay_issues(case, rules, profile, base):
                 raise ValueError("invalid overlay path pattern")
             matches = [key for key, node in data.items() if isinstance(node, dict)
                        and fnmatchcase(key, pattern)]
-            if not matches:
+            if mandatory and not matches:
                 raise ValueError(f"missing visible region: {pattern}")
             for name in matches:
                 ink = data[name].get("ink")
@@ -455,10 +455,18 @@ def overlay_issues(case, rules, profile, base):
     for field in ("revision", "state", "profile"):
         if field in data and data[field] != case[field]:
             raise ValueError(f"measurement {field} mismatch")
-    for issue, rule in rules.items():
+    # Keep every named state strict. A shared overlay on another screen can
+    # appear above only a subset of the original controls.
+    required_rules = list(rules.items())
+    pairs = required_rules + [pair for pair in sweep if pair not in required_rules]
+    for index, (issue, rule) in enumerate(pairs):
         if not isinstance(rule, dict) or set(rule) != {"overlays", "protect"} or not issue.strip():
             raise ValueError("invalid overlay guard")
-        front, back = regions(rule["overlays"]), regions(rule["protect"])
+        mandatory = index < len(required_rules)
+        front = regions(rule["overlays"], mandatory)
+        if not front:
+            continue
+        back = regions(rule["protect"], mandatory)
         if front.keys() & back.keys():
             raise ValueError(f"{issue}: a region cannot guard itself")
         for name, (x0, y0, x1, y1) in front.items():
@@ -468,7 +476,7 @@ def overlay_issues(case, rules, profile, base):
                     yield f"{issue}: {name} overlaps {target} ({width:.2f} x {height:.2f} px)"
 
 
-def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=None):
+def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=None, sweep_overlays=False):
     revision = required(plan, "revision")
     profiles = plan["profiles"]
     if not isinstance(profiles, dict) or not profiles:
@@ -484,6 +492,7 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
     if overlay_guards is not None and (not isinstance(overlay_guards, dict) or not overlay_guards
             or any((name,) not in states for name in overlay_guards)):
         raise ValueError("declare supplemental overlay guards for planned states")
+    sweep = []
     for (state,), item in states.items():
         rules = {}
         for source in (item.get("overlay_guards", {}), (overlay_guards or {}).get(state, {})):
@@ -495,6 +504,10 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
             raise ValueError(f"{state}: empty overlay guards")
         if rules:
             item = dict(item, overlay_guards=rules)
+            if gameview_only or sweep_overlays:
+                for pair in rules.items():
+                    if pair not in sweep:
+                        sweep.append(pair)
         if "test" in item:
             required(item, "test")
         if "action" in item or "destination" in item or "test" in item:
@@ -552,9 +565,10 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
         if not case:
             issues.append("capture missing")
             continue
-        if "overlay_guards" in spec:
+        if sweep or "overlay_guards" in spec:
             try:
-                issues.extend(overlay_issues(case, spec["overlay_guards"], profiles[profile], base))
+                issues.extend(overlay_issues(case, spec.get("overlay_guards", {}), profiles[profile], base,
+                                             sweep=sweep))
             except (OSError, ValueError, UnicodeError) as exc:
                 issues.append(f"invalid overlay evidence: {exc}")
         issues.extend(scroll_issues(case, spec, profiles[profile]))

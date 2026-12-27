@@ -251,7 +251,7 @@ def verify(args, plan, key, expected):
         guards = json.loads(data.decode("utf-8-sig"), object_pairs_hook=ui["distinct_keys"])
         if not isinstance(guards, dict) or not guards:
             raise ValueError("empty supplemental overlay guards")
-    rows = ui["audit"](review, path.resolve().parent, redesign=True, overlay_guards=guards)
+    rows = ui["audit"](review, path.resolve().parent, redesign=True, overlay_guards=guards, sweep_overlays=True)
     issues = list(check_results(expected, run["results"], base, revision, digest))
     devices = set(plan["android_profiles"])
     if devices - {row["profile"] for row in rows}:

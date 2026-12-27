@@ -60,7 +60,7 @@ Retain the prior key and reason.
 For supplemental overlay rules, calculate `(Get-FileHash guards.json -Algorithm SHA256).Hash.ToLowerInvariant()`
 and record it in the brief before testing. In a new plan also set `overlay_sha256` to that value.
 Use the same file with `ui-review.py --overlay-guards guards.json` in the editor cycle. Keep the
-per-image measurement JSON for every guarded state, including the later Android captures.
+per-image measurement JSON for every state in a guarded matrix, including all Android captures.
 
 ## Unity first
 

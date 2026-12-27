@@ -61,6 +61,39 @@ class ReviewTests(unittest.TestCase):
         self.entry["measurements"] = "wrong.json"
         self.assertTrue(check())
 
+    def test_sweep_finds_recurring_ink_on_other_screens_without_weakening_required_states(self):
+        guards = {"shop": {"NOTICE": {"overlays": ["*/Toast"], "protect": ["*/Buy", "*/Count"]}}}
+        self.plan["states"].append(dict(id="tutorial"))
+        self.entry["measurements"] = "screen A.json"
+        second = dict(self.entry, state="tutorial", image="second.png", measurements="second.json")
+        self.plan["captures"].append(second)
+        frame = Image.new("RGB", (80, 120), "green")
+        frame.putpixel((12, 12), (255, 255, 255))
+        frame.save(self.folder / second["image"])
+        region = {"ink": [1, 1, 10, 10]}
+        base = {"size": [80, 120], "Root/Toast": region, "Button/Buy": {"ink": [12, 12, 20, 20]}}
+        another = dict(base, **{"Button/Buy": region})
+        key = ui["plan_key"](self.plan)
+
+        def audit():
+            for case, data in zip(self.plan["captures"], (base, another)):
+                (self.folder / case["measurements"]).write_text(json.dumps(data))
+            rows = ui["audit"](self.plan, self.folder, overlay_guards=guards, sweep_overlays=True)
+            return [" ".join(row["issues"]) for row in rows]
+
+        first, later = audit()
+        self.assertIn("missing visible region: */Count", first)
+        self.assertIn("NOTICE: Root/Toast overlaps Button/Buy", later)
+        base["Button/Count"] = {"ink": [10, 10, 12, 12]}
+        del another["Root/Toast"]
+        self.assertEqual(["", ""], audit())
+        another["Root/Toast"] = {"ink": [7, 7, 4, 4]}
+        self.assertIn("invalid visible bounds", audit()[1])
+        del second["measurements"]
+        rows = ui["audit"](self.plan, self.folder, overlay_guards=guards, sweep_overlays=True)
+        self.assertIn("missing measurements", " ".join(rows[1]["issues"]))
+        self.assertEqual(key, ui["plan_key"](self.plan))
+
     def test_supplemental_overlay_check_keeps_frozen_plan_and_cannot_mask_existing_rule(self):
         key = ui["plan_key"](self.plan)
         self.entry["measurements"] = "screen A.json"
@@ -331,6 +364,24 @@ class ReviewTests(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
             self.assertNotIn("GameView-Review:", result.stdout)
             self.assertIn("attachment", result.stderr)
+
+    def test_gameview_scans_for_shared_overlays_without_adding_states(self):
+        key = self.paired_plan()
+        guard = {"home": {"COINS": {"overlays": ["Notice"], "protect": ["Wallet"]}}}
+        (self.folder / "guards.json").write_text(json.dumps(guard))
+        for case in self.plan["captures"]:
+            case["measurements"] = Path(case["image"]).with_suffix(".json").name
+            blocked = case["state"] == "shop" and case["profile"] == "gameview-2"
+            data = dict(size=self.plan["profiles"][case["profile"]]["size"],
+                        Wallet=dict(ink=[10, 10, 18, 30]))
+            if case["state"] == "home" or blocked:
+                data["Notice"] = dict(ink=[5, 28 if blocked else 30, 20, 45])
+            (self.folder / case["measurements"]).write_text(json.dumps(data))
+        result = self.editor("--plan-key", key, "--overlay-guards", "guards.json")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("COINS", result.stdout)
+        self.assertIn("shop", result.stdout)
+        self.assertNotIn("GameView-Review:", result.stdout)
 
     def test_gameview_is_only_a_prebuild_pass_on_the_full_key(self):
         identity = self.paired_plan()

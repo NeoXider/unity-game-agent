@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.12] - 2026-12-27
+
+- Recheck transient overlay rules across all measured states in GameView and final
+  acceptance. Keep required selectors strict on the original screen.
+
 ## [3.19.11] - 2026-12-27
 
 - Require full paired coverage for each state at final verification. Cross-check the

@@ -282,6 +282,12 @@ foreground rectangle must clear every matched protected rectangle. Select visibl
 sprite ink, excluding fully hidden layers. Give simultaneous labels unique names before
 serializing. Add separate selectors when each of several labels is required.
 
+GameView and final acceptance also check each guard on the rest of the matrix. On another
+screen only matching regions that are visible together are compared. A missing overlay there
+is fine. Every declared pattern remains mandatory in the state that defines the rule.
+For example, a score effect checked on the combo screen must also clear tile faces during
+the tutorial. For guarded reviews include measurements for every frame on both targets.
+
 Set `measurements` to the JSON next to the capture, with the same filename stem. The JSON
 contains `size` in pixels, optional `revision`, `state` and `profile` matching the capture,
 and one entry per visible path, e.g. `"Root/Toast":{"ink":[30,240,850,338]}`. Use bottom-left
