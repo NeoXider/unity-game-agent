@@ -89,6 +89,8 @@ functional flows, responsive UI, audio, animation and VFX. First finish every st
 Unity, including tip alignment, HUD typography, icon silhouettes, counters and + badges.
 Recheck every consumer of a shared change. Repeat until independent QA passes the full GameView
 stage with tools/ui-review.py review.json --redesign --gameview-only --plan-key [UI digest].
+For large GameView exports, use tools/pack-review.py on the completed manifest before upload.
+Retain the source and verify the full output under the same plan key.
 For LogicAtlas rerun with --atlas-ready on the exact gameview-review.json before upload.
 Read task_work_get before delivery. Pass --atlas-occupied [attachment count] --atlas-pending
 [remaining developer uploads]. Recheck after uploads with the refreshed count and zero pending.

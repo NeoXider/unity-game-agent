@@ -87,6 +87,15 @@ hierarchy prefix and elide identical derived fields only if the original values 
 reconstructed and compared with the source. Never discard observations, paths or measurement
 precision. Keep the uncompressed original and rerun the checks on the delivery file.
 
+For a completed export with repeated absolute icon paths use
+`python tools/pack-review.py review.json gameview-review.json` in the evidence directory
+with the correct tools path. Use a fresh output name beside the input. This removes whitespace
+and stores a shared icon prefix once in `pathPrefix` when smaller. It preserves all captures,
+numbers and the scope key. The validator restores full icon paths before geometry checks.
+Use `--expand` with a different output filename to inspect the round trip. If it still exceeds
+4 MiB the packer fails without writing an output. Packing does not certify the review or reserve
+attachment slots. Rerun the same checks on the actual delivery file with `--atlas-ready`.
+
 Check card capacity before uploading optional screenshots and again just before moving the task.
 With the current 50-item limit, use `--atlas-ready --atlas-occupied 43 --atlas-pending 2` when
 `task_work_get` returned 43 attachments and the developer still needs to upload two files.

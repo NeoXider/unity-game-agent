@@ -572,8 +572,29 @@ def overlay_issues(case, rules, profile, base, *, sweep=()):
                     yield f"{issue}: {name} overlaps {target} ({width:.2f} x {height:.2f} px)"
 
 
+def restore_icon_paths(plan):
+    """Expand only capture icon paths before comparing with the original control IDs."""
+    if "pathPrefix" not in plan:
+        return plan
+    prefix = plan["pathPrefix"]
+    if not isinstance(prefix, str) or not prefix.startswith("/") or not prefix.endswith("/") or len(prefix) < 3:
+        raise ValueError("invalid icon pathPrefix")
+    restored = []
+    for row in plan["captures"]:
+        if "icons" in row:
+            icons = row["icons"]
+            if not isinstance(icons, dict) or any(not name or name.startswith("/") for name in icons):
+                raise ValueError("invalid compact icon path")
+            row = dict(row, icons={prefix + name: icon for name, icon in icons.items()})
+        restored.append(row)
+    result = dict(plan, captures=restored)
+    del result["pathPrefix"]
+    return result
+
+
 def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=None, sweep_overlays=False,
           cutout_profiles=()):
+    plan = restore_icon_paths(plan)
     revision = required(plan, "revision")
     profiles = plan["profiles"]
     if not isinstance(profiles, dict) or not profiles:

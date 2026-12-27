@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.17] - 2026-12-27
+
+- Pack repeated GameView icon paths losslessly for the 4 MiB LogicAtlas gate. Restore
+  original identifiers during review. Never replace the source file.
+
 ## [3.19.16] - 2026-12-27
 
 - Treat identical decoded frames as inconclusive motion evidence. Report distinct
