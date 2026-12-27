@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.26] - 2026-12-27
+
+- Check the queued commit and optional origin branch before Unity QA. Block
+  uncommitted Unity inputs at source preflight and final verification.
+
 ## [3.19.25] - 2026-12-27
 
 - Check frame-bound Unity interaction traces against measured geometry, route

@@ -117,6 +117,8 @@ Use --compact for UI review output and retain the full HTML report.
 Save measurements for every captured state. Recheck shared overlays wherever they appear,
 including tutorial, cascade and transition frames. Record the guard file SHA-256 with the brief. Pin overlay_sha256 in new final plans.
 Run final-review.py final-plan.json --freeze --ui-plan review.json --repo [game] before repairs.
+Before Unity QA and handoff add --expect-revision [full queued SHA] --origin-branch [branch].
+Stop on source drift. Preserve edits and identify the correct delivery before proceeding.
 Pass the original --overlay-guards file to the final verifier for both editor and device frames.
 For older frozen plans supply --overlay-sha256 from the brief too. Keep all existing scope keys.
 Declare motion_guards for all concurrent flights with distinct IDs. Where the specification

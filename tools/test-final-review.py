@@ -315,6 +315,39 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(len(lines), 3)
         self.assertEqual(len(set(lines)), 1)
 
+    def test_dirty_game_inputs_are_rejected_even_when_materials_match(self):
+        for path in ("Assets/Menu.unity", "Assets/Extra.cs", "ProjectSettings/TagManager.asset",
+                     "Packages/Custom/package.json"):
+            with self.subTest(path=path):
+                self.write(path, "replacement")
+                with self.assertRaisesRegex(ValueError, "Unity inputs"):
+                    self.check()
+                self.git("add", "-f", path)
+                with self.assertRaisesRegex(ValueError, "Unity inputs"):
+                    self.check()
+                self.commit()
+                self.check()
+        self.write("Logs/results.txt", "local evidence")
+        self.check()
+
+    def test_revision_and_origin_preflight(self):
+        initial = self.revision
+        for wrong in ("main", initial[:8], "HEAD~0", "0"*40):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, "expected revision"):
+                tool["verify_project"](self.root, wrong, "com.example.Game")
+        self.git("remote", "add", "origin", self.root.as_posix())
+        self.git("branch", "review-branch")
+        check = tool["verify_project"]
+        check(self.root, initial, "com.example.Game", origin_branch="review-branch")
+        with self.assertRaisesRegex(ValueError, "origin branch"):
+            check(self.root, initial, "com.example.Game", origin_branch="missing")
+        self.write("Assets/Menu.unity", "v2")
+        self.commit()
+        with self.assertRaisesRegex(ValueError, "expected revision"):
+            check(self.root, initial, "com.example.Game")
+        with self.assertRaisesRegex(ValueError, "origin branch"):
+            check(self.root, self.revision, "com.example.Game", origin_branch="review-branch")
+
     def test_git_and_unity_roots_must_match(self):
         self.check()
         with self.assertRaisesRegex(ValueError, "Git top level"):

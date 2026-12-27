@@ -72,6 +72,24 @@ If no simulator fits the original sizes, retain all pairs and include the separa
 [extra simulator run](ui-review.md#when-no-simulator-fits-the-frozen-sizes) in both checks
 with `--cutout-review inset.json --cutout-key <extra key>`.
 
+### Verify the queued source before launching Unity
+
+After committing and pushing a delivery, take the full revision and branch from the
+handoff. Never replace the expected revision with whatever happens to be checked out.
+Run the following before starting a costly review and again before handoff.
+
+```powershell
+python -B "$tools/final-review.py" final-plan.json --freeze --repo $game --ui-plan review.json --expect-revision $queuedSha --origin-branch $branch
+if ($LASTEXITCODE -ne 0) { throw "Source preflight failed" }
+```
+
+Supply the short branch name, for example `review/level-fix`. The branch option reads
+the exact ref on origin without fetching, switching, pushing or launching the editor.
+If omitted, the remote is unverified. The pinned preflight and final verification reject
+staged, unstaged or nonignored untracked changes in Assets, Packages and ProjectSettings.
+Preserve existing work and reconcile the cause before retrying. Review ignored and external
+build inputs separately. A clean checkout is not proof of playability or an APK receipt.
+
 ## Unity first
 
 Finish every page in Play Mode, including all states and profiles. Check nested tips, HUD text

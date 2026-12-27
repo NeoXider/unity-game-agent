@@ -68,7 +68,7 @@ def freeze(plan):
     return hashlib.sha256(data.encode("utf-8")).hexdigest(), expected
 
 
-def verify_project(repo, revision, package):
+def verify_project(repo, revision, package, *, origin_branch=None):
     """Only final game acceptance needs a complete, committed Unity checkout."""
     root = repo.resolve(strict=True)
 
@@ -81,6 +81,24 @@ def verify_project(repo, revision, package):
 
     if Path(git("rev-parse", "--show-toplevel")).resolve() != root:
         raise ValueError("--repo must be both the Unity root and Git top level")
+    if revision != "HEAD":
+        if not re.fullmatch("[0-9a-f]{40}", revision) or git("rev-parse", "--verify", "HEAD^{commit}") != revision:
+            raise ValueError("expected revision must be the full current Git commit")
+        dirty = git("status", "--porcelain=v1", "--untracked-files=normal", "--ignore-submodules=none",
+                    "--", "Assets", "Packages", "ProjectSettings")
+        if dirty:
+            raise ValueError(f"uncommitted Unity inputs: {dirty.splitlines()[:5]}")
+    if origin_branch is not None:
+        if revision == "HEAD":
+            raise ValueError("provide a full expected revision with an origin branch")
+        ref = "refs/heads/" + origin_branch
+        git("check-ref-format", ref)
+        try:
+            tip = git("ls-remote", "--refs", "origin", ref)
+        except ValueError:
+            raise ValueError("could not read origin branch") from None
+        if tip != revision + "\t" + ref:
+            raise ValueError("origin branch does not match the expected revision")
     assets = root / "Assets"
     if (not assets.is_dir() or assets.resolve() != assets
             or not git("ls-tree", revision, "--", "Assets").startswith("040000 tree ")):
@@ -302,6 +320,8 @@ def main(argv=None):
     mode.add_argument("--plan-key", help="previously frozen final plan SHA-256")
     parser.add_argument("--run", type=Path, help="QA result manifest")
     parser.add_argument("--repo", type=Path, help="Unity/Git root, also enables a project preflight with --freeze")
+    parser.add_argument("--expect-revision", help="full queued Git commit for read-only preflight with --freeze --repo")
+    parser.add_argument("--origin-branch", help="compare this branch on origin to --expect-revision")
     parser.add_argument("--apk", type=Path, help="exact tested signed APK")
     parser.add_argument("--serial", help="authorized running Android target")
     parser.add_argument("--adb", default="adb")
@@ -315,6 +335,9 @@ def main(argv=None):
     try:
         plan = load(args.plan)
         key, expected = freeze(plan)
+        if args.expect_revision is not None or args.origin_branch is not None:
+            if not args.freeze or not args.repo or not re.fullmatch("[0-9a-f]{40}", args.expect_revision or ""):
+                raise ValueError("use --freeze --repo and a full --expect-revision for source preflight")
         if args.freeze:
             if args.cutout_profile or args.cutout_review or args.cutout_key is not None:
                 raise ValueError("pin cutout_profiles in the plan or use --cutout-profile during verification")
@@ -323,7 +346,10 @@ def main(argv=None):
             if args.ui_plan:
                 verify_ui_scope(plan, load(args.ui_plan))
             if args.repo:
-                verify_project(args.repo, "HEAD", plan["package"])
+                verify_project(args.repo, args.expect_revision or "HEAD", plan["package"],
+                               origin_branch=args.origin_branch)
+                if args.expect_revision:
+                    print(f"Source preflight: rev={args.expect_revision} origin={args.origin_branch or 'unchecked'}")
             print(f"Final plan: plan={key} checks={len(expected)} levels={len(plan['levels'])} ui={plan['ui']}")
             return 0
         if args.ui_plan:
