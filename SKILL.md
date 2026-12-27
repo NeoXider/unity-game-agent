@@ -2,12 +2,14 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.18
+  version: 3.19.19
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
 
 # Unity Game Agent
+
+For exclusive Windows editor access, use [bounded slot checks](tools/shared-editor.md#exclusive-runner-preflight) before launching.
 
 Build Unity games end to end, or make targeted fixes, while keeping the project verifiable. This file is the orchestrator. Load detailed references only when needed.
 

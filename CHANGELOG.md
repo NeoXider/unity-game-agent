@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.19] - 2026-12-27
+
+- Check Windows editor occupancy and both memory limits in a bounded read-only probe.
+  Preserve the scheduler's independent lease and process checks.
+
 ## [3.19.18] - 2026-12-27
 
 - Preserve named controls and explicit icon roles when packing and reading mixed

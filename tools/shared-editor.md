@@ -1,5 +1,22 @@
 # Shared Editor Sessions (several agents, one Unity Editor)
 
+## Exclusive runner preflight
+
+For a machine with one Unity operator at a time, before opening the editor use
+`python -B tools/unity-slot.py --wait 120 --min-mib 4096` on the assigned Windows runner.
+Use a higher headroom requirement when the project needs it. The tool checks both physical
+memory and commit headroom. It never acquires or releases a lock or touches a live editor.
+A 280-second silent wait can exhaust a five-minute runner budget with process startup and
+scheduler latency. Use at most 120 seconds per observation and reduce this further under
+shorter runner budgets. Do not stack waits inside another long-running command.
+
+Exit 1 is legitimate waiting, including a busy editor, an import worker or a batch build.
+Keep the checkpoint and use the scheduler's resource wait when available. Do independent
+work while waiting. Do not report polling as progress, fabricate log activity or disable
+the watchdog. Exit 2 means the observation failed. Retry the same check. Exit 0 means only
+that it is time to verify the current task, project lock, editor ownership and memory again
+before launching. If your own editor is already open, verify its PID and project and reuse it.
+
 The default way to run two or more agents on one Unity project on one machine. Every agent works
 in the **same project folder, on the same branch, against the same open Editor**. A broker inside the
 Editor turns the Editor into a scheduled resource: agents hold leases on what they edit, and
