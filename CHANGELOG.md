@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.28] - 2026-12-27
+
+- Summarize completed Unity wait probes from one local runner log. Keep resource
+  waits separate from successful readiness checks, job duration and token usage.
+
 ## [3.19.27] - 2026-12-27
 
 - Cross-reference a prior finding with every affected GameView profile and additional

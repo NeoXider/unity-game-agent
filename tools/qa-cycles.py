@@ -148,6 +148,71 @@ def run_delta(page, task_id, after_id):
                 new_runs=[selected[n] for n in sorted(selected)])
 
 
+def slot_summary(lines):
+    """Count completed unity-slot probes without retaining commands, PIDs or device details."""
+    known = {"unity_present", "low_ram_mib", "low_commit_mib", "stability_pending"}
+    reasons = {name: 0 for name in sorted(known)}
+    seen = set()
+    waiting = ready = duplicates = invalid = 0
+    elapsed = 0.0
+    for line in lines:
+        if "unity-slot.py" not in line or "item.completed" not in line:
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(event, dict) or event.get("type") != "item.completed":
+            continue
+        item = event.get("item")
+        if not isinstance(item, dict) or item.get("type") != "command_execution":
+            continue
+        if not re.search(r"(?<![A-Za-z0-9._-])unity-slot[.]py(?![A-Za-z0-9._-])", str(item.get("command", ""))):
+            continue
+        event_id = item.get("id")
+        output = item.get("aggregated_output")
+        if not isinstance(event_id, str) or not event_id or not isinstance(output, str):
+            invalid += 1
+            continue
+        found = False
+        for index, raw in enumerate(output.splitlines()):
+            if not raw.lstrip().startswith("{"):
+                continue
+            try:
+                sample = json.loads(raw)
+            except ValueError:
+                continue
+            if not isinstance(sample, dict) or not {"unity", "elapsed_s", "reasons"} <= sample.keys():
+                continue
+            duration = sample["elapsed_s"]
+            flags = sample["reasons"]
+            if (not isinstance(sample["unity"], list) or type(duration) not in (int, float)
+                    or not math.isfinite(duration) or duration < 0 or not isinstance(flags, list)
+                    or any(not isinstance(flag, str) or flag not in known for flag in flags)
+                    or sample.get("status") != ("waiting" if flags else "recheck_lease")
+                    or bool(sample["unity"]) != ("unity_present" in flags)):
+                continue
+            found = True
+            key = (event_id, index)
+            if key in seen:
+                duplicates += 1
+                continue
+            seen.add(key)
+            if flags:
+                waiting += 1
+                elapsed += duration
+                for flag in set(flags):
+                    reasons[flag] += 1
+            else:
+                ready += 1
+        if not found:
+            invalid += 1
+    if not seen:
+        raise ValueError("no valid completed Unity slot probes")
+    return dict(waiting_probes=waiting, recheck_probes=ready, elapsed_wait_s=round(elapsed, 2),
+                reasons=reasons, duplicates=duplicates, unmeasured_commands=invalid)
+
+
 def read_task(client, task_id):
     return client.request("/api/tasks?" + urlencode({"history": task_id}))
 
@@ -155,6 +220,7 @@ def read_task(client, task_id):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--slot-log", type=Path, help="local single-session Codex JSONL with Unity slot probes")
     source.add_argument("--runs", help="agent_runs data object as JSON file, or - for stdin")
     parser.add_argument("--task-id", help="expected task UUID for --runs")
     parser.add_argument("--after-id", type=int, help="last accounted run ID for this task")
@@ -163,6 +229,12 @@ def main():
     parser.add_argument("--split-at", help="ISO timestamp of the workflow change with UTC offset")
     args = parser.parse_args()
     try:
+        if args.slot_log is not None:
+            if args.split_at or args.after_id is not None or args.task_id is not None:
+                parser.error("--slot-log is a separate single-session observation")
+            with args.slot_log.open(encoding="utf-8-sig", errors="replace") as stream:
+                print(json.dumps(slot_summary(stream), separators=(",", ":"), allow_nan=False))
+            return
         if args.runs is not None:
             if args.split_at:
                 parser.error("--split-at applies only to task history")

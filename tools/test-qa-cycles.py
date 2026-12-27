@@ -9,6 +9,31 @@ tool = runpy.run_path(str(Path(__file__).with_name("qa-cycles.py")))
 summary = tool["summarize"]
 
 
+class SlotSummaryTests(unittest.TestCase):
+    def test_waiting_counts_once_and_excludes_launch_probes(self):
+        import json
+        def event(identifier, status, flags):
+            sample = dict(unity=[{"pid": 42}] if "unity_present" in flags else [],
+                          status=status, elapsed_s=120, reasons=flags)
+            return json.dumps(dict(type="item.completed", item=dict(
+                type="command_execution", id=identifier, command="python -B tools/unity-slot.py --wait 120",
+                aggregated_output=json.dumps(sample) + "\n" + json.dumps({"unrelated": 5}))))
+        a = event("one", "waiting", ["unity_present", "low_ram_mib"])
+        b = event("two", "recheck_lease", [])
+        c = event("three", "waiting", ["other"])
+        result = tool["slot_summary"]([a, a, b, c, "not json", a.replace("item.completed", "item.started")])
+        self.assertEqual((result["waiting_probes"], result["recheck_probes"]), (1, 1))
+        self.assertEqual(result["elapsed_wait_s"], 120)
+        self.assertEqual(result["reasons"]["low_ram_mib"], 1)
+        self.assertEqual(result["duplicates"], 1)
+        self.assertEqual(result["unmeasured_commands"], 1)
+        self.assertNotIn("pid", json.dumps(result))
+
+    def test_unknown_is_not_zero_wait(self):
+        with self.assertRaises(ValueError):
+            tool["slot_summary"](["missing", "{}"])
+
+
 class RunWindowTests(unittest.TestCase):
     def setUp(self):
         self.row = dict(id=362, task_id="card", job_id=1707, status="failed", ended=101)

@@ -120,6 +120,18 @@ python -B "$tools/qa-cycles.py" --task $taskId --split-at $rolloutTime
 python -B "$tools/qa-cycles.py" --history "$evidence/history.json" --split-at $rolloutTime
 ```
 
+If an editor lease spent time waiting, use `python tools/qa-cycles.py --slot-log SESSION.log`
+on one local NeoXider Codex session with numbered JSONL events. The summary counts known
+completed polls and sums their waiting durations without exporting command lines, PIDs or
+transcript text. Each reason counts probes, not seconds. Multiple reasons may overlap.
+Keep this diagnostic separate from run accounting. A session can span several leases,
+parallel waits can overlap and incomplete logs cannot establish the exact idle fraction.
+Never attribute a whole run's token consumption to waiting on this basis.
+
+After repeated resource waits record the checkpoint, blocked resource and measured delays
+on the existing improvement ticket. Prefer scheduler-managed waiting before a fresh model
+launch. Never acknowledge unfinished work, restart a live agent or disable quota reserves.
+
 For periodic audits, request `agent_runs` with a task, an overlapping `since` in epoch seconds,
 and limit 200. Process its data object before sending results to a model:
 
