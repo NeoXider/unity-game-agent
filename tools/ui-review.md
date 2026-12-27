@@ -290,6 +290,38 @@ report shows extra coverage separately. Its receipt still counts the original pa
 Pair each extra capture with `apk_sha256` for final review. A failed or missing additional
 case blocks the receipt. This editor evidence cannot replace Android evidence.
 
+## Edge and text regressions
+
+In a redesign review the tool inspects the image already decoded for hashing. A solid strip
+at least four pixels wide ending exactly at the measured inset of a rendered backdrop is a
+finding if the next two rows or columns change. Inspect the marked seam. UI anchors can be
+correct even if the artwork stops at the safe root. Keep backgrounds full bleed.
+
+For soft shadows include visible sprite paths ending in `/Shadow`, the source sprite rectangle
+in `source`, and `ink` in the frame measurements. The lower edge check compares the median
+brightness jump to 14 RGB units and three times the local texture variation. It reports the
+worst location per frame. Samples behind measured modal panels are excluded. Review gradients
+visually too. A clean edge check does not evaluate arbitrary lighting or detect all seams.
+
+Run the additional [glyph motion check](glyph-motion.py) for light text that must stay clear
+during a reward animation. Use consecutive composited PNG files named by frame number and a
+clean, settled frame from the same view. Supply the line box in image pixels from the top left,
+right and bottom excluded. Record the SHA, profile, timestamps and rectangle in the report.
+
+```bash
+python tools/glyph-motion.py frames --first 150 --last 179 --reference 180 --rect 0 304 500 330
+```
+
+The check compares bright text pixels (all RGB channels above 205) for changes of 18 or more in
+any channel. If fewer than 85% of these pixels are stable within four units, the frame is unstable
+and cannot pass. Inspect such frames and moving labels using motion traces. Inspect the worst
+frame even if only one glyph was affected. Missing frames, unsuitable masks and inconsistent
+dimensions block approval. Exit codes are 0 for clear, 1 for changes or instability and 2 for
+invalid inputs. This test supplements the normal complete motion and visual review.
+
+Use `--compact` with ui-review.py to group repeated findings on stdout. Open the full HTML
+report for each state and exact coordinates. Both modes have the same verdict and coverage.
+
 ## Transient UI and protected content
 
 Check overlay placement against visible content underneath, even while a popup disables

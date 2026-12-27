@@ -5,6 +5,7 @@ from fnmatch import fnmatchcase
 from html import escape
 import json
 import math
+from statistics import median
 import os
 from pathlib import Path
 import re
@@ -31,7 +32,73 @@ def required(row, key):
     return value.strip()
 
 
-def inspect(path):
+def edge_issues(rgb, case, spec, viewport, base):
+    """Report a flat gutter at an inset or a sharply truncated soft shadow."""
+    w, h = rgb.size
+    if [w, h] != viewport["size"]:
+        return
+    area = viewport.get("safeArea")
+    rendered = case.get("rendered")
+    has_backdrop = "background" in spec.get("art", {}) or (isinstance(rendered, dict) and "background" in rendered)
+    if area and has_backdrop and valid_rect(area):
+        # Image coordinates run down from the top. Test only bands ending at
+        # the measured safe boundary, never arbitrary flat regions of the art.
+        left, top, right, bottom = map(round, (area[0], h-area[3], area[2], h-area[1]))
+        for side, depth, outer, inner in (
+            ("top", top, (0, 0, w, top), (0, top, w, top+2)),
+            ("bottom", h-bottom, (0, bottom, w, h), (0, bottom-2, w, bottom)),
+            ("left", left, (0, 0, left, h), (left, 0, left+2, h)),
+            ("right", w-right, (right, 0, w, h), (right-2, 0, right, h)),
+        ):
+            if depth < 4 or min(inner) < 0 or inner[2] > w or inner[3] > h:
+                continue
+            colors = rgb.crop(outer).getcolors(1)
+            neighbor = rgb.crop(inner)
+            if colors and neighbor.getcolors(1) != [(neighbor.width * neighbor.height, colors[0][1])]:
+                yield f"background: flat {side} strip at the safe edge ({depth}px)"
+    if not case.get("measurements"):
+        return
+    path = (base / required(case, "measurements")).resolve()
+    if path != (base / required(case, "image")).with_suffix(".json").resolve():
+        raise ValueError("measurements must accompany the same captured image")
+    data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=distinct_keys)
+    if not isinstance(data, dict):
+        raise ValueError("invalid geometry for edge inspection")
+    # The lower edge of a tile behind a modal often crosses a *foreground*
+    # glyph or button. Only measure portions that can actually be seen.
+    panels = [node["ink"] for name, node in data.items()
+              if "/WindowLayer/" in name and name.endswith("/Panel")
+              and isinstance(node, dict) and valid_rect(node.get("ink"))]
+    pixels = rgb.load()
+    worst = None
+    for name, node in data.items():
+        if not name.endswith("/Shadow") or not isinstance(node, dict) or not node.get("source"):
+            continue
+        if not valid_rect(node.get("ink")):
+            raise ValueError(f"{name}: invalid shadow ink")
+        l, b, r, _ = node["ink"]
+        x, y = round((l+r)/2), round(h-b)
+        radius = min(22, int((r-l)/4))
+        if radius < 5 or x-radius < 0 or x+radius > w or not 3 <= y <= h-3:
+            continue
+        if any(inside([x-radius, h-y-3, x+radius, h-y+3], panel) for panel in panels):
+            continue
+        # Compare the central edge with the local texture on either side.
+        jump, noise = [], []
+        for i in range(x-radius, x+radius):
+            rows = [pixels[i, j] for j in range(y-3, y+3)]
+            jump.append((sum(rows[3])-sum(rows[2])) / 3)
+            for k in (0, 1, 3, 4):
+                noise.extend(abs(a-b) for a, b in zip(rows[k], rows[k+1]))
+        contrast = median(jump)
+        if contrast > max(14, median(noise)*3) and (worst is None or contrast > worst[0]):
+            worst = contrast, name, x, y
+    if worst:
+        contrast, name, x, y = worst
+        yield f"{name}: abrupt lower shadow edge at pixel ({x},{y}), contrast {contrast:.1f}"
+
+
+def inspect(path, check=None):
     with Image.open(path) as im:
         im.load()
         rgba = im.convert("RGBA")
@@ -40,6 +107,8 @@ def inspect(path):
         rgb = bg.convert("RGB")
         if not ImageChops.difference(rgb, Image.new("RGB", im.size, rgb.getpixel((0, 0)))).getbbox():
             raise ValueError("blank or transparent frame")
+        if check is not None:
+            check(rgb)
         return list(im.size), hashlib.sha256(rgb.tobytes()).hexdigest()
 
 
@@ -629,7 +698,10 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
             issues.append("stale or unknown revision")
         try:
             path = (base / required(case, "image")).resolve()
-            size, digest = inspect(path)
+            def check_edges(rgb):
+                if redesign:
+                    issues.extend(edge_issues(rgb, case, spec, viewport, base))
+            size, digest = inspect(path, check_edges)
             row.update(image=path, size=size, digest=digest)
             if size != profiles[profile]["size"]:
                 issues.append(f"actual {size}, expected {profiles[profile]['size']}")
@@ -743,6 +815,28 @@ def audit_cutout(plan, path, key, guards=None, apk_sha256=None):
                  sweep_overlays=True, cutout_profiles=set(profiles))
 
 
+def print_failures(rows, compact):
+    """Deduplicate console evidence only. Keep the report and gate unchanged."""
+    if not compact:
+        for row in rows:
+            print(row["state"], row["profile"], " | ".join(row["issues"]))
+        return
+    groups = {}
+    for row in rows:
+        for issue in dict.fromkeys(row["issues"]):
+            if ": abrupt lower shadow edge at pixel" in issue:
+                key = "abrupt lower shadow edge"
+            elif issue.startswith("background: flat "):
+                key = issue.split(" (")[0]
+            else:
+                key = issue
+            count, profiles, example = groups.setdefault(key, [0, set(), (row["state"], row["profile"], issue)])
+            profiles.add(row["profile"])
+            groups[key][0] = count + 1
+    for count, profiles, example in groups.values():
+        print(f"{count} findings / {len(profiles)} profiles. Example", *example)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
@@ -753,6 +847,7 @@ def main():
     add_cutout_options(parser)
     parser.add_argument("--cutout-profile", action="append", default=[],
                         help="require platform insets and matching safe root on every state of this profile")
+    parser.add_argument("--compact", action="store_true", help="group repeated console findings, preserve all HTML evidence")
     parser.add_argument("--atlas-ready", action="store_true",
                         help="require the paired LogicAtlas GameView submission format and byte limit")
     parser.add_argument("--atlas-occupied", type=int, help="current attachment count from task_work_get")
@@ -831,11 +926,9 @@ def main():
     failed = [r for r in rows if r["issues"]]
     extra_bad = [r for r in extra if r["issues"]]
     if extra:
-        for row in extra_bad:
-            print(row["state"], row["profile"], " | ".join(row["issues"]))
+        print_failures(extra_bad, args.compact)
         print(f"Additional cutout coverage: {len(extra)-len(extra_bad)}/{len(extra)} key={args.cutout_key}")
-    for row in failed:
-        print(row["state"], row["profile"], " | ".join(row["issues"]))
+    print_failures(failed, args.compact)
     scope = "GameView only, Android pending. " if args.gameview_only else ""
     print(f"{scope}Evidence: {len(rows)-len(failed)}/{len(rows)} complete - {output}")
     if args.gameview_only:

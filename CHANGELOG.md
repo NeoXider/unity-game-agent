@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.15] - 2026-12-27
+
+- Check full-bleed image edges and measured shadow boundaries in actual screenshots.
+- Detect short-lived changes to stationary bright text during effects with glyph-motion.py.
+- Group repetitive diagnostics with --compact while preserving the full HTML report.
+
 ## [3.19.14] - 2026-12-27
 
 - Allow an additional inset simulator run at a different resolution when the frozen

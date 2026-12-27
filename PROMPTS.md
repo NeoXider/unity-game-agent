@@ -101,6 +101,9 @@ Verify Screen.safeArea and the laid-out safe root per frame. Reject a simulator 
 insets. Select the same inset profile for independent QA. Pin cutout_profiles in new final plans.
 If no cutout simulator fits the frozen viewports, add a separate --cutout-review with a pinned
 --cutout-key for every state at a supported size. Keep every original pair.
+Check interrupted shadows and image edges against actual safe-area boundaries. Run glyph-motion.py
+on stationary light reward text during particle flights and inspect the worst frames. Never skip
+unstable frames. Use --compact for UI review output and retain the full HTML report.
 Save measurements for every captured state. Recheck shared overlays wherever they appear,
 including tutorial, cascade and transition frames. Record the guard file SHA-256 with the brief. Pin overlay_sha256 in new final plans.
 Run final-review.py final-plan.json --freeze --ui-plan review.json --repo [game] before repairs.

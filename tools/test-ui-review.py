@@ -33,6 +33,38 @@ class ReviewTests(unittest.TestCase):
                          captures=[self.entry])
         (self.folder / "tap.xml").write_text("<test/>")
 
+    def test_lower_shadow_edge_uses_visible_pixels_and_excludes_occluded_content(self):
+        image = Image.new("RGB", (80, 120), (80, 80, 80))
+        image.paste((50, 50, 50), (8, 24, 72, 90))
+        self.entry["measurements"] = "screen A.json"
+        geometry = {"Board/Tile/Shadow": {"source": [0, 0, 32, 32], "ink": [8, 30, 72, 96]}}
+        def check():
+            (self.folder / "screen A.json").write_text(json.dumps(geometry))
+            return list(ui["edge_issues"](image, self.entry, {}, self.plan["profiles"]["phone"], self.folder))
+        self.assertIn("abrupt lower shadow edge", check()[0])
+        geometry["Root/WindowLayer/Menu/Panel"] = {"ink": [5, 10, 75, 43]}
+        self.assertEqual([], check())
+        geometry["Root/WindowLayer/Menu/Panel"]["ink"] = [5, 52, 75, 106]
+        self.assertTrue(check())
+        for i in range(6):
+            image.paste((50+i*5,)*3, (8, 84+i, 72, 85+i))
+        self.assertEqual([], check())
+
+    def test_detects_matte_only_at_the_measured_inset_with_rendered_art(self):
+        image = Image.new("RGB", (80, 120), "navy")
+        image.paste("red", (0, 12, 80, 93))
+        profile = dict(size=[80, 120], safeArea=[0, 0, 80, 108])
+        def check():
+            return list(ui["edge_issues"](image, self.entry, {"art": {}}, profile, self.folder))
+        self.assertEqual([], check())
+        self.entry["rendered"] = {"background": [80, 108]}
+        self.assertIn("flat top strip", check()[0])
+        profile["safeArea"] = [0, 0, 80, 120]
+        self.assertEqual([], check())
+        profile["safeArea"] = [0, 0, 80, 108]
+        image.paste("red", (0, 0, 80, 12))
+        self.assertEqual([], check())
+
     def test_check_transient_ink_against_background_controls_and_board(self):
         key = ui["plan_key"](self.plan)
         self.plan["states"][0]["overlay_guards"] = {
@@ -446,6 +478,20 @@ class ReviewTests(unittest.TestCase):
         extra["revision"] = self.plan["revision"]
         extra["profiles"] = {"gameview-0": dict(size=[80, 120], locale="en")}
         self.assertEqual(run().returncode, 2)
+
+    def test_compact_preserves_all_failures_and_gate(self):
+        key = self.paired_plan()
+        for case in self.plan["captures"]:
+            case["checks"]["text"] = "fail"
+        full = self.editor("--plan-key", key)
+        report = (self.folder / "plan.gameview.html").read_bytes()
+        compact = self.editor("--plan-key", key, "--compact")
+        self.assertEqual(full.returncode, 1)
+        self.assertEqual(compact.returncode, 1)
+        self.assertIn("8 findings / 4 profiles", compact.stdout)
+        self.assertNotIn("GameView-Review:", compact.stdout)
+        self.assertLess(len(compact.stdout), len(full.stdout))
+        self.assertEqual(report, (self.folder / "plan.gameview.html").read_bytes())
 
     def test_gameview_is_only_a_prebuild_pass_on_the_full_key(self):
         identity = self.paired_plan()
