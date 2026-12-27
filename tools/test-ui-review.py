@@ -412,6 +412,41 @@ class ReviewTests(unittest.TestCase):
                 self.assertIn(text, result.stdout)
                 self.assertNotIn("GameView-Review:", result.stdout)
 
+    def test_extra_simulator_cannot_replace_or_reduce_the_frozen_review(self):
+        key = self.paired_plan()
+        profile = "gameview-cutout"
+        extra = dict(self.plan, profiles={profile: dict(size=[80, 130], locale="en")}, captures=[])
+        for case in self.plan["captures"]:
+            if case["profile"] != "gameview-0":
+                continue
+            image = case["state"] + "-cutout.png"
+            frame = Image.new("RGB", (80, 130))
+            frame.putpixel((len(extra["captures"]), 3), (255, 255, 255))
+            frame.save(self.folder / image)
+            name = Path(image).with_suffix(".json").name
+            extra["captures"].append(dict(case, profile=profile, measurements=name, image=image))
+            (self.folder / name).write_text(json.dumps(dict(profile=profile, state=case["state"],
+                revision=self.plan["revision"], size=[80, 130], safeArea=[0, 3, 80, 110], safe=[0, 3, 80, 110])))
+        def run():
+            (self.folder / "extra.json").write_text(json.dumps(extra))
+            return self.editor("--plan-key", key, "--cutout-review", "extra.json", "--cutout-key", ui["plan_key"](extra))
+        result = run()
+        self.assertIn("Additional cutout coverage: 2/2", result.stdout, result.stderr)
+        self.assertIn(f"ui={key}:16 passed=8", result.stdout)
+        extra["profiles"][profile]["size"] = [80, 120]
+        self.assertIn("existing viewport", run().stderr)
+        extra["profiles"][profile]["size"] = [80, 130]
+        extra["captures"].pop()
+        self.assertNotIn("GameView-Review:", run().stdout)
+        extra["states"] = extra["states"][:1]
+        self.assertEqual(run().returncode, 2)
+        extra["states"] = self.plan["states"]
+        extra["revision"] = "de" * 20
+        self.assertEqual(run().returncode, 2)
+        extra["revision"] = self.plan["revision"]
+        extra["profiles"] = {"gameview-0": dict(size=[80, 120], locale="en")}
+        self.assertEqual(run().returncode, 2)
+
     def test_gameview_is_only_a_prebuild_pass_on_the_full_key(self):
         identity = self.paired_plan()
         result = self.editor("--plan-key", identity)

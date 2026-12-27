@@ -273,6 +273,23 @@ Repair the capture setup and retake the frames. Never substitute assumed insets 
 Controls and tips are evaluated against the measured area. Keep full-bleed artwork outside the
 safe root when appropriate. Inspect the actual screenshots and test interaction near each edge.
 
+### When no simulator fits the frozen sizes
+
+Keep every existing capture requirement. Use a separate manifest with the same revision and
+exact `states` array, plus `profiles` containing a new GameView ID for a different supported
+simulator size in a planned locale. This option is for matrices where all states apply to all
+profiles. Keep explicit state-specific profile lists intact and plan them separately.
+Freeze the extra key with `plan_key` from this tool. Save both keys in the brief outside the run.
+Capture every state again in the simulator, including the same actions, images, traces, layout
+measurements and safe root evidence. Keep additional files separate from the primary images.
+
+Add `--cutout-review inset.json --cutout-key <extra key>` to the normal paired GameView
+verification and final review. The extra run uses its own profile instead of asking for insets
+on an unavailable size. All pinned checks on the primary plan remain in force. The editor
+report shows extra coverage separately. Its receipt still counts the original pairs only.
+Pair each extra capture with `apk_sha256` for final review. A failed or missing additional
+case blocks the receipt. This editor evidence cannot replace Android evidence.
+
 ## Transient UI and protected content
 
 Check overlay placement against visible content underneath, even while a popup disables

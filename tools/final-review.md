@@ -68,6 +68,10 @@ On older frozen plans supply `--cutout-profile gameview-tall-en` to both editor 
 Repeat it for each additional supported profile with a measured inset. Keep any Android ID for
 the device stage only. The command line can add checks to the pinned set without removing any.
 
+If no simulator fits the original sizes, retain all pairs and include the separately frozen
+[extra simulator run](ui-review.md#when-no-simulator-fits-the-frozen-sizes) in both checks
+with `--cutout-review inset.json --cutout-key <extra key>`.
+
 ## Unity first
 
 Finish every page in Play Mode, including all states and profiles. Check nested tips, HUD text

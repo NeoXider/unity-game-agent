@@ -621,7 +621,7 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
             issues.extend(design_issues(case, spec, profiles[profile]["locale"]))
             issues.extend(review_bounds(case, spec, viewport))
             issues.extend(backdrop_issues(case, spec, profiles[profile]))
-        if gameview_only:
+        if gameview_only or (profile in cutout_profiles and profile.startswith("gameview-")):
             if case.get("target") != "gameview":
                 issues.append("expected target gameview")
             issues.extend(layout_issues(case, spec, viewport, base))
@@ -712,6 +712,37 @@ h2{font-size:18px;margin:0}p{margin:.5em 0}</style>""",
     return "\n".join(html) + "</main>\n"
 
 
+def add_cutout_options(parser):
+    parser.add_argument("--cutout-review", type=Path, help="additional simulator manifest outside the frozen matrix")
+    parser.add_argument("--cutout-key", help="previously frozen scope key for the additional inset run")
+
+
+def audit_cutout(plan, path, key, guards=None, apk_sha256=None):
+    """Reuse the frozen states on a real simulator size absent from the paired scope."""
+    if path is None and key is None:
+        return []
+    if not path or not key:
+        raise ValueError("provide --cutout-review and --cutout-key together")
+    extra = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=distinct_keys)
+    if plan_key(extra) != key or extra["states"] != plan["states"]:
+        raise ValueError("cutout plan changed or states differ from the main plan")
+    if extra["revision"] != plan["revision"] or not re.fullmatch("[0-9a-f]{40}", extra["revision"]):
+        raise ValueError("stale cutout review revision")
+    profiles = extra["profiles"]
+    locales = {item["locale"] for item in plan["profiles"].values()}
+    if not profiles or any(not name.startswith("gameview-") or name in plan["profiles"]
+                           or spec["locale"] not in locales for name, spec in profiles.items()):
+        raise ValueError("require additional GameView cutout profiles in a planned locale")
+    primary_sizes = [item["size"] for item in plan["profiles"].values()]
+    if any(item["size"] in primary_sizes for item in profiles.values()):
+        raise ValueError("use --cutout-profile for an existing viewport")
+    for case in extra.get("captures", []):
+        if apk_sha256 and case.get("apk_sha256") != apk_sha256:
+            raise ValueError("cutout capture is not paired with the tested APK")
+    return audit(extra, path.resolve().parent, redesign=True, overlay_guards=guards,
+                 sweep_overlays=True, cutout_profiles=set(profiles))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
@@ -719,6 +750,7 @@ def main():
     parser.add_argument("--gameview-only", action="store_true",
                         help="audit every pre-build GameView case in a paired --redesign plan")
     parser.add_argument("--overlay-guards", type=Path, help="additional protected regions by planned state")
+    add_cutout_options(parser)
     parser.add_argument("--cutout-profile", action="append", default=[],
                         help="require platform insets and matching safe root on every state of this profile")
     parser.add_argument("--atlas-ready", action="store_true",
@@ -767,7 +799,12 @@ def main():
                 raise ValueError("empty supplemental overlay guards")
         rows = audit(plan, base, redesign=args.redesign, gameview_only=args.gameview_only, overlay_guards=guards,
                      cutout_profiles=args.cutout_profile)
-        evidence = {row.get(field) for row in rows for field in ("reference", "trace", "image")}
+        if (args.cutout_review or args.cutout_key is not None) and not (args.gameview_only and args.plan_key):
+            raise ValueError("supplemental cutout review requires a frozen GameView plan")
+        extra = audit_cutout(plan, args.cutout_review, args.cutout_key, guards)
+        evidence = {row.get(field) for row in rows + extra for field in ("reference", "trace", "image")}
+        if args.cutout_review:
+            evidence.add(args.cutout_review.resolve())
         if args.gameview_only:
             # The editor sheet must also preserve Android traces outside this pass.
             for case in plan.get("captures", []):
@@ -786,12 +823,17 @@ def main():
                         evidence.add((base / frame["image"].strip()).resolve())
         if output.resolve() in evidence:
             raise ValueError("output must not replace evidence")
-        html = render(rows, plan["revision"], output.resolve().parent, gameview_only=args.gameview_only)
+        html = render(rows + extra, plan["revision"], output.resolve().parent, gameview_only=args.gameview_only)
         output.write_text(html, encoding="utf-8")
     except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError) as exc:
         print(f"Invalid review input: {exc}", file=sys.stderr)
         return 2
     failed = [r for r in rows if r["issues"]]
+    extra_bad = [r for r in extra if r["issues"]]
+    if extra:
+        for row in extra_bad:
+            print(row["state"], row["profile"], " | ".join(row["issues"]))
+        print(f"Additional cutout coverage: {len(extra)-len(extra_bad)}/{len(extra)} key={args.cutout_key}")
     for row in failed:
         print(row["state"], row["profile"], " | ".join(row["issues"]))
     scope = "GameView only, Android pending. " if args.gameview_only else ""
@@ -800,6 +842,8 @@ def main():
         # verify_pairs and per-state coverage guarantee exactly one Android peer per row.
         ui = f"{identity}:{2 * len(rows)}"
         print(f"UI plan: ui={ui}")
+        if extra_bad:
+            return 1
         if not failed:
             print(f"GameView-Review: rev={plan['revision']} ui={ui} passed={len(rows)} failed=0 skipped=0")
     elif args.redesign:

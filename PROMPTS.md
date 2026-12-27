@@ -99,6 +99,8 @@ disabled controls and tile faces. Use overlay_guards or --overlay-guards for a f
 For cutout support use --cutout-profile [actual inset profile ID] in GameView and final review.
 Verify Screen.safeArea and the laid-out safe root per frame. Reject a simulator fallback to zero
 insets. Select the same inset profile for independent QA. Pin cutout_profiles in new final plans.
+If no cutout simulator fits the frozen viewports, add a separate --cutout-review with a pinned
+--cutout-key for every state at a supported size. Keep every original pair.
 Save measurements for every captured state. Recheck shared overlays wherever they appear,
 including tutorial, cascade and transition frames. Record the guard file SHA-256 with the brief. Pin overlay_sha256 in new final plans.
 Run final-review.py final-plan.json --freeze --ui-plan review.json --repo [game] before repairs.

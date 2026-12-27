@@ -239,6 +239,25 @@ class FinalTests(unittest.TestCase):
         self.verify(0, "Final-Review:")
         self.verify(1, "android-1: invalid cutout evidence", extra=["--cutout-profile", "android-1"])
 
+    def test_extra_simulator_evidence_is_tied_to_the_apk(self):
+        name = "gameview-punch"
+        case = dict(self.review["captures"][1], profile=name, measurements="punch.json", image="punch.png")
+        frame = Image.new("RGB", (10, 12))
+        frame.putpixel((3, 3), (255, 255, 255))
+        frame.save(self.root / "punch.png")
+        extra = dict(self.review, profiles={name: dict(size=[10, 12], locale="en")}, captures=[case])
+        path = self.root / "extra.json"
+        args = ["--cutout-review", str(path), "--cutout-key", tool["ui"]["plan_key"](extra)]
+        (self.root / case["measurements"]).write_text(json.dumps(dict(
+            size=[10, 12], state=case["state"], profile=name, revision=REV,
+            safeArea=[0, 1, 10, 8], safe=[0, 1, 10, 8])))
+        path.write_text(json.dumps(extra))
+        self.verify(0, "Final-Review:", extra=args)
+        case["apk_sha256"] = "0"*64
+        path.write_text(json.dumps(extra))
+        self.verify(2, "not paired", extra=args)
+        self.verify(2, "together", extra=args[:2])
+
     def test_install_must_match_and_be_running(self):
         self.shell[3] = ""
         self.verify(1, "process not running")

@@ -261,6 +261,10 @@ def verify(args, plan, key, expected):
     rows = ui["audit"](review, path.resolve().parent, redesign=True, overlay_guards=guards,
                        sweep_overlays=True, cutout_profiles=cutouts)
     issues = list(check_results(expected, run["results"], base, revision, digest))
+    extra = ui["audit_cutout"](review, args.cutout_review, args.cutout_key, guards, digest)
+    for row in extra:
+        if row["issues"]:
+            issues.append(f"{row['state']} {row['profile']}: " + " | ".join(row["issues"]))
     devices = set(plan["android_profiles"])
     if devices - {row["profile"] for row in rows}:
         raise ValueError("unused Android profile")
@@ -301,6 +305,7 @@ def main(argv=None):
     parser.add_argument("--apk", type=Path, help="exact tested signed APK")
     parser.add_argument("--serial", help="authorized running Android target")
     parser.add_argument("--adb", default="adb")
+    ui["add_cutout_options"](parser)
     parser.add_argument("--cutout-profile", action="append", default=[],
                         help="additional cutout profile to verify across all states")
     parser.add_argument("--ui-plan", type=Path, help="cross-check the paired UI scope during --freeze")
@@ -311,7 +316,7 @@ def main(argv=None):
         plan = load(args.plan)
         key, expected = freeze(plan)
         if args.freeze:
-            if args.cutout_profile:
+            if args.cutout_profile or args.cutout_review or args.cutout_key is not None:
                 raise ValueError("pin cutout_profiles in the plan or use --cutout-profile during verification")
             if args.overlay_guards is not None or args.overlay_sha256 is not None:
                 raise ValueError("supplemental overlays require a verification run")

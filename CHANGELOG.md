@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.14] - 2026-12-27
+
+- Allow an additional inset simulator run at a different resolution when the frozen
+  matrix has no supported cutout device. Keep every original state and profile.
+
 ## [3.19.13] - 2026-12-27
 
 - Check platform safe areas and measured canvas roots against each captured viewport.
