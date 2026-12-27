@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.29] - 2026-12-27
+
+- Avoid reporting recycled launcher PIDs as live jobs in Windows monitoring.
+  Separate a settled record, startup, missing PID and uncertain ownership.
+
 ## [3.19.28] - 2026-12-27
 
 - Summarize completed Unity wait probes from one local runner log. Keep resource

@@ -1,5 +1,20 @@
 # Shared Editor Sessions (several agents, one Unity Editor)
 
+## Windows launcher observation
+
+For a paired LogicAtlas runner that launches PowerShell from Python, dot-source
+`tools/launcher-observation.ps1`. Call `Read-UnityLauncherObservation -OwnerFile $ownerFile
+-RunnerScript $runnerScript` with the machine owner record and the installed runner launch
+script. A settled record never identifies a live PID. For unsettled records the helper
+compares creation times, parent PID, executable names and runner script, then reads the
+record again. A changed record requires a fresh observation. The helper does not expose
+command lines, modify a lock or start a job.
+
+Cross-check the signal against the current board lease, exact CLI task status and active
+project. Even `process-observed` alone does not establish active work. A PID mismatch or
+an unknown result requires investigation. Never release a lease, terminate a process or
+restart a task on the basis of this diagnostic alone.
+
 ## Exclusive runner preflight
 
 For a machine with one Unity operator at a time, before opening the editor use

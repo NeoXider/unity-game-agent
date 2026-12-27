@@ -89,6 +89,8 @@ functional flows, responsive UI, audio, animation and VFX. First finish every st
 Unity, including tip alignment, HUD typography, icon silhouettes, counters and + badges.
 Recheck every consumer of a shared change. Repeat until independent QA passes the full GameView
 stage with tools/ui-review.py review.json --redesign --gameview-only --plan-key [UI digest].
+On Windows, verify launcher identity against the owner timestamp and runner process.
+Use tools/launcher-observation.ps1 for the paired PowerShell runner. A PID alone is insufficient.
 On an exclusive Windows runner use tools/unity-slot.py --wait 120 before editor launch.
 After memory exhaustion add --stable 30 to the 120-second probe. Keep the checkpoint and recheck ownership before opening Unity.
 On full cards use tools/evidence-preflight.py for a read-only link and checksum preview.
