@@ -4,6 +4,41 @@ Use this for a new visual direction, a full reskin, a release-wide review or rep
 defects. For a small fix, use only the affected component and regression checks. Follow project
 constraints. Reuse an existing brief or write the missing decisions in [UI Brief](../templates/UI_BRIEF.md).
 
+## Five-pair LogicAtlas selection
+
+On a board requesting five menu/gameplay concepts, the assigned designer
+generates the original art inside the job, checks every pair at phone size and
+full resolution, then publishes the report on that card. The coordinator checks
+the actual route, job and results. Respect the board's model and effort settings.
+Record the task ID, job, generator, original asset hashes and planned state.
+Keep sources and the editable layout with that job. Work from the card and the
+approved project sources. Do not collect other agents' sessions or scratch files.
+
+Use a separate directory for the current ten exports, named
+`concept-1-menu.png` and `concept-1-gameplay.png` through pair 5. From the skill root:
+
+```powershell
+python -B tools/concept-delivery.py $exports
+if ($LASTEXITCODE) { throw "Fix the concept images" }
+```
+
+Upload using LogicAtlas `tasks deliver <id> concepts <exports>`. Save the JSON
+object with `task` and `attachments` as receipt.json. Read a fresh `task_work_get`
+items object with id, rev and attachments into card.json. Verify before handoff:
+
+```powershell
+python -B tools/concept-delivery.py $exports --task $id --receipt receipt.json --card card.json
+if ($LASTEXITCODE) { throw "Check this delivery on the current card" }
+```
+
+A re-encoded duplicate can have a different file hash and still fail the pixel
+comparison. Older attachments may remain alongside the current delivery.
+Validate current URLs and names, then confirm generator provenance and inspect
+all states visually. The receipt check does not verify who generated the pictures,
+game rules, legibility, server-side freshness or human approval. On a return,
+revise the requested items and follow the board's fresh delivery policy.
+Early exploration stays separate from implementation until the required product decisions.
+
 ## Visual correction loop
 
 A design is ready for human acceptance only when all required states on the candidate revision

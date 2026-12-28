@@ -61,6 +61,17 @@ Settings in ScriptableObject [SOName].
 
 ---
 
+## Prepare a five-pair selection through LogicAtlas
+
+```
+Use the assigned design job on [card]. Read tools/ui-redesign.md, Five-pair LogicAtlas selection.
+Generate original art in this job. Inspect and correct all ten screens. Before uploading run
+tools/concept-delivery.py [exports]. Rerun with --task [id] --receipt [receipt] --card [snapshot].
+Keep the evidence and report on this card, then hand off for human selection. No implementation.
+```
+
+---
+
 ## Redesign and verify every screen
 
 ```

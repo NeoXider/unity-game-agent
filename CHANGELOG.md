@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.35] - 2026-12-28
+
+- Verify five menu/gameplay pairs before LogicAtlas delivery. Detect blanks,
+  identical decoded frames, incompatible sizes, and mismatches between the
+  uploaded bytes, the delivery receipt and current task attachments.
+
 ## [3.19.34] - 2026-12-28
 
 - Check the first measured GameView frame after switching Simulator profiles.
