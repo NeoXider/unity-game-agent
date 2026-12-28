@@ -102,6 +102,8 @@ $requiredScripts = @(
     "tools/new-feature-docs.ps1",
     "tools/audit-project-structure.ps1",
     "tools/ui-review.py",
+    "tools/button-contour.py",
+    "tools/test-button-contour.py",
     "tools/progress-review.py",
     "tools/progress-review.md",
     "tools/test-progress-review.py",

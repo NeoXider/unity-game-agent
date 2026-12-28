@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.49] - 2026-12-28
+
+- Compare measured button corners across a style family and require continuous
+  clipping checks across moving reward and scene transitions.
+
 ## [3.19.48] - 2026-12-28
 
 - Check progress bars across every screen and profile. Detect collapsed sliced

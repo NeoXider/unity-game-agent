@@ -32,6 +32,19 @@ Preserve the chosen art direction. Do not copy reference artwork, music or names
    origin to their target, including simultaneous impacts. Verify text stability,
    HUD occlusion and cleanup with the existing trajectory and glyph checks.
 
+## Clipping during scene changes
+
+Capture a continuous sequence across every parent or mask change. In particular
+check the instant before and after a moving reward leaves the board and enters
+the results screen. Sample the highest point, maximum scale and rotation, and
+any overshoot. Project visible sprite alpha, outlines, attached parts, trailing
+ornaments and intentional glow into screen space, then compare to **all** ancestor
+clip rectangles and the safe area including cutouts. A center point inside the
+screen or a complete final pose does not establish visibility in transit. Record
+minimum clearance, affected frames and layer names. Reject hard cuts, jumps and
+missing frames. Adjust the trajectory, layout or dedicated effect layer while
+preserving input and unrelated HUD masks. Recheck all aspect ratios in motion.
+
 ## Reproducible evidence
 
 Prepare a separate JSON plan in the task's evidence folder. Link each reference

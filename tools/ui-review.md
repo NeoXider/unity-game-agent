@@ -24,6 +24,33 @@ render. A mismatched correction fails even when the older frame matches.
 Use the paths reported with `--frames` for the actual preview. Verify source hashes separately
 when displaying runtime captures. A matching digest verifies identity only.
 
+## Button families and corner shape
+
+Check every action with the same intended silhouette together. Group by style,
+state and device scale. Do not mix circular icons, decorative frames or different
+button families. Compare the rendered face, not the underlying sprite name.
+Prefer equal visible heights for peers in one stack. If heights differ, scale
+the corners with height to maintain the same visual curvature and avoid
+collapsing the middle of a nine-slice. Keep hierarchy through width, placement
+or color. Verify there is no horizontal seam across the small variants.
+
+For a reproducible check, export one grayscale PNG per actual button from the
+GameView frame, masking the visible rim and face white against black.
+Exclude shadows and decorative effects. Use actual pixels and the same threshold
+or material mask for each peer. Record the source frame, SHA, extraction method
+and each crop. Never replace a measured outline with a mathematical shape.
+
+```powershell
+python -B tools/button-contour.py next.png home.png
+if ($LASTEXITCODE) { throw "Inspect peer corners before approval" }
+```
+
+This compares seven inset bands in each corner relative to visible height.
+Three or more samples outside 3.5 percent or two pixels, whichever is larger,
+flag a potential mismatch. Use a manual enlarged comparison for unresolved
+or low-contrast contours. Confirm normal, pressed, disabled, reward and popup
+states. The tool cannot replace checking the actual art at device size.
+
 ## Per-button collisions
 
 Before freezing a new UI plan, list each simultaneously available action in
