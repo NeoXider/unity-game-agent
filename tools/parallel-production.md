@@ -163,6 +163,11 @@ python -B tools/parallel-production.py board.json brief.json --check staging/rec
 if ($LASTEXITCODE) { throw "Incomplete materials. Resolve the specific discrepancy." }
 ```
 
+Before publishing UI previews pin the delivered frame index, run
+[verified-preview.py](verified-preview.py), and compare the individual actions
+as specified in [UI review](ui-review.md#per-button-collisions). Retain separate
+evidence for the designer output and the integrated runtime.
+
 The check compares local copies to the supplied inventory. It cannot certify playback,
 human choices, independent verdicts or the actual server state. Integrate in one checkout,
 publish the common SHA, check all states, profiles, audio, animation, interaction and regression

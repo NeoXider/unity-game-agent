@@ -350,6 +350,48 @@ def review_bounds(case, spec, profile):
         visible[name] = rect
 
 
+def action_issues(case, spec, profile):
+    """Check individual actions inside grouped controls, including expanded hit areas."""
+    keys = ("action_targets", "action_visuals", "action_hits")
+    if keys[0] not in spec and not any(k in case for k in keys[1:]):
+        return
+    names = spec.get("action_targets")
+    if (not isinstance(names, list) or not names or
+            not all(isinstance(n, str) and n.strip() for n in names)
+            or len(set(names)) != len(names)):
+        yield "declare a nonempty list of unique action_targets"
+        return
+    gap = spec.get("action_gap_px", 0)
+    if type(gap) not in (int, float) or not math.isfinite(gap) or gap < 0:
+        yield "invalid action_gap_px"
+        return
+    regions = []
+    for field in keys[1:]:
+        data = case.get(field)
+        if not isinstance(data, dict) or set(data) != set(names):
+            yield f"{field}: targets differ from the expected actions"
+            return
+        for issue in review_bounds({"bounds": data}, {"controls": names, "id": spec["id"]}, profile):
+            yield f"{field}: {issue}"
+        if not all(valid_rect(r) for r in data.values()):
+            return
+        regions.append(data)
+    ink, hits = regions
+    for i, name in enumerate(names):
+        x0, y0, x1, y1 = ink[name]
+        for other in names[:i]:
+            a, b, c, d = ink[other]
+            if 0 <= max(a-x1, x0-c, b-y1, y0-d) < gap:
+                yield f"{name} and {other}: visual clearance below {gap}px"
+        for other in names:
+            a, b, c, d = hits[other]
+            overlaps = min(x1, c) > max(x0, a) and min(y1, d) > max(y0, b)
+            if name == other and not (a <= (x0+x1)/2 <= c and b <= (y0+y1)/2 <= d):
+                yield f"{name}: visual center outside own hit area"
+            if name != other and overlaps:
+                yield f"{name}: visible control covered by {other} hit area"
+
+
 def valid_rect(rect):
     return (isinstance(rect, list) and len(rect) == 4
             and all(type(v) in (float, int) and math.isfinite(v) for v in rect)
@@ -858,6 +900,7 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
                                              sweep=sweep))
             except (OSError, ValueError, UnicodeError) as exc:
                 issues.append(f"invalid overlay evidence: {exc}")
+        issues.extend(action_issues(case, spec, viewport))
         issues.extend(scroll_issues(case, spec, viewport))
         issues.extend(motion_issues(case, spec))
         if "reveal_steps" in spec:

@@ -1,5 +1,48 @@
 # Review a planned set of UI states
 
+## Which image can be shared
+
+Label every preview as a designer render, editor capture or device capture.
+Use the final frame index from the producer's verified package, pinned to its
+manifest SHA-256 entry. Never choose by timestamps, folder name or resemblance.
+Verify each selected input before linking or making a contact sheet. Use exactly
+the returned paths. A missing or mismatched entry blocks publication.
+
+```powershell
+python -B tools/verified-preview.py checks/frames.json verified --index-sha256 $indexHash --frames home-1080x1920.jpg
+if ($LASTEXITCODE) { throw "Preview differs from the checked delivery" }
+```
+
+Omit --frames to verify the entire delivery. Verify source hashes separately
+when displaying runtime captures. A matching digest verifies identity only.
+
+## Per-button collisions
+
+Before freezing a new UI plan, list each simultaneously available action in
+`action_targets` on every interactive state. Use stable IDs, including individual
+list entries, navigation tabs, map nodes, floating buttons and primary actions.
+For a modal include only its active layer and test separately that background
+actions cannot receive input. Keep existing group bounds. If the original scope
+is frozen, run the extra checks as a supplemental pass, preserving the original.
+
+Example state fields and corresponding capture fields in screen pixels follow.
+
+```json
+{"action_targets":["draw","play"],"action_gap_px":12}
+```
+```json
+{"action_visuals":{"draw":[785,398.5,1033,563.5],"play":[161,204,919,354]},
+ "action_hits":{"draw":[785,398.5,1033,563.5],"play":[161,204,919,354]}}
+```
+
+Record final visible outer bounds including borders, badges and relevant shadows.
+Measure effective raycast bounds independently after layout. Both maps use
+[left, bottom, right, top]. Verify safe area, mutual clearance, hit expansion and
+that every face center reaches its own target. Tap near both sides of each gap and
+verify the observed actions in GameView. Repeat for pressed, disabled and translated
+states on each profile. Include 1200×1600 tablets and devices with cutouts. A
+parent panel's bounds cannot prove that its child buttons are separated.
+
 [ui-review.py](ui-review.py) takes a JSON plan with a separate capture log. It writes a local,
 zoomable HTML contact sheet with links to the original frames and traces. It uses Python 3.9+
 and Pillow and leaves the input files intact. Keep the report and raw evidence in the project's

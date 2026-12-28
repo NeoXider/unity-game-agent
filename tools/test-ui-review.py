@@ -33,6 +33,48 @@ class ReviewTests(unittest.TestCase):
                          captures=[self.entry])
         (self.folder / "tap.xml").write_text("<test/>")
 
+    def test_action_overlap_even_when_groups_pass(self):
+        spec = dict(id="home", controls=["side", "play"], action_targets=["draw", "play"])
+        profile = dict(size=[1080, 1920])
+        case = dict(bounds={"side": [785, 399, 1033, 1500], "play": [161, 204, 919, 354]})
+        self.assertEqual(list(ui["review_bounds"](case, spec, profile)), [])
+        def issues():
+            return " ".join(ui["action_issues"](case, spec, profile))
+        self.assertIn("action_visuals", issues())
+        case["action_visuals"] = {"draw": [785, 316.5, 1033, 481.5], "play": [161, 204, 919, 354]}
+        case["action_hits"] = dict(case["action_visuals"])
+        self.assertIn("overlaps", issues())
+        case["action_visuals"]["draw"] = [785, 398.5, 1033, 563.5]
+        self.assertIn("action_hits", issues())
+        case["action_hits"] = dict(case["action_visuals"])
+        self.assertEqual(issues(), "")
+        spec["action_gap_px"] = 45
+        self.assertIn("clearance", issues())
+        spec["action_gap_px"] = 44
+        case["action_hits"]["play"] = [100, 195, 380, 404]
+        case["action_hits"]["draw"] = [785, 405, 1033, 564]
+        self.assertIn("center outside", issues())
+        case["action_hits"]["play"] = [161, 204, 919, 404]
+        self.assertIn("covered by play", issues())
+        case["action_hits"]["hidden"] = [1, 1, 3, 3]
+        self.assertIn("targets differ", issues())
+
+    def test_checked_previews_reject_stale_file_and_index(self):
+        import hashlib
+        check = runpy.run_path(str(ROOT / "verified-preview.py"))["verify"]
+        index = self.folder / "frames.json"
+        index.write_text(json.dumps({self.frame.name: hashlib.sha256(self.frame.read_bytes()).hexdigest()}))
+        digest = hashlib.sha256(index.read_bytes()).hexdigest()
+        self.assertEqual(check(index, digest, self.folder, None), [self.frame.resolve()])
+        with self.assertRaisesRegex(ValueError, "unlisted"):
+            check(index, digest, self.folder, ["first.png"])
+        self.frame.write_bytes(b"old")
+        with self.assertRaisesRegex(ValueError, "stale"):
+            check(index, digest, self.folder, [self.frame.name])
+        index.write_text("{}")
+        with self.assertRaisesRegex(ValueError, "index differs"):
+            check(index, digest, self.folder, None)
+
     def test_corrupted_review_text_cannot_silently_pass(self):
         for note in ("MM-CUTOUT-1. ?????????? ???? ?????. 136 px", "Счётчик \ufffd обрезан"):
             self.entry["note"] = note

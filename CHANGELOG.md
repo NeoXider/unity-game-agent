@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.45] - 2026-12-28
+
+- Verify shared preview images against the exact index in the delivered package.
+  Audit individual action faces, margins and tap regions even when the screen
+  summary combines a list of buttons in one bounds measurement.
+
 ## [3.19.44] - 2026-12-28
 
 - Discard unconfirmed bytes and retry a missing page receipt once at the same
