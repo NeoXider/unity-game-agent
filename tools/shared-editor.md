@@ -40,6 +40,12 @@ With explicit owner approval, the operator can place a local
 {"computer":"BUILD-PC","limit":2,"targets":["D:/Games/Example"]}
 ```
 
+If a parallel launch exhausts system commit despite free RAM, measure the drop
+from before launch to peak load. Set the optional integer `second_slot_commit_mib`
+in the machine policy to that peak increase plus headroom. It raises only the
+second editor's commit floor. It cannot lower the CLI minimum, change the system
+page file or reserve memory. Check the reported values again before starting.
+
 Run the preflight from the exact game root. Only a listed target on the named
 computer can share with one identifiable Unity process for a different project.
 Import workers count with their live parent only if the project path also matches.

@@ -50,6 +50,17 @@ class SlotTests(unittest.TestCase):
                                   stable_seconds=30)
         self.assertEqual((result["status"], result["elapsed_s"]), ("recheck_lease", 60))
 
+    def test_separate_commit_budget_for_shared_editor(self):
+        blockers = probe["blockers"]
+        other = dict(busy, ram_mib=6658, commit_mib=7510, second_slot=True)
+        self.assertEqual(blockers(other, 4096), [])
+        other["second_slot_commit_mib"] = 10240
+        self.assertEqual(blockers(other, 4096), ["low_commit_mib"])
+        self.assertEqual(blockers(dict(other, commit_mib=12000), 4096), [])
+        self.assertEqual(blockers(dict(other, commit_mib=12000, ram_mib=3900), 4096), ["low_ram_mib"])
+        self.assertEqual(blockers(dict(other, unity=[], second_slot=False), 4096), [])
+        self.assertEqual(blockers(dict(other, commit_mib=2560, second_slot_commit_mib=1000), 4096), ["low_commit_mib"])
+
     def test_partial_or_unknown(self):
         for value in (None, {}, dict(idle, commit_mib=None), dict(idle, unity=None)):
             with self.assertRaises((ValueError, AttributeError)):

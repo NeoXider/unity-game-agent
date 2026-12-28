@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.51] - 2026-12-28
+
+- Allow an additional machine-local memory commit floor for parallel Unity
+  launches without increasing the physical RAM minimum for single editor work.
+
 ## [3.19.50] - 2026-12-28
 
 - Check draw order for both flying faces and contact accents across moving-pair

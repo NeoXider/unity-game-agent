@@ -26,7 +26,7 @@ if(!$m -or $null -eq $m.AvailableMBytes -or !$m.CommitLimit -or !$m.CommittedByt
 """
 
 
-def local_policy():
+def local_policy(*, include_budget=False):
     """Only explicit machine and target matches can opt into a second editor."""
     local = os.environ.get("LOCALAPPDATA")
     if not local or not os.environ.get("COMPUTERNAME"):
@@ -42,7 +42,10 @@ def local_policy():
         return None
     for allowed in policy["targets"]:
         if isinstance(allowed, str) and Path(allowed).is_absolute() and Path(allowed).resolve() == target:
-            return target
+            budget = policy.get("second_slot_commit_mib", 0)
+            if type(budget) is not int or budget < 0:
+                raise ValueError("invalid second editor commit reserve")
+            return (target, budget) if include_budget else target
     return None
 
 
@@ -81,8 +84,10 @@ def snapshot():
     if result.returncode:
         raise RuntimeError("Windows could not verify Unity processes and memory")
     data = json.loads(result.stdout)
-    if second_slot(data["unity"], local_policy()):
+    policy = local_policy(include_budget=True)
+    if policy and second_slot(data["unity"], policy[0]):
         data["second_slot"] = True
+        data["second_slot_commit_mib"] = policy[1]
     for row in data["unity"]:
         row.pop("project", None)
     return data
@@ -95,7 +100,10 @@ def blockers(data, minimum):
     if data["unity"] and data.get("second_slot") is not True:
         reasons.append("unity_present")
     for field in ("ram_mib", "commit_mib"):
-        if data[field] < minimum:
+        floor = minimum
+        if field == "commit_mib" and data.get("second_slot") is True:
+            floor = max(floor, data.get("second_slot_commit_mib", 0))
+        if data[field] < floor:
             reasons.append("low_" + field)
     return reasons
 
