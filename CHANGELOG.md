@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.55] - 2026-12-28
+
+- Check shared counts across HUD and popups at the same transition and verify plural forms.
+
 ## [3.19.54] - 2026-12-28
 
 - Verify live popup refresh, expiry transitions and one-time offer effects.

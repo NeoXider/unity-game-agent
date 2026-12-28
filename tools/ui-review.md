@@ -564,6 +564,9 @@ its state after a real update and the value crossing a boundary. Check ordinary
 and empty variants, such as Hearts and Out of Lives. Count visible timer labels
 and verify that the previous value disappears. Verify the message and action
 remain visible and operable inside the safe area after the update.
+When the same value appears in the HUD and a popup, capture them together at
+the boundary and compare the first rendered frame that reflects the change.
+Check the count labels for zero, one and a plural value in affected locales.
 
 Route opening and periodic refresh through the same status formatter. Keep
 one-time side effects with opening, including showing or reporting an offer.
