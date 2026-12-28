@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.36] - 2026-12-28
+
+- Plan versioned LogicAtlas design, music, sound effects and UI handoffs in
+  parallel with GDD and gameplay. Reuse earlier decisions, detect input drift
+  and verify staged delivery files before integration.
+
 ## [3.19.35] - 2026-12-28
 
 - Verify five menu/gameplay pairs before LogicAtlas delivery. Detect blanks,

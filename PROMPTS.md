@@ -61,6 +61,16 @@ Settings in ScriptableObject [SOName].
 
 ---
 
+## Parallel game production through LogicAtlas
+
+Use tools/parallel-production.md on an opted-in board. As the GDD producer, release
+design, music and SFX as soon as the draft has evidence. As the developer, release
+presentation against the approved contract while implementing gameplay. Reconcile
+changed input stamps, preserve earlier choices and verify receipts. Only the integrator
+updates the game repository. Independent reviewers must never modify the delivery.
+
+---
+
 ## Prepare a five-pair selection through LogicAtlas
 
 ```
