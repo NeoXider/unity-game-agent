@@ -472,6 +472,11 @@ flagged in review notes. For a deliberate broken-glyph reproduction, use the cod
 such as U+FFFD in the explanation and preserve the original screenshot. Do not repair historic
 notes by guessing the lost words. Verify the new observation on its own evidence.
 
+An isolated UI test that asserts translated text must load the same locale and dictionary
+as the normal screen. Restore the original localization state when the test ends.
+Treat an untranslated key as a test setup problem only after checking whether
+the normal screen resolves it. Preserve the expected visible text and rerun the affected cases.
+
 ## Cross-reference returned findings
 
 After the full review, compare the previous failing GameView manifest with the new one.
