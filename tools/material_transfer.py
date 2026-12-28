@@ -50,25 +50,34 @@ def download(call, card, url, sha256, size, destination, *, max_refresh=8):
             refreshes += 1
 
     digest = hashlib.sha256()
+    retries = 0
     page = {"view": "file"}
     with tempfile.TemporaryFile(dir=target.parent) as staged:
         while staged.tell() < size:
-            row = current("task_work_get", page)
-            if (row["id"] != card or row["name"] != label or row["size"] != size
-                    or row["sha256"] != sha256 or row["offset"] != staged.tell()
-                    or not row.get("download_proof")):
-                raise ValueError("material identity, offset or proof mismatch")
+            # A response can arrive without a page receipt. Discard its bytes.
+            # Repeat that same offset once, with the last acknowledged proof.
+            for attempt in range(2):
+                row = current("task_work_get", page)
+                if (row["id"] != card or row["name"] != label or row["size"] != size
+                        or row["sha256"] != sha256 or row["offset"] != staged.tell()):
+                    raise ValueError("material identity or offset mismatch")
+                proof = row.get("download_proof")
+                if isinstance(proof, str) and proof.strip():
+                    break
+                if attempt or retries >= 3:
+                    raise ValueError(f"missing material page proof at byte {staged.tell()}")
+                retries += 1
             data = base64.b64decode(row["content_base64"], validate=True)
             end = staged.tell() + len(data)
             if not data or end > size or row["next_offset"] != (end if end < size else None):
                 raise ValueError("invalid material page boundary")
             staged.write(data)
             digest.update(data)
-            page.update(offset=end, proof=row["download_proof"])
+            page.update(offset=end, proof=proof)
         if digest.hexdigest() != sha256:
             raise ValueError("material SHA-256 mismatch")
         staged.seek(0)
         with target.open("xb") as out:
             shutil.copyfileobj(staged, out)
     current("task_file_confirm", {"stage": "downloaded", "revision": sha256, "proof": page["proof"]})
-    return {"size": size, "sha256": sha256, "refreshes": refreshes}
+    return {"size": size, "sha256": sha256, "refreshes": refreshes, "page_retries": retries}

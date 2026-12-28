@@ -4,6 +4,13 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.44] - 2026-12-28
+
+- Discard unconfirmed bytes and retry a missing page receipt once at the same
+  offset. Stop on repeated absence or changed identity.
+- Carry the prior input stamp into a changed production brief and request a
+  producer's compatibility record when an existing package remains applicable.
+
 ## [3.19.43] - 2026-12-28
 
 - Resume paged LogicAtlas material transfers across unrelated board revisions.

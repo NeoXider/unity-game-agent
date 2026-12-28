@@ -174,7 +174,14 @@ def plan(snapshot, brief):
                     + json.dumps(data, ensure_ascii=False, indent=2)
                     + "\n\n" + node["document"].split(". ", 1)[-1])
         if row and row["column"] == "gf_history":
-            document += "\n\nИзменились входные данные. Сохрани прежние материалы и отчёт, доработай только затронутые элементы."
+            previous = sorted(tag for tag in tags(row) if tag.startswith("input:"))
+            document += ("\n\nИзменились входные данные. Сохрани прежние материалы и отчёт, "
+                         "доработай только затронутые элементы. Сверь исходники, события и файлы. "
+                         "Если прежний пакет применим без изменений, приложи отдельную квитанцию "
+                         "с ID задания, прежней и новой метками, SHA-256 пакета, проверками и отличиями. "
+                         "Не загружай повторно тот же архив и не меняй метку старого манифеста. "
+                         "При расхождениях укажи их до передачи.\nПрежняя версия: "
+                         + (", ".join(previous) or "метка отсутствует"))
         entry = dict(title=title, document=document, labels=[*node["labels"], stamp])
         if row:
             if "Unity" in tags(row) or any(t.startswith("resource:") for t in tags(row)):

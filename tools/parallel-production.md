@@ -123,13 +123,27 @@ receipt = download(lambda name, args: mcp_work.call_tool(context, name, args),
 
 The helper keeps the last page proof in memory. On HTTP 409 it refreshes the card
 index, checks the same URL and label, and retries the interrupted page with the
-server-issued proof. It stops on a missing or ambiguous item, changed bytes,
+server-issued proof. If one response lacks its page proof, the helper discards
+its bytes and requests that page once more without advancing the offset (at
+most three such retries per file). A second omission stops the transfer.
+It also stops on a missing or ambiguous item, changed bytes,
 permission denial or exhausted retries. Reconcile the original producer card.
 Avoid duplicate uploads, splitting packages for revision conflicts or alternate
 access paths. A failed final receipt can leave a verified file at the chosen path.
 Inspect the receipt status before retrying. Confirm reading separately only after
 actual inspection. Treat archives as untrusted data and check their contents before
 any extraction.
+
+### Reusing an unchanged package after an input change
+
+When the planner requests reconciliation, the original producer checks the new
+brief against the delivered assets, timings and source changes. If still applicable,
+attach a small additional JSON receipt listing the card ID, old and new input stamps,
+archive SHA-256, checks and differences. Preserve the old manifest. The integrator
+compares that receipt to the current plan and the already verified archive, includes
+the receipt and its digest in the file inventory, and uses the new input stamp only
+after the producer has confirmed compatibility. An input tag alone never establishes
+compatibility. Resolve any missing coverage on the same task before integration.
 
 ### Integration check
 

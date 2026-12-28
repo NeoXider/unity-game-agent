@@ -80,6 +80,41 @@ class TransferTests(unittest.TestCase):
             self.fetch()
         self.assertEqual(self.path.read_bytes(), b"keep")
 
+    def test_one_missing_page_proof_preserves_verified_prefix(self):
+        original = self.call
+        missing = [4]
+
+        def interrupted(name, args):
+            result = original(name, args)
+            if missing and result.get("offset") == missing[0]:
+                missing.pop()
+                del result["download_proof"]
+                result["content_base64"] = "discard this response"
+            return result
+
+        self.call = interrupted
+        result = self.fetch()
+        self.assertEqual(self.pages, [0, 4, 4, 8])
+        self.assertEqual(result["page_retries"], 1)
+        self.assertEqual(result["refreshes"], 2)
+        self.assertTrue(self.confirmed)
+
+    def test_permanent_missing_proof_is_bounded(self):
+        original = self.call
+
+        def missing(name, args):
+            result = original(name, args)
+            if result.get("offset") == 4:
+                result.pop("download_proof")
+            return result
+
+        self.call = missing
+        with self.assertRaisesRegex(ValueError, "at byte 4"):
+            self.fetch()
+        self.assertEqual(self.pages, [0, 4, 4])
+        self.assertFalse(self.path.exists())
+        self.assertFalse(self.confirmed)
+
     def test_denial_and_malformed_pages_stop(self):
         original = self.call
         for changes in (dict(ok=False, error={"status":403}), dict(download_proof=""),

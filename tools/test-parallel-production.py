@@ -102,6 +102,10 @@ class Production(unittest.TestCase):
         delta = self.get()["batch"]["actions"]
         self.assertEqual([(a["action"], a["id"]) for a in delta], [("update", "ui"), ("move", "ui")])
         self.assertIn('"selection": "2"', delta[0]["document"])
+        prior = next(t for t in self.board["tasks"][-1]["labels"] if t.startswith("input:"))
+        self.assertIn(prior, delta[0]["document"])
+        self.assertIn("SHA-256", delta[0]["document"])
+        self.assertNotIn(prior, delta[0]["labels"])
         self.board["tasks"][-1].update(column="doing", labels=delta[0]["labels"])
         self.assertIsNone(self.get()["batch"])
         self.brief["events"] = "new reward"
