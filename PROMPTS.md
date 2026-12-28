@@ -167,6 +167,9 @@ For cost deltas use --runs with --task-id and --after-id. Enforce both the time 
 and the stored run cursor before counting linked chat rows. Keep missing metrics unknown.
 Record elapsed time, return types, counted rechecks and sample sizes outside the generated
 statistics. Compare equivalent deliveries and report insufficient evidence explicitly.
+When zero disables a rewarded placement and analytics require an impression on appearance,
+test caps 0 and 1 twice each and log visible offers before clicks. Run tools/rewarded-boundaries.py
+on every planned profile using the contract in tools/final-review.md.
 Run the Unity Play Mode suite. Attach the NUnit XML, revision and file hash. Zero tests cannot pass.
 Compare approved.xml --check fresh.xml with tools/playmode-scope.py before Unity handoff.
 Keep all approved case names and parameters. Pin playmode_cases when freezing a new final plan.

@@ -213,6 +213,50 @@ and check that the expected suites ran. A green process exit with zero discovere
 coverage defect. Check package resolution, assembly definitions and discoverability, then rerun.
 Keep failed, skipped or inconclusive tests open. A standalone engine simulation is separate evidence.
 
+## Rewarded video boundaries in Play Mode
+
+When the specification says **zero blocks all plays** and defines an offer event
+at visibility, exercise caps 0 and 1 in an isolated test profile before submission.
+Use the game's test ad provider, no real ads, billing or production analytics.
+Keep the user profile intact and restore temporary settings. Check the first
+request with a missing counter, then repeat without a reset. Start each cap with
+fresh counters, enough room for both grants and all other gates satisfied.
+Record actual outcomes for each profile, including a denied attempt. Complete
+the stub whenever it opens. Check pause/resume, cancellation, cooldown, saved
+state and the local day boundary separately.
+
+The JSON root contains `revision` (full commit), `review` (run or review ID),
+`ui` (frozen UI key) and `profiles` keyed by exact GameView ID. Generate separate
+evidence for each placement. For each profile record two arrays of four rows
+each, keyed by `cap` (0 or 1) and `j` (1 or 2). Example rows for one eligible play:
+
+```json
+{
+  "shown": [{"frame":120,"cap":1,"j":1,"visible":true,
+             "delta":["ad_rv_offer {placement=bonus}"]}],
+  "cap": [{"frame":180,"cap":1,"j":1,"prev":2,"after":3,"ad":true}]
+}
+```
+
+Capture the analytics delta from immediately before opening the offer through
+the settled **pre-click** frame. Include the exact placement and reset the delta
+for each appearance. A click-time or rolling trace does not prove an impression.
+Keep the raw event, frame and input logs for independent inspection. Record
+`prev` and `after` as measured integer balances and `ad` as the observed stub state.
+Supply the revision, identity, placement, grant and all planned profiles from
+the independently reviewed brief. Repeat --profile once per required viewport.
+
+```powershell
+python -B tools/rewarded-boundaries.py ads.json --placement bonus --reward 1 --revision $sha --review $review --ui $uiKey --profile gameview-phone --profile gameview-tablet
+if ($LASTEXITCODE) { throw "Inspect blocked grants and offer timing before delivery" }
+```
+
+Exit 1 identifies behavioral failures and exit 2 invalid evidence. Expected grants
+are computed independently from the cap and attempt. Never infer a pass from a
+missing event log. This narrow check cannot replace a full Play Mode run or
+independent review. If the title defines different cap or telemetry semantics,
+use its own explicit contract.
+
 ## Preserve Play Mode coverage across repairs
 
 Choose a previously reviewed, complete Play Mode NUnit XML as the baseline. Verify its
