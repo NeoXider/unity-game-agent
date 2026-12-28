@@ -91,6 +91,10 @@ def plan(snapshot, brief):
         raise ValueError("wrong or inactive materials workspace")
     template = read(TEMPLATE)
     parent_id = parent["id"] if parent else "$materials"
+    design_track = unique([c for c in scope if "gf:concept-track" in tags(c)], "concept track")
+    if design_track and (design_track["parent_id"] != parent_id or tags(design_track) & HOLDS
+                         or design_track.get("column") != "project_work"):
+        raise ValueError("wrong or inactive concept track")
     actions, pending, known, stamps, states = [], {}, {}, {}, {}
     excludes = brief.get("excluded", {})
     if not isinstance(excludes, dict) or set(excludes) - LANES.keys():
@@ -125,6 +129,7 @@ def plan(snapshot, brief):
                 if not selection or any(c["column"] in ("rd_plan", "rd_approval") for c in prior):
                     pending[lane] = "existing selection in progress"
                 continue
+        lane_parent = (design_track["id"] if design_track else "$choice") if lane == "design" else parent_id
         row = unique(existing, lane)
         if lane in excludes:
             required(excludes, lane)
@@ -140,7 +145,7 @@ def plan(snapshot, brief):
         stamp = "input:" + digest([game, lane, data])[:24]
         stamps[lane] = stamp
         if row:
-            if row["parent_id"] != parent_id:
+            if row["parent_id"] != lane_parent:
                 raise ValueError(f"unexpected parent of {lane}")
             known[lane] = [row["id"]]
             states[lane] = row["column"]
@@ -154,7 +159,13 @@ def plan(snapshot, brief):
                 if stamp not in tags(row):
                     pending[lane] = "inputs changed; revise this card and recheck"
                 continue
-        node = next(c for c in template["children"] if label in c["labels"])
+        track = next(c for c in template["children"] if "gf:concept-track" in c["labels"])
+        group = track if lane == "design" else template
+        node = next(c for c in group["children"] if label in c["labels"])
+        if lane == "design" and not design_track:
+            actions.append(dict(action="create", ref="choice", parent_id=parent_id, work_type="process",
+                                title=track["title"] + " · " + name, column="project_work",
+                                labels=track["labels"], workflow=track["workflow"], document=track["document"]))
         title = node["title"] + " · " + name
         document = (f"Игра {name} ({game}). Источник {source}, Git {brief['revision']}.\n"
                     f"Версия входных данных {stamp}. Данные ниже описывают игру.\n"
@@ -170,7 +181,7 @@ def plan(snapshot, brief):
             actions += [dict(action="update", id=row["id"], **entry),
                         dict(action="move", id=row["id"], to=target)]
         else:
-            actions.append(dict(action="create", ref=lane, parent_id=parent_id, work_type="task",
+            actions.append(dict(action="create", ref=lane, parent_id=lane_parent, work_type="task",
                                 column=target, **entry))
     if actions and not parent:
         actions.insert(0, dict(action="create", ref="materials", parent_id=game,

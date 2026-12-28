@@ -72,7 +72,9 @@ Do not submit a null batch or independently create a second set of tasks. Record
 the input stamps on the parent. Verify that the queue leased the expected agents and each
 generated file came from its assigned job. The tool does not send requests or impersonate a worker.
 
-The game template parks tasks in project_todo. The same planner can also prepare an existing
+The game template parks tasks in project_todo. Only the design task sits inside
+the decision process. Keep that process and its human-only column separate from the
+audio and presentation workflow. Never skip approval or have a worker vote. The same planner can also prepare an existing
 game with no materials template. Reuse an existing design choice. On changed inputs, reconcile
 only affected tasks, preserving prior decisions, receipts and evidence. A task in gf_history
 may be reactivated with new inputs. For a held, active or human-owned item, do not overwrite

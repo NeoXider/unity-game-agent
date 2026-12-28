@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.37] - 2026-12-28
+
+- Keep the human design decision in its own workflow. Preparation workers can
+  start music, SFX and presentation without crossing a human-only stage.
+
 ## [3.19.36] - 2026-12-28
 
 - Plan versioned LogicAtlas design, music, sound effects and UI handoffs in

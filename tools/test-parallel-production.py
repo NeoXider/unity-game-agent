@@ -30,11 +30,29 @@ class Production(unittest.TestCase):
             self.board["tasks"].append(row)
         self.board["rev"] = "v2"
 
+    def test_human_choice_belongs_only_to_design(self):
+        node = api["read"](api["TEMPLATE"])
+        self.assertNotIn("rd_approval", node["workflow"]["columns"])
+        self.assertNotIn("rd_work", node["workflow"]["columns"])
+        self.assertEqual(len(node["children"]), 4)
+        design, *lanes = node["children"]
+        self.assertEqual(design["stage"], "project_work")
+        self.assertEqual(design["workflow"]["columns"][:3], ["project_todo", "rd_plan", "rd_approval"])
+        self.assertNotIn("doing", design["workflow"]["columns"])
+        self.assertNotIn("rd_work", design["workflow"]["columns"])
+        for worker in lanes:
+            self.assertEqual(worker["stage"], "project_todo")
+            self.assertNotIn("Unity", worker["labels"])
+            self.assertNotIn("gf:v1", worker["labels"])
+        self.simulate()
+        for row in self.board["tasks"][4:]:
+            self.assertEqual(row["parent_id"], "choice" if row["id"] == "design" else "materials")
+
     def test_create_once_and_start_early(self):
         batch = self.get()["batch"]
         self.assertTrue(batch["dry_run"])
         self.assertEqual(self.get()["batch"]["key"], batch["key"])
-        self.assertEqual([a["ref"] for a in batch["actions"]], ["materials", "design", "music", "sfx"])
+        self.assertEqual([a["ref"] for a in batch["actions"]], ["materials", "choice", "design", "music", "sfx"])
         self.simulate()
         self.assertIsNone(self.get()["batch"])
         self.producer["column"] = "doing"
@@ -45,10 +63,12 @@ class Production(unittest.TestCase):
     def test_prepared_tasks_activate_without_duplication(self):
         template = api["read"](api["TEMPLATE"])
         self.board["tasks"].append(dict(template, id="p", parent_id="g", column="project_work"))
-        for n, child in enumerate(template["children"]):
-            self.board["tasks"].append(dict(child, id=f"w{n}", parent_id="p", column="project_todo"))
+        track, *siblings = template["children"]
+        self.board["tasks"].append(dict(track, id="choice", parent_id="p", column="project_work"))
+        for n, child in enumerate(track["children"] + siblings):
+            self.board["tasks"].append(dict(child, id=f"w{n}", parent_id="choice" if n == 0 else "p", column="project_todo"))
         self.assertEqual([a["action"] for a in self.get()["batch"]["actions"]], ["update", "move"]*3)
-        self.board["tasks"][4]["labels"].append("paused")
+        self.board["tasks"][5]["labels"].append("paused")
         r = self.get()
         self.assertEqual(r["reconcile"]["music"], "held")
         self.assertEqual(len(r["batch"]["actions"]), 4)
@@ -66,7 +86,7 @@ class Production(unittest.TestCase):
 
     def test_changed_mood_reopens_only_music(self):
         self.simulate()
-        self.board["tasks"][3].update(column="rd_todo", status="Выбрана концепция №4")
+        self.board["tasks"][4].update(column="rd_todo", status="Выбрана концепция №4")
         self.brief["revision"] = "b"*40
         self.assertEqual(self.get()["reconcile"], {})
         self.brief["mood"] = "loud"
@@ -78,7 +98,7 @@ class Production(unittest.TestCase):
         self.simulate()
         self.assertIsNone(self.get()["batch"])
         self.board["tasks"][-1]["column"] = "gf_history"
-        self.board["tasks"][3].update(column="rd_todo", status="Выбрана концепция №2")
+        self.board["tasks"][4].update(column="rd_todo", status="Выбрана концепция №2")
         delta = self.get()["batch"]["actions"]
         self.assertEqual([(a["action"], a["id"]) for a in delta], [("update", "ui"), ("move", "ui")])
         self.assertIn('"selection": "2"', delta[0]["document"])
@@ -109,8 +129,8 @@ class Production(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.get()
         self.board["tasks"].pop()
-        self.board["tasks"][3].update(column="rd_todo", status="Выбрана концепция №4")
-        for row in self.board["tasks"][4:]:
+        self.board["tasks"][4].update(column="rd_todo", status="Выбрана концепция №4")
+        for row in self.board["tasks"][5:]:
             row["column"] = "gf_history"
         p = self.get()
         with tempfile.TemporaryDirectory() as tmp:
