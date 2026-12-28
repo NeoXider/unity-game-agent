@@ -409,6 +409,23 @@ Retain the screenshots and input log for visual and independent review.
 
 ## Cutouts and safe roots
 
+For a full-screen dimmer, keep modal controls inside the safe area but cover
+the whole viewport with the backdrop. Compare matching PNGs with and without
+the settled modal on the same static background. Measure the inset from the
+physical edge in capture pixels, for example 2340 minus 2204 at the top.
+
+    python -B tools/modal-edge.py result.png notifications.png top 136 --tint 13 3 10
+
+Supply the actual unblended tint in capture RGB units (black by default).
+For a linear rendering pipeline inspect the blend space before interpreting ratios.
+
+Repeat for each affected inset and distinct modal implementation. Exit 1 flags
+a discontinuity in median darkening across the boundary. Exit 2 means insufficient
+evidence. Inspect the entire perimeter visually, including during transitions.
+Moving backgrounds, masked spots, panels crossing the sample or intentionally
+gradient dimmers require manual comparison. Keep input blocked behind the modal.
+When the board clears, check that tutorial hints disappear before victory effects.
+
 For portrait games supporting notches or rounded corners, select a real inset profile before capture.
 Record the profile ID with the approved brief. For a frozen plan keep the same ID, size, locale and
 states. Configure the simulator at that exact GameView resolution. Use the same ID for the entire

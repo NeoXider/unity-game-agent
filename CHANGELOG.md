@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.53] - 2026-12-28
+
+- Check full-screen modal dimming across cutout boundaries with matched GameView captures.
+- Include stale tutorial prompts during board completion in the affected transition review.
+
 ## [3.19.52] - 2026-12-28
 
 - Check focused NUnit runs against the exact requested cases. Flag extra

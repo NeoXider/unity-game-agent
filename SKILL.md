@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.52
+  version: 3.19.53
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -44,6 +44,7 @@ Cross-check the final scope with `--freeze --ui-plan review.json`. Keep all pair
 and any supplemental overlay checks through independent verification of the installed candidate.
 For cutout support [verify the measured safe root](tools/ui-review.md#cutouts-and-safe-roots) on a
 real inset profile in the editor and repeat the check during final review.
+Keep controls inside the safe area. Check full-screen modal dimming across every inset with `tools/modal-edge.py`.
 Inspect [sprite edges and stationary reward text](tools/ui-review.md#edge-and-text-regressions).
 Use `--compact` for repeated console diagnostics. Retain all measured evidence for QA.
 Keep ordinary UI-only and build-only tasks scoped.

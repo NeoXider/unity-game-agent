@@ -104,6 +104,8 @@ $requiredScripts = @(
     "tools/ui-review.py",
     "tools/button-contour.py",
     "tools/test-button-contour.py",
+    "tools/modal-edge.py",
+    "tools/test-modal-edge.py",
     "tools/progress-review.py",
     "tools/progress-review.md",
     "tools/test-progress-review.py",
