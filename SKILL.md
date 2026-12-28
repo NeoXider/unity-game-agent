@@ -55,6 +55,26 @@ Keep ordinary UI-only and build-only tasks scoped.
 
 For each game with reference footage compare the actual [motion and effects](tools/motion-parity.md)
 event by event. Do not accept weaker motion, static substitutes or unsupported visual verdicts.
+
+**Victory and player feedback are acceptance criteria for every game.** Give meaningful actions
+(tile contact, match collapse, reward claim) immediate, localized feedback at the point of contact.
+Let important victories build from anticipation to a bright, layered peak, then settle into a
+readable result with optional pulsing light and falling particles. Attach the brightest core,
+halo and rays to the in-game source of light (lantern, chest, impact), not an unrelated screen
+position. Use additive light over normal-blended artwork where it fits the game. Keep score,
+labels and taps clear, scale effects to mobile budgets, and check pause, replay, skip and cleanup.
+Check the weakest settled phase as well as the peak: the source and its nearby light spill
+must still read at phone size. A detached painted glow cannot substitute for source lighting.
+When the brief asks for volumetric light, verify the illuminated area around the source
+separately from the brightness of the source itself.
+When light should spill across illustrations or text, render a low-opacity additive pass above
+those elements. Check readability at peak intensity and keep the pass transparent to input.
+If the brief calls for light under an object, show its direction with a widening shaft and a
+gradual falloff instead of making a diffuse screen-space glow brighter.
+In QA, include comparable before/after video or timed frames of contact, peak and settled result;
+confirm one reward grant and that the next action still works. A quiet reference or explicit
+design decision can justify a restrained rendition, but record the reason.
+
 When LogicAtlas enables early game work, follow [parallel production](tools/parallel-production.md).
 Prepare concepts and audio during GDD review. Split UI and mechanics at the approved interface.
 Keep one integration owner and preserve the independent Unity gate.
@@ -95,6 +115,15 @@ Protect active games, saves and other devices.
 animations, shaders, UI, VFX and common tools, search the project (including built-ins/samples), then
 installed NeoxiderTools, compatible licensed libraries/assets, and allowed ready-project slices.
 Stop at a suitable fit; use a small adapter instead of a parallel replacement.
+
+For sprite shaders and VFX, check the owner's licensed local `.unitypackage` library, prior
+projects and Unity's Asset Store cache. Check **Sprite Shaders Ultimate** for uGUI additive light
+(`Additive GUI SSU`) and **Epic Toon FX** (ETFX) for glow, burst and falling-confetti prefabs.
+Confirm the archive version and compatibility with the target game.
+Inspect contents and reuse the smallest compatible subset; verify the render pipeline and uGUI
+or SpriteRenderer support in GameView. Keep proprietary archives and standalone source out of
+public repositories and shared skills. A personal installation can store the licensed archives
+under `library/`; keep that directory local and outside the versioned skill.
 
 The task brief holds a compact receipt: candidate/source, license/asset permission, version,
 `direct reuse` / `adapt` / `reference-only` / `reject`, decision and exact gap. Custom work requires
