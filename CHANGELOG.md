@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.47] - 2026-12-28
+
+- Verify partial UI rerenders and unchanged frames together against a single
+  pinned final index. Fail on stale replacements without falling back to old art.
+
 ## [3.19.46] - 2026-12-28
 
 - Support an explicit per-computer second Unity slot for distinct approved

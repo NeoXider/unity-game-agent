@@ -33,6 +33,28 @@ class ReviewTests(unittest.TestCase):
                          captures=[self.entry])
         (self.folder / "tap.xml").write_text("<test/>")
 
+    def test_partial_preview_corrections_without_copying_or_stale_fallback(self):
+        import hashlib
+        check = runpy.run_path(str(ROOT / "verified-preview.py"))["verify"]
+        patch = self.folder / "fixes"
+        patch.mkdir()
+        updated = patch / self.frame.name
+        updated.write_bytes(b"approved replacement")
+        unchanged = self.folder / "other.png"
+        unchanged.write_bytes(b"unchanged")
+        index = self.folder / "delivered.json"
+        index.write_text(json.dumps({f.name: hashlib.sha256(f.read_bytes()).hexdigest()
+                                     for f in (updated, unchanged)}))
+        key = hashlib.sha256(index.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, "stale"):
+            check(index, key, self.folder, None)
+        self.assertEqual(check(index, key, self.folder, None, patch),
+                         [updated.resolve(), unchanged.resolve()])
+        (patch / unchanged.name).write_bytes(b"wrong replacement")
+        with self.assertRaisesRegex(ValueError, "stale"):
+            check(index, key, self.folder, None, patch)
+        self.assertEqual(check(index, key, self.folder, [updated.name], patch), [updated.resolve()])
+
     def test_action_overlap_even_when_groups_pass(self):
         spec = dict(id="home", controls=["side", "play"], action_targets=["draw", "play"])
         profile = dict(size=[1080, 1920])

@@ -13,7 +13,11 @@ python -B tools/verified-preview.py checks/frames.json verified --index-sha256 $
 if ($LASTEXITCODE) { throw "Preview differs from the checked delivery" }
 ```
 
-Omit --frames to verify the entire delivery. Verify source hashes separately
+Omit --frames to verify the entire delivery. If a partial rerender was delivered
+in a separate folder, add `--corrections correct` and pin the **final combined**
+index. Matching relative names in that directory take priority over the first
+render. A mismatched correction fails even when the older frame matches.
+Use the paths reported with `--frames` for the actual preview. Verify source hashes separately
 when displaying runtime captures. A matching digest verifies identity only.
 
 ## Per-button collisions
