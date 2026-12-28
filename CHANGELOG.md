@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.43] - 2026-12-28
+
+- Resume paged LogicAtlas material transfers across unrelated board revisions.
+  Recheck attachment identity, byte count and hash before confirming a download.
+  Stop on access denial, changed content or an invalid page chain.
+
 ## [3.19.42] - 2026-12-28
 
 - Reduce repeated reads of shared motion references and captures. Request

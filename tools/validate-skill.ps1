@@ -109,6 +109,8 @@ $requiredScripts = @(
     "tools/parallel-production.py",
     "tools/parallel-production.md",
     "tools/test-parallel-production.py",
+    "tools/material_transfer.py",
+    "tools/test-material-transfer.py",
     "tools/production-materials.json",
     "tools/concept-delivery.py",
     "tools/test-concept-delivery.py",

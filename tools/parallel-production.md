@@ -105,6 +105,34 @@ unrelated commits. Every source code change still requires fresh full Unity QA.
   Record the handoff in gf_history. That state only signals availability for integration.
   Never mark the game ready or approved on this basis.
 
+### Receiving a large package
+
+For LogicAtlas MCP use [material_transfer.py](material_transfer.py) from the installed
+skill's tools directory inside the assigned worker's existing client. Pin the source card,
+stored file URL, exact size and SHA-256 from the producer's handoff. Select a fresh private
+staging path in your own scratch. Keep room for two local copies during verification.
+The callback must return the full result of the supported MCP work tool, including
+`ok` and any error status. Do not export credentials, proofs or file bodies to chat.
+
+```python
+from material_transfer import download
+
+receipt = download(lambda name, args: mcp_work.call_tool(context, name, args),
+                   card_id, stored_url, expected_sha256, byte_count, staging_path)
+```
+
+The helper keeps the last page proof in memory. On HTTP 409 it refreshes the card
+index, checks the same URL and label, and retries the interrupted page with the
+server-issued proof. It stops on a missing or ambiguous item, changed bytes,
+permission denial or exhausted retries. Reconcile the original producer card.
+Avoid duplicate uploads, splitting packages for revision conflicts or alternate
+access paths. A failed final receipt can leave a verified file at the chosen path.
+Inspect the receipt status before retrying. Confirm reading separately only after
+actual inspection. Treat archives as untrusted data and check their contents before
+any extraction.
+
+### Integration check
+
 Before final integration run the planner again against current state. Download the actual
 attachments into a fresh staging directory, check who produced them and verify each receipt
 and decision. Use one entry per lane shown in `inputs`. For an externally selected design
