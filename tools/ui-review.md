@@ -122,6 +122,23 @@ Keep the originals until uploaded bytes and both copies of every report are veri
 including any attached file that must be archived or replaced. Recheck live IDs and
 the revision before changes. A question awaiting an owner decision stays pending.
 
+After an authorized transfer, download the resulting images and every changed
+report into separate files under the evidence root. Before removing any original,
+run the same preview with a fresh `--card`, `--task-id` and `--copies downloads.json`.
+Use the following structure with all exact expected image URLs and report IDs:
+
+```json
+{"images":{"/api/doc-images/<digest>.jpg":"downloads/photo.jpg"},
+ "reports":{"document":"downloads/note.md","stored":"downloads/attachment.md"}}
+```
+
+Preserve downloaded bytes, including line endings. Local comparison checks all
+expected IDs, hashes and separate paths. Confirm the download origin and revision
+independently. A missing, stale or edited report blocks retirement. If a redundant
+attached report is retired together with its images, verify the retained replacement
+and its content against each report separately. Recheck all live references.
+The preview remains read-only and cannot confer removal permission.
+
 Check card capacity before uploading optional screenshots and again just before moving the task.
 With the current 50-item limit, use `--atlas-ready --atlas-occupied 43 --atlas-pending 2` when
 `task_work_get` returned 43 attachments and the developer still needs to upload two files.

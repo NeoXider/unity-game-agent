@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.39] - 2026-12-28
+
+- Verify each downloaded report and screenshot against a fresh attachment
+  transfer preview. Reject missing copies, old links, reused originals and
+  changed bytes. The local tool never removes attachments.
+
 ## [3.19.38] - 2026-12-28
 
 - Check rewarded-video limits on the first and repeated attempt and verify

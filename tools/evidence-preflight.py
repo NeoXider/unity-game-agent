@@ -120,23 +120,58 @@ def plan(root, inventory, *, card=None, task_id=None):
             "references": sum(sum(v["references"].values()) for v in mapping.values())}
 
 
+def verify_copies(root, inventory, preview, copies):
+    """Match independently downloaded bytes against the freshly recomputed preview."""
+    root = root.resolve(strict=True)
+    originals = {(root / item["path"]).resolve(strict=True)
+                 for group in ("images", "reports") for item in inventory[group]}
+    expected = {
+        "images": {v["expected_url"]: v["sha256"] for v in preview["mapping"].values()},
+        "reports": {k: v["preview"] for k, v in preview["reports"].items()},
+    }
+    if not isinstance(copies, dict) or copies.keys() != expected.keys():
+        raise ValueError("invalid copies inventory")
+    for group, hashes in expected.items():
+        paths = copies[group]
+        if not isinstance(paths, dict) or paths.keys() != hashes.keys():
+            raise ValueError(f"download inventory mismatch for {group}")
+        for key, digest in hashes.items():
+            path = Path(paths[key])
+            if path.is_absolute() or path.drive or ".." in path.parts:
+                raise ValueError("downloads must stay under the evidence root")
+            target = (root / path).resolve(strict=True)
+            if (root not in target.parents or not target.is_file() or target.stat().st_size > 5 * 1024**2
+                    or any(target.samefile(old) for old in originals)):
+                raise ValueError(f"expected a separate download for {key}")
+            if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+                raise ValueError(f"download differs from preview for {key}")
+    return len(expected["images"]), len(expected["reports"])
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("inventory", type=Path)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--copies", type=Path, help="inventory of downloaded report and image copies")
     parser.add_argument("--card", type=Path, help="fresh task_work_get JSON, or - for stdin")
     parser.add_argument("--task-id", help="expected LogicAtlas card ID for --card")
     args = parser.parse_args()
     try:
-        inventory = json.loads(args.inventory.read_text(encoding="utf-8-sig"), object_pairs_hook=unique)
+        inventory = json.loads(args.inventory.read_bytes(), object_pairs_hook=unique)
         card = None
         if args.card is not None:
             data = sys.stdin.buffer.read() if str(args.card) == "-" else args.card.read_bytes()
-            card = json.loads(data.decode("utf-8-sig"), object_pairs_hook=unique)
+            card = json.loads(data, object_pairs_hook=unique)
             if not isinstance(card, dict) or not args.task_id:
                 raise ValueError("supply --card and --task-id together")
         preview = plan(args.root, inventory, card=card, task_id=args.task_id)
+        if args.copies:
+            if card is None:
+                raise ValueError("use --copies with a fresh --card and --task-id")
+            copies = json.loads(args.copies.read_bytes(), object_pairs_hook=unique)
+            images, reports = verify_copies(args.root, inventory, preview, copies)
+            print(f"Matched local downloads: {images} images and {reports} reports. No deletion authorized.")
         if args.out:
             with args.out.open("x", encoding="utf-8") as output:
                 json.dump(preview, output, ensure_ascii=False, indent=2)

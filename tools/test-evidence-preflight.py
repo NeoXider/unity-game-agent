@@ -1,4 +1,7 @@
 import hashlib
+import json
+import subprocess
+import sys
 from pathlib import Path
 import runpy
 import tempfile
@@ -6,7 +9,8 @@ import unittest
 from PIL import Image
 
 
-plan = runpy.run_path(str(Path(__file__).with_name("evidence-preflight.py")))["plan"]
+tool = runpy.run_path(str(Path(__file__).with_name("evidence-preflight.py")))
+plan = tool["plan"]
 
 
 class TransferTests(unittest.TestCase):
@@ -83,6 +87,55 @@ class TransferTests(unittest.TestCase):
             plan(self.root, self.inventory, card=self.card(), task_id="other")
         with self.assertRaises(ValueError):
             plan(self.root, self.inventory, task_id="card")
+
+    def copies(self):
+        card = self.card()
+        preview = plan(self.root, self.inventory, card=card, task_id="card")
+        new = preview["mapping"][self.url]["expected_url"]
+        (self.root / "download.png").write_bytes((self.root / self.img["name"]).read_bytes())
+        copies = {"images": {new: "download.png"}, "reports": {}}
+        for report in self.inventory["reports"]:
+            key = report["id"]
+            body = (self.root / report["path"]).read_text()
+            copies["reports"][key] = key + "-fresh.md"
+            (self.root / (key + "-fresh.md")).write_bytes(body.replace(self.url, new).encode())
+        return preview, copies
+
+    def test_require_every_download_before_retirement(self):
+        preview, copies = self.copies()
+        verify = tool["verify_copies"]
+        self.assertEqual(verify(self.root, self.inventory, preview, copies), (1, 2))
+        for section in ("images", "reports"):
+            with self.assertRaisesRegex(ValueError, "inventory"):
+                verify(self.root, self.inventory, preview, dict(copies, **{section: {}}))
+        (self.root / "stored-fresh.md").write_bytes((self.root / "stored.md").read_bytes())
+        with self.assertRaisesRegex(ValueError, "stored"):
+            verify(self.root, self.inventory, preview, copies)
+
+    def test_wrong_download_or_original_instead_of_copy(self):
+        preview, copies = self.copies()
+        verify = tool["verify_copies"]
+        url, = copies["images"]
+        for path in ("sample.png", "../file", "download.png"):
+            copies["images"][url] = path
+            (self.root / "download.png").write_bytes(b"bad")
+            with self.assertRaises(ValueError):
+                verify(self.root, self.inventory, preview, copies)
+        self.assertEqual(hashlib.sha256((self.root / "sample.png").read_bytes()).hexdigest(), self.img["sha256"])
+
+    def test_verify_copies_cli_requires_fresh_card(self):
+        _, copies = self.copies()
+        card = self.card()
+        for name, value in (("downloads", copies), ("card", card), ("data", self.inventory)):
+            (self.root / name).write_bytes(json.dumps(value).encode("utf-16"))
+        command = [sys.executable, "-B", str(Path(__file__).with_name("evidence-preflight.py").resolve()),
+                   "data", "--root", ".", "--copies", "downloads"]
+        result = subprocess.run(command, cwd=self.root, capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        result = subprocess.run(command + ["--card", "card", "--task-id", "card"], cwd=self.root,
+                                capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(b"1 images and 2 reports", result.stdout)
 
     def test_raw_link_not_silently_lost(self):
         row = self.inventory["reports"][0]
