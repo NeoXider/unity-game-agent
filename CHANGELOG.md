@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.57] - 2026-12-28
+
+- Check stale status, input and capture overhead through the last visible popup frame.
+
 ## [3.19.56] - 2026-12-28
 
 - Initialize the real locale in isolated UI tests and restore it during cleanup.

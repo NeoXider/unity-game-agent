@@ -572,6 +572,10 @@ remain visible and operable inside the safe area after the update.
 When the same value appears in the HUD and a popup, capture them together at
 the boundary and compare the first rendered frame that reflects the change.
 Check the count labels for zero, one and a plural value in affected locales.
+If the change closes the popup, inspect the entire exit until its last visible
+frame. Retire or refresh stale labels at the boundary, and keep input disabled
+while the outgoing panel is visible. Measure timing with frame events or buffered
+capture. Synchronous image writes during the transition can delay frames.
 
 Route opening and periodic refresh through the same status formatter. Keep
 one-time side effects with opening, including showing or reporting an offer.
