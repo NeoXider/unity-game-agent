@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.34] - 2026-12-28
+
+- Check the first measured GameView frame after switching Simulator profiles.
+  Diagnose stale safe areas before a full run, even when Unity aborted the
+  screenshot. Missing frames still fail. The probe never grants a QA receipt.
+
 ## [3.19.33] - 2026-12-27
 
 - Decode screenshot pixels during the transfer preview. Reject truncated JPEG

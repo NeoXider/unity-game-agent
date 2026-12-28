@@ -102,6 +102,7 @@ $requiredScripts = @(
     "tools/new-feature-docs.ps1",
     "tools/audit-project-structure.ps1",
     "tools/ui-review.py",
+    "tools/viewport-preflight.py",
     "tools/test-ui-review.py",
     "tools/playmode-scope.py",
     "tools/final-review.py",

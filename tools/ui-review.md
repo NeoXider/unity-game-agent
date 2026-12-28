@@ -137,6 +137,28 @@ manifest and XML, the independent XML and audit, and the final signed bundle. Us
 report for grouped screenshots. Remove only authorized superseded files after verifying active
 links and replacements. Review-locked cards must remain intact.
 
+## First frame after switching profiles
+
+A Device Simulator rectangle can persist when the editor returns to GameView.
+After a switch, check the first planned state with a fresh image and its matching
+measurement JSON. Use the reviewed plan key, exact source revision and expected
+profile. For example, with the approved profile and state in the variables below:
+
+```powershell
+python -B "$tools/viewport-preflight.py" review.json $firstPng --profile $profile --state $state --plan-key $uiKey --revision $sha
+if ($LASTEXITCODE -ne 0) { throw "Check the live viewport before continuing" }
+```
+
+Add `--cutout` for a profile with a required inset. For a supplemental run use its
+own plan and key. Record Screen.safeArea and the actual safe root as described below.
+Even on an ordinary screen a reported rectangle beyond the current size indicates a
+stale measurement. Preserve the failed evidence. If the editor retains the previous
+geometry, reset your own view, verify the live project and lease, and capture again
+in a fresh results directory. A fallback to full size cannot prove a cutout. Do not
+change the plan, clamp the evidence or interrupt another operator. If the complete
+suite runs in one command, probe its first available frame for the next retry.
+The probe cannot substitute for any state, profile, Test Runner result or full audit.
+
 ## GameView before an Android build
 
 For full Android acceptance freeze the **complete** plan above, including both targets. Use four

@@ -108,6 +108,9 @@ After a source change, repeat Unity QA before rebuilding. Keep the same full pai
 Check toast, combo and floating score ink against all visible underlying targets, including
 disabled controls and tile faces. Use overlay_guards or --overlay-guards for a frozen plan.
 For cutout support use --cutout-profile [actual inset profile ID] in GameView and final review.
+After switching Simulator profiles or returning to ordinary GameView, check the first
+fresh planned state with tools/viewport-preflight.py before repeating an expensive matrix.
+Never reuse the previous profile's geometry. A failed probe requires a fresh capture.
 Verify Screen.safeArea and the laid-out safe root per frame. Reject a simulator fallback to zero
 insets. Select the same inset profile for independent QA. Pin cutout_profiles in new final plans.
 If no cutout simulator fits the frozen viewports, add a separate --cutout-review with a pinned

@@ -503,6 +503,10 @@ def verify_pairs(profiles):
 
 
 def measured_cutout(case, profile, base):
+    return measured_viewport(case, profile, base, cutout=True)
+
+
+def measured_viewport(case, profile, base, *, cutout):
     """Match the live platform inset and the laid-out safe root to this exact frame."""
     path = (base / required(case, "measurements")).resolve()
     if path != (base / required(case, "image")).with_suffix(".json").resolve():
@@ -519,7 +523,7 @@ def measured_cutout(case, profile, base):
     area = data.get("reportedSafeArea", data.get("safeArea"))
     if not valid_rect(area) or not inside(area, [0, 0, width, height]):
         raise ValueError("platform safe area outside the captured viewport")
-    if max(area[0], area[1], width - area[2], height - area[3]) < 1:
+    if cutout and max(area[0], area[1], width - area[2], height - area[3]) < 1:
         raise ValueError("full viewport cannot demonstrate a cutout")
     if "safeArea" in profile and profile["safeArea"] != area:
         raise ValueError("measured inset differs from the frozen profile")

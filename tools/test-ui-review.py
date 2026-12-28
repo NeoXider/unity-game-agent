@@ -489,6 +489,42 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("shop", result.stdout)
         self.assertNotIn("GameView-Review:", result.stdout)
 
+    def test_viewport_preflight_first_frame_is_not_a_qa_verdict(self):
+        key = self.paired_plan()
+        self.plan["captures"] = []
+        (self.folder / "plan.json").write_text(json.dumps(self.plan))
+        case = dict(state="home", revision=self.plan["revision"], profile="gameview-0",
+                    size=[80, 120], safeArea=[0, 0, 80, 120], safe=[0, 0, 80, 120])
+        def probe(obj, *extra):
+            (self.folder / "home-0.json").write_text(json.dumps(obj))
+            result = self.run_tool("viewport-preflight.py", "plan.json", "home-0.png",
+                                   "--profile", "gameview-0", "--state", "home",
+                                   "--revision", self.plan["revision"], "--plan-key", key, *extra)
+            self.assertNotIn("GameView-Review:", result.stdout)
+            self.assertFalse((self.folder / "plan.gameview.html").exists())
+            return result
+        self.assertEqual(probe(case).returncode, 0)
+        self.assertIn("cannot demonstrate", probe(case, "--cutout").stderr)
+        inset = dict(case, safeArea=[0, 0, 80, 110], safe=[0, 0, 80, 110.001])
+        self.assertEqual(probe(inset, "--cutout").returncode, 0)
+        for override, reason in [
+                ({"safeArea": [0, 102, 1170, 2391]}, "outside the captured viewport"),
+                ({"safe": [0, 0, 80, 117]}, "safe root differs"),
+                ({"safe": None}, "safe root differs"),
+                ({"profile": "gameview-1"}, "profile mismatch"),
+                ({"revision": "stale"}, "revision mismatch"),
+                ({"state": "shop"}, "state mismatch")]:
+            result = probe(dict(case, **override))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(reason, result.stderr)
+        (self.folder / "home-0.png").unlink()
+        stale = dict(case, safeArea=[0, 102, 1170, 2391])
+        self.assertIn("outside the captured viewport", probe(stale).stderr)
+        self.assertNotEqual(probe(case).returncode, 0)
+        self.plan["states"].clear()
+        (self.folder / "plan.json").write_text(json.dumps(self.plan))
+        self.assertIn("empty or changed plan", probe(case).stderr)
+
     def test_measured_cutout_survives_frozen_scope_and_rejects_simulator_fallback(self):
         key = self.paired_plan()
         args = ["--plan-key", key, "--cutout-profile", "gameview-0"]
