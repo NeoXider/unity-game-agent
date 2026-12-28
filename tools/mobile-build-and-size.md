@@ -3,6 +3,29 @@
 Measured on a portrait casual game with 1290×2796 art: **APK 166 MB → 64 MB** from compression and
 atlases alone, no art removed. Do this before the first build handed to the owner.
 
+## After redesign integration
+
+1. Identify the largest shipped assets using the last comparable build artifact and its
+   BuildReport where available. Separate textures, audio, video, engine libraries and player data.
+   Record the baseline SHA, file type and bytes. Use the same build profile, build options,
+   architectures and signing when comparing. Record a candidate size without a savings claim
+   if a comparable baseline is unavailable. Follow existing build authorization.
+2. Tune platform texture resolution and compression to the size seen on supported screens,
+   including alpha and fallback quality. Group co-visible sprites into atlases and verify the
+   packed pages. Review audio, textures for effects, animation, video and meshes where present.
+   Keep source masters and project references. Check whether loose textures, atlas copies, raw
+   designer exports or unused dependencies enter the player through Resources, Addressables or
+   StreamingAssets. Confirm dynamic loads before excluding an asset. Preserve supported devices,
+   scenes, levels, languages and game content.
+3. Before packaging, review the changed screens and effects in GameView on the existing profiles.
+   Check small text and icons, sliced panels, transparent edges, atlas bleed, backgrounds, animation
+   and audio playback. Record the affected checks against the optimized SHA. Preserve the separate
+   final Unity and Android review requirements. Verify that packing does not increase runtime
+   texture residency or create a new performance issue on supported targets.
+4. Report signed build bytes before and after, absolute and percentage change, and the main
+   savings by asset category. Compare the same package type and ABI set. Report a split package
+   separately. Record the final SHA, exact delivered file hash and any quality or size constraints.
+
 ## 1. Measure first
 
 List every texture with its runtime size on the active build target (switch to Android first):

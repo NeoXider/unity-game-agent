@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.57
+  version: 3.19.58
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -14,6 +14,8 @@ During UI and gameplay review, compare [actual button contours](tools/ui-review.
 For popups with live status, verify [a real refresh and the boundary transition](tools/ui-review.md#live-popup-status) in each affected state.
 
 For any screen with progress indicators, inventory and verify **every** track, fill and frame using [progress bar acceptance](tools/progress-review.md), including 0%, small, partial and 100% states. Keep caps and artwork stable across values. Check real pixels before handoff.
+
+After redesign integration, run the [asset size pass](tools/mobile-build-and-size.md#after-redesign-integration) before final GameView review and packaging.
 
 For exclusive Windows editor access, use [bounded slot checks](tools/shared-editor.md#exclusive-runner-preflight) before launching.
 
