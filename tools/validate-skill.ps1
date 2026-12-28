@@ -110,6 +110,8 @@ $requiredScripts = @(
     "tools/verified-preview.py",
     "tools/viewport-preflight.py",
     "tools/motion-parity.py",
+    "tools/pair-order.py",
+    "tools/test-pair-order.py",
     "tools/motion-parity.md",
     "tools/test-motion-parity.py",
     "tools/parallel-production.py",

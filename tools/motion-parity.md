@@ -32,6 +32,39 @@ Preserve the chosen art direction. Do not copy reference artwork, music or names
    origin to their target, including simultaneous impacts. Verify text stability,
    HUD occlusion and cleanup with the existing trajectory and glyph checks.
 
+## Moving pairs and contact order
+
+Review reference gameplay frame by frame at matching states. Record the lift,
+separation if present, acceleration, edge contact, impact and release. Keep both
+faces recognizable. Check ordinary and last pairs, rapid successive inputs,
+multi-layer crossings, edge tiles, automatic completion and interruptions.
+Confirm that simultaneous animations do not lose an earlier pair or double
+the score. Confirm immediate input on newly exposed tiles where specified.
+
+The foreground pair must remain above unrelated stationary faces and their
+occluding shadows. The contact flash and key fragments must also be visible.
+Distinguish intentional background trails from contact accents. Recheck after
+each board rebuild, sibling sort, reparent and canvas transition. Verify that
+neither flying objects nor particles intercept clicks. Keep HUD and modal layers
+clear and examine masks, opacity and occlusion in the recorded frames.
+
+For a single ordered render stack use
+`python -B tools/pair-order.py traces.json --revision $sha`. Provide a JSON object
+with revision, profile names in `profiles`, scenario names in `cases`, and one
+entry in `traces` per combination. Each entry has profile, case and frames.
+Capture consecutive rendered frame numbers in `frame` and phases
+`lift`, `travel`, `contact`, `release` in order. Record `board_max` as the highest
+stationary board draw order (−1 if cleared) and `hud_min` as the first protected
+overlay order. Record the two moving face graphics in `pair` through travel and
+foreground contact graphics in `impact` at contact. Each list item has a stable
+`id`, its measured integer `order` and effective boolean `raycast` flag. Supply
+empty arrays when absent. Release starts after the pair has disappeared.
+
+Use actual rendered ordering after canvas rebuild, not just sibling indices.
+Do not compare local indices across separate canvases. Use resolved composite
+order or record per-pixel overlap tests for separate rendering systems.
+Keep a before/after recording. A passing order trace cannot establish visual quality.
+
 ## Clipping during scene changes
 
 Capture a continuous sequence across every parent or mask change. In particular

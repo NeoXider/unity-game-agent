@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.50] - 2026-12-28
+
+- Check draw order for both flying faces and contact accents across moving-pair
+  phases. Require visible contour and animation checks in the review prompt.
+
 ## [3.19.49] - 2026-12-28
 
 - Compare measured button corners across a style family and require continuous

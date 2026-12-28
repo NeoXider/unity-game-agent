@@ -92,6 +92,7 @@ Read tools/motion-parity.md. Freeze a separate motion inventory and compare real
 actors, board interactions, transitions and rewards to their references. Whole-sprite transforms
 are insufficient for character poses. Treat weaker or missing motion as an unresolved finding. Keep the rules and selected art direction.
 Freeze the states, actions, profiles and languages from the UI inventory before capturing.
+Compare visible button corner profiles across all panels. Inspect pair removal, impact, foreground order, masks and reparenting through the entire motion per tools/motion-parity.md.
 Check every progress indicator per tools/progress-review.md. Inspect real crops at all fractions and sizes, including fill-to-track alignment and sliced corners.
 Run tools/ui-review.py review.json --redesign. Inspect every original at 100% and compare all sizes.
 For paired Android delivery, begin with --redesign --gameview-only --plan-key [UI digest].
