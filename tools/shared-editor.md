@@ -31,6 +31,25 @@ observation blocked without launching PowerShell. The counters `samples` and
 memory and the final observation always require fresh full probes. Missing psutil
 falls back to the original checks without installing anything.
 
+### Two slots on an approved Windows computer
+
+With explicit owner approval, the operator can place a local
+`%LOCALAPPDATA%/LogicAtlas/unity-slots.json` outside the repository. Example:
+
+```json
+{"computer":"BUILD-PC","limit":2,"targets":["D:/Games/Example"]}
+```
+
+Run the preflight from the exact game root. Only a listed target on the named
+computer can share with one identifiable Unity process for a different project.
+Import workers count with their live parent only if the project path also matches.
+Unknown processes, detached workers, the same project and two existing editors
+block the second start. All other machines default to exclusive mode. Remove
+the local settings file to revert. The observation does not grant a lease.
+Recheck the board reservation and process count before launch. Never share an
+editor between operators or start a second copy of the same project. Keep the
+existing minimum memory and stability windows. Do not stop unrelated builds.
+
 A 280-second silent wait can exhaust a five-minute runner budget with process startup and
 scheduler latency. Use at most 120 seconds per observation and reduce this further under
 shorter runner budgets. Do not stack waits inside another long-running command.

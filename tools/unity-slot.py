@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import time
@@ -13,12 +14,63 @@ $ErrorActionPreference='Stop'
 $editors=@(Get-CimInstance Win32_Process -Filter "Name='Unity.exe'" | ForEach-Object {
   $line=$_.CommandLine
   $kind=if(-not $line){'unknown'}elseif($line -match 'AssetImportWorker'){'import'}elseif($line -match '-batchmode'){'batch'}else{'interactive'}
-  [pscustomobject]@{pid=$_.ProcessId;kind=$kind}
+  $project=$null
+  if ($line -match '(?:^|\s)"?-projectPath"?\s+(?:"([^"]+)"|(\S+))') {
+    $project=if ($Matches[1]) {$Matches[1]} else {$Matches[2]}
+  }
+  [pscustomobject]@{pid=$_.ProcessId;kind=$kind;parent=$_.ParentProcessId;project=$project}
 })
 $m=Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory
 if(!$m -or $null -eq $m.AvailableMBytes -or !$m.CommitLimit -or !$m.CommittedBytes){throw 'memory data unavailable'}
 [pscustomobject]@{unity=$editors;ram_mib=[int]$m.AvailableMBytes;commit_mib=[int][Math]::Floor(($m.CommitLimit-$m.CommittedBytes)/1MB)} | ConvertTo-Json -Compress
 """
+
+
+def local_policy():
+    """Only explicit machine and target matches can opt into a second editor."""
+    local = os.environ.get("LOCALAPPDATA")
+    if not local or not os.environ.get("COMPUTERNAME"):
+        return None
+    path = Path(local) / "LogicAtlas" / "unity-slots.json"
+    if not path.is_file():
+        return None
+    policy = json.loads(path.read_text(encoding="utf-8-sig"))
+    target = Path.cwd().resolve()
+    if (policy.get("computer") != os.environ["COMPUTERNAME"]
+            or policy.get("limit") != 2 or not isinstance(policy.get("targets"), list)
+            or not (target / "ProjectSettings" / "ProjectVersion.txt").is_file()):
+        return None
+    for allowed in policy["targets"]:
+        if isinstance(allowed, str) and Path(allowed).is_absolute() and Path(allowed).resolve() == target:
+            return target
+    return None
+
+
+def second_slot(entries, target):
+    if target is None or not entries:
+        return False
+    roots = [r for r in entries if r.get("kind") in ("batch", "interactive")]
+    if len(roots) != 1:
+        return False
+    root = roots[0]
+    pid = root.get("pid")
+    if type(pid) is not int or pid <= 0:
+        return False
+    try:
+        for entry in entries:
+            if entry is not root and (entry.get("kind") != "import" or entry.get("parent") != pid):
+                return False
+            project = entry.get("project")
+            if not project or not Path(project).is_absolute():
+                return False
+            if entry is root:
+                continue
+            if not os.path.samefile(project, root["project"]):
+                return False
+        return (Path(root["project"], "ProjectSettings", "ProjectVersion.txt").is_file()
+                and not os.path.samefile(root["project"], target))
+    except (OSError, KeyError, TypeError, ValueError):
+        return False
 
 
 def snapshot():
@@ -28,14 +80,19 @@ def snapshot():
                             capture_output=True, timeout=12, creationflags=subprocess.CREATE_NO_WINDOW)
     if result.returncode:
         raise RuntimeError("Windows could not verify Unity processes and memory")
-    return json.loads(result.stdout)
+    data = json.loads(result.stdout)
+    if second_slot(data["unity"], local_policy()):
+        data["second_slot"] = True
+    for row in data["unity"]:
+        row.pop("project", None)
+    return data
 
 
 def blockers(data, minimum):
     if not isinstance(data.get("unity"), list) or any(type(data.get(k)) is not int for k in ("ram_mib", "commit_mib")):
         raise ValueError("incomplete runner observation")
     reasons = []
-    if data["unity"]:
+    if data["unity"] and data.get("second_slot") is not True:
         reasons.append("unity_present")
     for field in ("ram_mib", "commit_mib"):
         if data[field] < minimum:
@@ -71,7 +128,7 @@ def observe(seconds, minimum, read=snapshot, clock=time.monotonic, sleep=time.sl
     clear_since = None
     samples = busy_rechecks = 0
     previous = []
-    if still_busy is None and read is snapshot:
+    if still_busy is None and read is snapshot and local_policy() is None:
         still_busy = unity_still_present
     while True:
         remaining = seconds - (clock() - start)
@@ -85,7 +142,7 @@ def observe(seconds, minimum, read=snapshot, clock=time.monotonic, sleep=time.sl
         reasons = blockers(data, minimum)
         elapsed = clock() - start
         samples += 1
-        previous = data["unity"]
+        previous = [] if data.get("second_slot") else data["unity"]
         if reasons:
             clear_since = None
         elif clear_since is None:

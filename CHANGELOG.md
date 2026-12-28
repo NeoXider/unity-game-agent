@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.46] - 2026-12-28
+
+- Support an explicit per-computer second Unity slot for distinct approved
+  projects. Match known import workers to their parent, fail closed for an
+  unknown editor and preserve memory, stability and lease checks.
+
 ## [3.19.45] - 2026-12-28
 
 - Verify shared preview images against the exact index in the delivered package.

@@ -11,6 +11,45 @@ busy = dict(idle, unity=[{"pid": 42, "kind": "interactive"}])
 
 
 class SlotTests(unittest.TestCase):
+    def test_scoped_second_slot(self):
+        import tempfile
+        import os
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            game, build = workspace / "game", workspace / "build"
+            for project in (game, build):
+                (project / "ProjectSettings").mkdir(parents=True)
+                (project / "ProjectSettings" / "ProjectVersion.txt").touch()
+            folder = workspace / "LogicAtlas"
+            folder.mkdir()
+            settings = folder / "unity-slots.json"
+            with patch.dict(os.environ, LOCALAPPDATA=tmp, COMPUTERNAME="DESK"), patch.object(Path, "cwd", return_value=game):
+                self.assertIsNone(probe["local_policy"]())
+                for machine, target in [("OTHER", game), ("DESK", build), ("DESK", game)]:
+                    settings.write_text(json.dumps(dict(computer=machine, limit=2, targets=[str(target)])))
+                    self.assertEqual(probe["local_policy"](), game.resolve() if machine=="DESK" and target==game else None)
+            allowed = probe["second_slot"]
+            editor = dict(pid=77, project=str(build), kind="batch")
+            child = dict(pid=79, parent=77, project=str(build), kind="import")
+            self.assertTrue(allowed([child, editor], game))
+            self.assertTrue(allowed([dict(editor, kind="interactive")], game))
+            self.assertFalse(allowed([editor], None))
+            self.assertFalse(allowed([editor], build))
+            for bad in ([child], [editor, dict(child, parent=88)], [editor, dict(child, project=str(game))],
+                        [editor, dict(editor, pid=80)], [dict(editor, kind="unknown")],
+                        [dict(editor, project=None)], [dict(editor, project="relative")]):
+                self.assertFalse(allowed(bad, game))
+
+    def test_second_slot_does_not_skip_memory_or_stability(self):
+        permitted = dict(busy, second_slot=True)
+        self.assertIn("low_commit_mib", probe["blockers"](dict(permitted, commit_mib=42), 4096))
+        waits = []
+        seq = iter([permitted, busy, permitted, permitted, permitted])
+        result = probe["observe"](60, 4096, lambda: next(seq), lambda: sum(waits), waits.append,
+                                  stable_seconds=30)
+        self.assertEqual((result["status"], result["elapsed_s"]), ("recheck_lease", 60))
+
     def test_partial_or_unknown(self):
         for value in (None, {}, dict(idle, commit_mib=None), dict(idle, unity=None)):
             with self.assertRaises((ValueError, AttributeError)):
