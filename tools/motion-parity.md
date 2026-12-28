@@ -1,0 +1,82 @@
+# Reference motion and visual acceptance
+
+Use this check alongside the full GameView and device matrices. A working button,
+a passing layout audit and a particle count do not establish animation quality.
+Every in-scope interaction must read at least as well as the reference in motion.
+Preserve the chosen art direction. Do not copy reference artwork, music or names.
+
+## Capture and compare
+
+1. Read the current specification, owner corrections and GDD. Pin the source build.
+   Collect reference clips and frame sequences at the same state and scale. For a
+   source timeline, inspect the authored poses, event keys and attachment changes
+   together with observed gameplay. A last key time is not a measured runtime duration.
+   A still alone cannot prove movement. Missing reference evidence stays open.
+2. Freeze the event inventory per character, opponent, board action, transition and
+   applicable profile before fixes. Record the expected response, timing window,
+   interaction constraints, cue, contact, recovery and subsequent input. Respect the
+   specification over an incompatible source behavior. Do not expand an approved
+   scope merely because the source has additional features.
+3. Record the integrated game at actual speed. Inspect the complete event and slow
+   playback. Compare onset, anticipation, peak, reaction and return to control. Verify
+   damage, score, input and sound are synchronized. Exercise interruption, repeated
+   taps, pause, recovery and lower frame rates. Reject missing or weaker feedback,
+   obscured UI, artifacts and stalled input. Fix the source and repeat the same cases.
+4. For actors compare articulation, eye and body movement, a seamless idle loop,
+   attack, impact, defeat, victory and specials. A static portrait translated, rotated,
+   recolored or stretched is insufficient. Verify reactions on the correct side.
+   Brief shader flashes respect the sprite alpha and restore on interruption.
+5. For a board check successful and invalid moves, removal, falling, landing,
+   chains, creation and activation of specials, rare combinations, character triggers
+   and goal completion. Check VFX on the actual playfield. Trace effects from their
+   origin to their target, including simultaneous impacts. Verify text stability,
+   HUD occlusion and cleanup with the existing trajectory and glyph checks.
+
+## Reproducible evidence
+
+Prepare a separate JSON plan in the task's evidence folder. Link each reference
+to the exact clip or original timeline file using SHA-256. Include hero, event
+and profile in the ID when they differ. Example fields for one entry:
+
+```json
+{"events":[{"id":"hero.hit.phone","kind":"actor","scenario":"Rival lands one hit",
+"reference":"Reference recording, 00:04 to 00:05","reference_sha256":"<64 lowercase hex>",
+"expected":"Head recoils on impact and returns to idle. HP changes once."}]}
+```
+
+Kinds are actor, board, interface and effect. Save the frozen digest outside the
+editable result. For each event, capture a short independent game video trimmed
+to the interaction. The sampled times are seconds into that excerpt, at least
+one 30 Hz sample apart, within 30 seconds. Use three ordered samples at onset,
+peak and recovery. Supply the reference file and the game clip as paths relative
+to the report. Record timing, readability, feedback and overall comparison as
+equal, better, worse or unknown with a concrete written observation. Example:
+
+```json
+{"revision":"<full commit>","plan":"<frozen digest>","author":"<developer ID>",
+"reviewer":"<different reviewer ID>","events":[{"id":"hero.hit.phone",
+"reference_evidence":"original.mp4","clip":"capture.mp4","seconds":[0.1,0.3,0.7],
+"points":[[[0,0],[100,0],[30,80],[25,30]],[[0,0],[100,0],[30,80],[48,25]],[[0,0],[100,0],[30,80],[25,30]]],
+"timing":"equal","readability":"better","feedback":"equal","comparison":"equal",
+"observations":"First contact at 0.30 s. Head tilts back and settles before the next turn."}]}
+```
+
+For actor rows replace example points with measured screen coordinates of the
+same four named anatomical landmarks in each sample. Document the names in
+observations. Choose three non-collinear anchors and a fourth point on the moving
+part. Use authored bones or pixel measurements and inspect overlays manually.
+The check rejects a fourth point that never moves relative to its three anchors
+beyond a 0.01 normalized tolerance. If the test is inconclusive, inspect the
+movement and supply more appropriate measured landmarks. Never fabricate points.
+
+```powershell
+python -B tools/motion-parity.py plan.json --freeze
+python -B tools/motion-parity.py plan.json --plan-key $key --revision $sha --report results.json
+if ($LASTEXITCODE) { throw "Review missing or weaker animation evidence" }
+```
+
+The check requires local FFmpeg for videos. Exit 1 flags event issues. Exit 2
+means invalid scope or report. It checks files, sample changes and attestations,
+not artistic merit. Camera motion can change pixels. Verify provenance, actual
+reviewer independence and style manually. Never promote a successful local check
+to a QA verdict. The independent reviewer records the decision in LogicAtlas.

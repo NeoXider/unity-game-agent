@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.41] - 2026-12-28
+
+- Prepare original animated poses and board effects in a dedicated LogicAtlas
+  task alongside presentation. Verify paired motion evidence, reference hashes,
+  phase timing and actor articulation independently of the layout audit.
+
 ## [3.19.40] - 2026-12-28
 
 - Separate chat overhead, assigned tasks and unknown attribution in per-card

@@ -11,6 +11,7 @@ LANES = {
     "design": ("gf:concepts", "rd_plan", ("screens", "style")),
     "music": ("gf:music", "doing", ("mood", "music")),
     "sfx": ("gf:sfx", "doing", ("events", "sound")),
+    "motion": ("gf:animation", "doing", ("events", "motion_reference", "selection")),
     "ui": ("gf:ui-kit", "doing", ("screens", "events", "interface", "selection")),
 }
 HOLDS = {"blocked", "manual", "paused", "awaiting-decision"}
@@ -103,6 +104,7 @@ def plan(snapshot, brief):
     lanes = list(LANES)
     if stage in ("gdd_work", "gf_tz"):
         lanes.remove("ui")
+        lanes.remove("motion")
     else:
         required(brief, "approved_spec")
     selection = None
@@ -137,7 +139,7 @@ def plan(snapshot, brief):
                 pending[lane] = "scope changed; reconcile existing output"
             continue
         data = {field: required(brief, field) for field in ("loop", *fields) if field != "selection"}
-        if lane == "ui":
+        if lane in ("ui", "motion"):
             data["approved_spec"] = required(brief, "approved_spec")
             data["selection"] = selection or "Без финального оформления"
             if selection:

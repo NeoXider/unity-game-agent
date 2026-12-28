@@ -221,6 +221,13 @@ and check that the expected suites ran. A green process exit with zero discovere
 coverage defect. Check package resolution, assembly definitions and discoverability, then rerun.
 Keep failed, skipped or inconclusive tests open. A standalone engine simulation is separate evidence.
 
+## Animation evidence
+
+Check every applicable movement against [reference motion](motion-parity.md)
+before the Unity verdict and again on the final device version. Include a distinct
+record for every actor and board interaction in scope. Layout checks alone do not
+establish movement quality. Keep missing or inferior events open.
+
 ## Rewarded video boundaries in Play Mode
 
 When the specification says **zero blocks all plays** and defines an offer event

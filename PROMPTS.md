@@ -85,7 +85,10 @@ Keep the evidence and report on this card, then hand off for human selection. No
 ## Redesign and verify every screen
 
 ```
-Apply [approved concept] to [scope] with $unity-game-agent. Keep the rules and selected art direction.
+Apply [approved concept] to [scope] with $unity-game-agent.
+Read tools/motion-parity.md. Freeze a separate motion inventory and compare real clips of
+actors, board interactions, transitions and rewards to their references. Whole-sprite transforms
+are insufficient for character poses. Treat weaker or missing motion as an unresolved finding. Keep the rules and selected art direction.
 Freeze the states, actions, profiles and languages from the UI inventory before capturing.
 Run tools/ui-review.py review.json --redesign. Inspect every original at 100% and compare all sizes.
 For paired Android delivery, begin with --redesign --gameview-only --plan-key [UI digest].

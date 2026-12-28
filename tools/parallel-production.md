@@ -53,6 +53,7 @@ illustrative. Use the actual IDs and complete commit.
   "events": "select, invalid, pair, streak, win, reward",
   "sound": "Short clean taps and success accents. Limit rapid repeats.",
   "approved_spec": "approved TZ revision and link, required for development",
+  "motion_reference": "GDD clips and timeline links, roster, expected timing and limits",
   "interface": "BoardState, ScoreChanged(int), PairRemoved(ids), time, error and empty states"
 }
 ```
@@ -90,6 +91,11 @@ unrelated commits. Every source code change still requires fresh full Unity QA.
   source provenance, duration, level, loop or one-shot, overlap, transitions and playback
   checks. Respect project-specific authorized providers. Record a capability blocker when
   unavailable. Never substitute unlicensed or placeholder sound.
+- The animation worker studies the source motion and timing, establishes a per-event
+  parity plan and delivers pose and effect assets plus a tested playback contract.
+  Before style approval, prepare movement specifications and review fixtures only.
+  After integration follow the [motion comparison](motion-parity.md) procedure on
+  actual recordings. A preview is not a runtime test.
 - The UI worker supplies layouts, view code, event bindings and test fixtures against a stable
   interface. Without a selected style, implement the neutral presentation contract only.
   The mechanics owner supplies domain code and tests. Only the integrator applies changes

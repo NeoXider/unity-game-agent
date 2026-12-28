@@ -18,7 +18,7 @@ class Production(unittest.TestCase):
         self.board = dict(rev="v1", detail="full", next_cursor=None, tasks=[self.game, self.producer])
         self.brief = dict(game="g", source="s", revision="a"*40, mode="active",
                           loop="pair", mood="calm", music="lobby", sound="quiet", events="win",
-                          screens="home, board", style="night", approved_spec="TZ v2", interface="onWin(points)")
+                          screens="home, board", style="night", motion_reference="GDD/video", approved_spec="TZ v2", interface="onWin(points)")
 
     def get(self):
         return plan(self.board, self.brief)
@@ -34,7 +34,7 @@ class Production(unittest.TestCase):
         node = api["read"](api["TEMPLATE"])
         self.assertNotIn("rd_approval", node["workflow"]["columns"])
         self.assertNotIn("rd_work", node["workflow"]["columns"])
-        self.assertEqual(len(node["children"]), 4)
+        self.assertEqual(len(node["children"]), 5)
         design, *lanes = node["children"]
         self.assertEqual(design["stage"], "project_work")
         self.assertEqual(design["workflow"]["columns"][:3], ["project_todo", "rd_plan", "rd_approval"])
@@ -57,7 +57,7 @@ class Production(unittest.TestCase):
         self.assertIsNone(self.get()["batch"])
         self.producer["column"] = "doing"
         later = self.get()["batch"]["actions"]
-        self.assertEqual([a["ref"] for a in later], ["ui"])
+        self.assertEqual([a["ref"] for a in later], ["motion", "ui"])
         self.assertIn("Без финального оформления", later[0]["document"])
 
     def test_prepared_tasks_activate_without_duplication(self):
@@ -105,8 +105,20 @@ class Production(unittest.TestCase):
         self.board["tasks"][-1].update(column="doing", labels=delta[0]["labels"])
         self.assertIsNone(self.get()["batch"])
         self.brief["events"] = "new reward"
-        self.assertEqual(set(self.get()["reconcile"]), {"ui", "sfx"})
+        self.assertEqual(set(self.get()["reconcile"]), {"ui", "sfx", "motion"})
         self.assertIsNone(self.get()["batch"])
+
+    def test_motion_needs_reference_and_cannot_trigger_another_wave(self):
+        self.producer["column"] = "doing"
+        with self.assertRaisesRegex(ValueError, "motion_reference"):
+            plan(self.board, dict(self.brief, motion_reference=""))
+        self.simulate()
+        self.assertIsNone(self.get()["batch"])
+        self.brief["motion_reference"] = "recording from the latest build"
+        self.assertIn("motion", self.get()["reconcile"])
+        self.assertNotIn("ui", self.get()["reconcile"])
+        with self.assertRaisesRegex(ValueError, "another wave"):
+            plan(self.board, dict(self.brief, source="motion"))
 
     def test_block_invalid_input_and_recursion(self):
         for delta in [dict(mode="paused"), dict(mode="answer_only"), dict(revision="short"),

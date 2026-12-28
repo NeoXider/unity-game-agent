@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.40
+  version: 3.19.41
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -37,6 +37,8 @@ Inspect [sprite edges and stationary reward text](tools/ui-review.md#edge-and-te
 Use `--compact` for repeated console diagnostics. Retain all measured evidence for QA.
 Keep ordinary UI-only and build-only tasks scoped.
 
+For each game with reference footage compare the actual [motion and effects](tools/motion-parity.md)
+event by event. Do not accept weaker motion, static substitutes or unsupported visual verdicts.
 When LogicAtlas enables early game work, follow [parallel production](tools/parallel-production.md).
 Prepare concepts and audio during GDD review. Split UI and mechanics at the approved interface.
 Keep one integration owner and preserve the independent Unity gate.
