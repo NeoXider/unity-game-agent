@@ -557,6 +557,22 @@ using event timing and visual review. This test supplements the normal full moti
 Use `--compact` with ui-review.py to group repeated findings on stdout. Open the full HTML
 report for each state and exact coordinates. Both modes have the same verdict and coverage.
 
+## Live popup status
+
+For an open popup with a clock or changing count, capture its opening state,
+its state after a real update and the value crossing a boundary. Check ordinary
+and empty variants, such as Hearts and Out of Lives. Count visible timer labels
+and verify that the previous value disappears. Verify the message and action
+remain visible and operable inside the safe area after the update.
+
+Route opening and periodic refresh through the same status formatter. Keep
+one-time side effects with opening, including showing or reporting an offer.
+Assert that an ordinary refresh leaves those side effects unchanged. Use
+fresh GameView frames and a focused regression on the changed popup states.
+Keep earlier evidence tied to its source revision and select related
+regressions based on the change. For a clock-only change, include both popup
+variants and the expiry transition. Preserve the separate full release gate.
+
 ## Transient UI and protected content
 
 Check overlay placement against visible content underneath, even while a popup disables

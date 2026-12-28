@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.54] - 2026-12-28
+
+- Verify live popup refresh, expiry transitions and one-time offer effects.
+
 ## [3.19.53] - 2026-12-28
 
 - Check full-screen modal dimming across cutout boundaries with matched GameView captures.
