@@ -122,6 +122,7 @@ def run_delta(page, task_id, after_id):
     if type(total) is not int or total < 0 or total > len(rows) or len(rows) >= 200:
         raise ValueError("possibly incomplete run window, narrow it without advancing the cursor")
     selected = {}
+    chat_ids, task_ids = set(), set()
     stale = 0
     for row in rows:
         number, ended = row["id"], row["ended"]
@@ -144,8 +145,28 @@ def run_delta(page, task_id, after_id):
                     duration_s=duration, fresh=counts[0], cached=counts[1], output=counts[2])
         if selected.setdefault(number, item) != item:
             raise ValueError(f"conflicting metrics for run {number}")
+        # A linked chat carries the queried task ID too. Keep this expense,
+        # but never present it as time spent implementing or testing the game.
+        if row.get("via") == "chat" or row.get("kind") == "chat_unread":
+            chat_ids.add(number)
+        if row.get("kind") == "task_assigned":
+            task_ids.add(number)
+    groups = {}
+    new_runs = []
+    for number in sorted(selected):
+        item = selected[number]
+        source = "chat" if number in chat_ids else "task" if number in task_ids else "unknown"
+        item["source"] = source
+        new_runs.append(item)
+        totals = groups.setdefault(source, dict(runs=0, duration_s=0, fresh=0, cached=0, output=0))
+        totals["runs"] += 1
+        for key in ("duration_s", "fresh", "cached", "output"):
+            if totals[key] is None or item[key] is None:
+                totals[key] = None
+            else:
+                totals[key] += item[key]
     return dict(last_id=max(selected, default=after_id), excluded_before_since=stale,
-                new_runs=[selected[n] for n in sorted(selected)])
+                new_runs=new_runs, by_source=groups)
 
 
 def slot_summary(lines):

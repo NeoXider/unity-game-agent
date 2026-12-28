@@ -167,6 +167,8 @@ For repeated Unity waits use qa-cycles.py --slot-log on the local session. Repor
 the compact totals. Separate idle observations from actual gameplay progress.
 For cost deltas use --runs with --task-id and --after-id. Enforce both the time window
 and the stored run cursor before counting linked chat rows. Keep missing metrics unknown.
+Preserve kind and via in agent_runs. Track by_source.chat separately from task work.
+Do not treat a chat summary as a QA run or a measured delivery.
 Record elapsed time, return types, counted rechecks and sample sizes outside the generated
 statistics. Compare equivalent deliveries and report insufficient evidence explicitly.
 When zero disables a rewarded placement and analytics require an impression on appearance,

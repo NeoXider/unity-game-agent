@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.40] - 2026-12-28
+
+- Separate chat overhead, assigned tasks and unknown attribution in per-card
+  run deltas. Preserve incomplete totals as unknown and count each run once.
+
 ## [3.19.39] - 2026-12-28
 
 - Verify each downloaded report and screenshot against a fresh attachment

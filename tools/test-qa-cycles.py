@@ -57,6 +57,32 @@ class RunWindowTests(unittest.TestCase):
         self.assertIsNone(a["fresh"])
         self.assertEqual((b["fresh"], b["cached"], b["output"]), (0, 99, 14))
 
+    def test_chat_costs_are_separate_from_card_work(self):
+        chat = dict(self.row, id=380, job_id=1749, kind="chat_unread", via="chat", duration_s=369.758,
+                    tokens=dict(input_tokens=107113, cached_tokens=3040573, output_tokens=8686))
+        task = dict(self.row, id=378, kind="task_assigned", duration_s=5220.751)
+        self.page["runs"] = [chat, task, dict(chat), self.row]
+        result = self.delta()
+        self.assertEqual(result["last_id"], 380)
+        self.assertEqual([r["source"] for r in result["new_runs"]], ["unknown", "task", "chat"])
+        self.assertEqual(result["new_runs"][-1]["fresh"], 107113)
+        self.assertIsNone(result["new_runs"][1]["fresh"])
+        self.assertEqual(result["by_source"]["task"]["duration_s"], 5220.751)
+        self.assertEqual(result["by_source"]["chat"]["cached"], 3040573)
+        self.assertEqual(result["by_source"]["chat"]["runs"], 1)
+        self.assertIsNone(result["by_source"]["unknown"]["duration_s"])
+
+    def test_incomplete_counters_and_duplicate_attribution_are_order_independent(self):
+        rows = [self.row, dict(self.row, via="chat"),
+                dict(self.row, id=381, kind="chat_unread", tokens=dict(input_tokens=10))]
+        self.page["runs"] = rows
+        first = self.delta()
+        rows.reverse()
+        self.assertEqual(first, self.delta())
+        self.assertEqual(first["by_source"]["chat"]["runs"], 2)
+        self.assertIsNone(first["by_source"]["chat"]["fresh"])
+        self.assertNotIn("task", first["by_source"])
+
     def test_wrong_card_partial_and_conflicts(self):
         with self.assertRaises(ValueError):
             tool["run_delta"](self.page, "another", 360)

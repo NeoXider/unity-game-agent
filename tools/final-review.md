@@ -139,6 +139,14 @@ and limit 200. Process its data object before sending results to a model:
 python -B "$tools/qa-cycles.py" --runs runs.json --task-id $taskId --after-id $lastId
 ```
 
+Pass through both `kind` and `via` from agent_runs, even when reducing the payload.
+A row returned with a matching task ID can come from an indirect chat link.
+Use `by_source` to separate task assignments, linked chats and unclassified work.
+A chat ID takes precedence if the same run is repeated with incomplete metadata.
+Missing samples do not produce a group. Missing values keep the corresponding
+group totals unknown. Do not equate task time with a verified result. Check the
+verdict and coverage independently, and compare only similar work.
+
 Use a durable per-task cursor and include the previous scan interval for clock skew.
 Count IDs once, including separate attempts on one job. Deduplicate IDs again when
 combining tasks touched by the same chat. A linked chat may be older than the requested
