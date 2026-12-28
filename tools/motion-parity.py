@@ -1,5 +1,6 @@
 """Audit event-by-event motion comparisons. Never launches Unity or grants a QA verdict."""
 import argparse
+from functools import lru_cache
 import hashlib
 import json
 import math
@@ -70,22 +71,65 @@ def articulation(samples):
         raise ValueError("no demonstrated change of pose beyond a whole-sprite transform")
 
 
-def clip_frames(path, times):
+def frame_hashes(path):
     """Decode a short silent visual excerpt. Do not retain frame contents."""
     if not path.is_file() or path.suffix.lower() not in (".mp4", ".mov", ".webm", ".mkv"):
         raise ValueError("missing playable clip")
     cmd = ["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
            "-threads", "1", "-filter_threads", "1", "-t", "30", "-i", str(path.resolve()),
            "-map", "0:v:0", "-an", "-sn", "-dn", "-vf", "fps=30,scale=160:160:flags=area",
-           "-frames:v", "900", "-threads", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]
+           "-frames:v", "900", "-threads", "1", "-pix_fmt", "rgb24", "-c:v", "rawvideo",
+           "-f", "framehash", "-hash", "sha256", "-"]
     result = subprocess.run(cmd, capture_output=True, timeout=60, check=True)
-    pixels = result.stdout
-    stride = 160*160*3
-    indices = [round(x*30) for x in times]
-    if (result.stderr or len(pixels) % stride or indices[-1] >= len(pixels)//stride
-            or len(set(indices)) != 3):
-        raise ValueError("invalid or missing sampled video phases")
-    return [hashlib.sha256(pixels[i*stride:(i+1)*stride]).hexdigest() for i in indices]
+    hashes = []
+    for line in result.stdout.decode("ascii").splitlines():
+        if line.startswith("#"):
+            continue
+        parts = [field.strip() for field in line.split(",")]
+        if (len(parts) != 6 or parts[0] != "0" or parts[4] != "76800"
+                or not re.fullmatch("[0-9a-f]{64}", parts[5])):
+            raise ValueError("invalid video frame digest")
+        hashes.append(parts[5])
+    if result.stderr or not hashes:
+        raise ValueError("missing or undecodable frames")
+    return tuple(hashes)
+
+
+def cached_file(reader, limit):
+    """Bound reuse to one audit. A changing input invalidates the evidence."""
+    def stamp(path):
+        info = path.stat()
+        return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+    @lru_cache(maxsize=limit)
+    def load(path, version):
+        result = reader(path)
+        if stamp(path) != version:
+            raise ValueError("motion evidence changed during read")
+        return result
+
+    seen = {}
+
+    def fetch(path):
+        version = stamp(path)
+        if seen.setdefault(path, version) != version:
+            raise ValueError("motion evidence changed during audit")
+        return load(path, version)
+
+    return fetch
+
+
+def sample_frames(read_hashes):
+    def sample(path, times):
+        indices = [round(x*30) for x in times]
+        hashes = read_hashes(path)
+        if indices[-1] >= len(hashes) or len(set(indices)) != 3:
+            raise ValueError("invalid or missing sampled video phases")
+        return [hashes[i] for i in indices]
+    return sample
+
+
+clip_frames = sample_frames(frame_hashes)
 
 
 def file_hash(path):
@@ -96,13 +140,13 @@ def file_hash(path):
     return digest.hexdigest()
 
 
-def check_pair(row, spec, base, decode):
+def check_pair(row, spec, base, decode, digest):
     for key in ("timing", "readability", "feedback", "comparison"):
         if row.get(key) not in ("equal", "better"):
             raise ValueError(f"{key} is missing, unverified or worse")
     required(row, "observations")
     reference = base / required(row, "reference_evidence")
-    if not reference.is_file() or not reference.stat().st_size or file_hash(reference) != spec["reference_sha256"]:
+    if not reference.is_file() or not reference.stat().st_size or digest(reference) != spec["reference_sha256"]:
         raise ValueError("missing or changed reference evidence")
     times = row["seconds"]
     if (not isinstance(times, list) or len(times) != 3
@@ -110,7 +154,7 @@ def check_pair(row, spec, base, decode):
             or not 0 <= times[0] < times[1] < times[2] < 30):
         raise ValueError("need ordered onset, peak and recovery times under 30 seconds")
     clip = base / required(row, "clip")
-    if not clip.is_file() or not clip.stat().st_size or file_hash(clip) == spec["reference_sha256"]:
+    if not clip.is_file() or not clip.stat().st_size or digest(clip) == spec["reference_sha256"]:
         raise ValueError("missing capture or copy of reference")
     frames = decode(clip, times)
     if len(frames) != 3 or len(set(frames)) < 2:
@@ -119,7 +163,7 @@ def check_pair(row, spec, base, decode):
         articulation(row.get("points", []))
 
 
-def audit(plan, report, key, revision, base, decode=clip_frames):
+def audit(plan, report, key, revision, base, decode=None):
     if key != freeze(plan) or report.get("plan") != key:
         raise ValueError("changed event plan")
     if not re.fullmatch("[0-9a-f]{40}", revision) or report.get("revision") != revision:
@@ -130,10 +174,13 @@ def audit(plan, report, key, revision, base, decode=clip_frames):
     actual = cases(report["events"])
     if expected.keys() != actual.keys():
         raise ValueError("event inventory differs from plan")
+    digest = cached_file(file_hash, 1024)
+    if decode is None:
+        decode = sample_frames(cached_file(frame_hashes, 16))
     issues = {}
     for name, spec in expected.items():
         try:
-            check_pair(actual[name], spec, base, decode)
+            check_pair(actual[name], spec, base, decode, digest)
         except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
             issues[name] = str(exc)
     return issues

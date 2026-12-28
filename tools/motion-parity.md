@@ -75,7 +75,10 @@ python -B tools/motion-parity.py plan.json --plan-key $key --revision $sha --rep
 if ($LASTEXITCODE) { throw "Review missing or weaker animation evidence" }
 ```
 
-The check requires local FFmpeg for videos. Exit 1 flags event issues. Exit 2
+The check requires local FFmpeg with the framehash muxer. It reads a shared
+clip once per audit while cached, then samples each event separately. Keep the
+evidence folder unchanged until the audit ends. Every new invocation reads
+the files again. Exit 1 flags event issues. Exit 2
 means invalid scope or report. It checks files, sample changes and attestations,
 not artistic merit. Camera motion can change pixels. Verify provenance, actual
 reviewer independence and style manually. Never promote a successful local check

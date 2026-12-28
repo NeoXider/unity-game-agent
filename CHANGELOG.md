@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.42] - 2026-12-28
+
+- Reduce repeated reads of shared motion references and captures. Request
+  per-frame SHA-256 from FFmpeg and reuse the table within one audit while
+  evaluating every event, pose, timing and verdict separately.
+
 ## [3.19.41] - 2026-12-28
 
 - Prepare original animated poses and board effects in a dedicated LogicAtlas

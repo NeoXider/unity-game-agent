@@ -4,6 +4,7 @@ from pathlib import Path
 import runpy
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 tool = runpy.run_path(str(Path(__file__).with_name("motion-parity.py")))
@@ -59,6 +60,53 @@ class MotionTests(unittest.TestCase):
         self.assertIn("copy", self.verify()["owl.hit"])
         (self.root / "source.json").write_bytes(b"changed")
         self.assertIn("reference", self.verify()["owl.hit"])
+
+    def test_shared_clip_distinct_checks_and_new_audit(self):
+        second = dict(self.plan["events"][0], id="owl.miss")
+        self.plan["events"].append(second)
+        self.report["events"].append(dict(self.row, id=second["id"], seconds=[.6, .7, .8]))
+        self.key = self.report["plan"] = tool["freeze"](self.plan)
+        audit = tool["audit"]
+        calls = []
+
+        def observe(path):
+            calls.append(path)
+            return tool["file_hash"](path)
+
+        # First event moves, second event is static within the same recording.
+        with patch.dict(audit.__globals__, file_hash=observe,
+                        frame_hashes=lambda path: tuple(range(18)) + (18,)*10):
+            for _ in range(2):
+                issues = audit(self.plan, self.report, self.key, self.rev, self.root)
+                self.assertEqual(issues, {"owl.miss": "unchanged video samples"})
+        self.assertEqual(len(calls), 4)
+
+    def test_read_once_and_refuse_changed_evidence(self):
+        path = self.root / "source.json"
+        calls = []
+        fetch = tool["cached_file"](lambda p: calls.append(p) or p.read_bytes(), 2)
+        self.assertEqual(fetch(path), fetch(path))
+        self.assertEqual(calls, [path])
+        path.write_bytes(b"edited source")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            fetch(path)
+        self.assertEqual(tool["cached_file"](Path.read_bytes, 2)(path), b"edited source")
+
+    def test_framehash_reuse_and_invalid_frames(self):
+        video = self.root / "clip.mp4"
+        decode = tool["sample_frames"](tool["cached_file"](tool["frame_hashes"], 16))
+        with patch("subprocess.run") as run:
+            run.return_value.stderr = b""
+            run.return_value.stdout = b"#format: frame checksums\n" + b"".join(
+                f"0, {i}, {i}, 1, 76800, {i:064x}\n".encode() for i in range(30))
+            self.assertEqual(decode(video, [0, .1, .2]), [f"{i:064x}" for i in (0, 3, 6)])
+            with self.assertRaisesRegex(ValueError, "missing"):
+                decode(video, [.4, .5, .99])
+            self.assertEqual(run.call_count, 1)
+            for bad in [b"", b"0,0,0,1,76800,abc", b"0,0,0,1,5," + b"a"*64]:
+                run.return_value.stdout = bad
+                with self.assertRaises(ValueError):
+                    tool["frame_hashes"](video)
 
     def test_no_scope_reduction_or_old_revision(self):
         with self.assertRaisesRegex(ValueError, "empty"):
