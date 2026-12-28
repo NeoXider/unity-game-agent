@@ -1,5 +1,35 @@
 # Final game review on Android
 
+## Focused retesting
+
+Before invoking a runner, compare the affected code, data, assets, shared
+consumers and test harness with the last credible evidence. List only directly
+affected, failed or missing checks. Reuse earlier results where applicable with
+their original source, revision and limitations. A new commit alone does not
+invalidate every independent test. A previous pass on different code cannot
+be represented as a result of the current run.
+
+Use the exact NUnit full names in the Test Runner filter. Split a long route into
+a targeted scenario if a single test name would execute the full game again.
+For example, a reward-panel fix needs empty, partial and full progress, overlay
+transitions, affected animation, camera and hit targets. Skip unrelated campaigns,
+balance simulations and unaffected gameplay. Keep the failing device and necessary
+edge profiles. Save a separate selection file before the run, for example:
+
+```json
+{"playmode_cases":["Tests.ResultChest"],"reasons":{"Tests.ResultChest":"Chest alignment at full progress"}}
+```
+
+Check the actual filtered XML using
+`python -B tools/playmode-scope.py targeted.xml --focused selection.json`.
+This mode rejects missing and unrequested cases. It never writes a full-suite
+receipt. Do not change a frozen release plan or fabricate evidence. If a separate
+release gate would require more than the owner asked to run, keep that gate open
+and communicate the exact limitation. Use the same change scope for independent QA.
+
+## Release-wide workflow
+
+
 Use [final-review.py](final-review.py) for requested full acceptance of a level-based game with
 an installable standalone APK. Keep the approved design. Concept selection, visual approval,
 technical QA, owner acceptance and publication are separate decisions. Keep existing UI-only runs

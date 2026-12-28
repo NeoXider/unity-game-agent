@@ -41,14 +41,35 @@ def passed(data, expected=None, *, named=False):
     return [c.get("fullname") for c in cases]
 
 
+def focused(data, selection):
+    """Check only the requested delta, never issue a full-suite verdict."""
+    if not isinstance(selection, dict):
+        raise ValueError("expected a focused test plan")
+    names = inventory(selection.get("playmode_cases"))
+    reasons = selection.get("reasons")
+    if not isinstance(reasons, dict) or set(reasons) != names or any(
+            not isinstance(v, str) or not v.strip() for v in reasons.values()):
+        raise ValueError("supply one reason per selected case")
+    fresh = passed(data, sorted(names))
+    extra = set(fresh) - names
+    if extra:
+        raise ValueError(f"unrequested cases executed: {sorted(extra)[:5]}")
+    return sorted(names)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("baseline", type=Path, help="reviewed, complete Play Mode XML")
+    parser.add_argument("baseline", type=Path, help="baseline XML, or the actual filtered XML with --focused")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--inventory", action="store_true", help="emit a JSON fragment for a new plan")
     mode.add_argument("--check", type=Path, help="new Play Mode XML to compare with the baseline")
+    mode.add_argument("--focused", type=Path, help="check the supplied XML against the exact named delta plan")
     args = parser.parse_args(argv)
     try:
+        if args.focused:
+            selected = focused(args.baseline.read_bytes(), json.loads(args.focused.read_bytes()))
+            print(f"Focused checks only: {len(selected)} selected cases passed. No full-suite verdict.")
+            return 0
         cases = passed(args.baseline.read_bytes(), named=True)
         if args.inventory:
             print(json.dumps({"playmode_cases": cases}))

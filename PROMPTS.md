@@ -115,7 +115,8 @@ Verify exact Android package IDs. Keep caches, dumps and large temporary exports
 Preserve [selected design]. Freeze the scope before repairs. Cover every requirement and level,
 functional flows, responsive UI, audio, animation and VFX. First finish every state of every page in
 Unity, including tip alignment, HUD typography, icon silhouettes, counters and + badges.
-Recheck every consumer of a shared change. Repeat until independent QA passes the full GameView
+For targeted fixes use tools/final-review.md#focused-retesting, preserving earlier evidence.
+Only when a full release review is requested, run the complete GameView
 stage with tools/ui-review.py review.json --redesign --gameview-only --plan-key [UI digest].
 On Windows, verify launcher identity against the owner timestamp and runner process.
 Use tools/launcher-observation.ps1 for the paired PowerShell runner. A PID alone is insufficient.
@@ -134,7 +135,7 @@ Keep two places for the independent reviewer's XML and report. When blocked, ins
 HTML and correct outstanding defects. Refresh capacity before handoff. Preserve linked evidence.
 Attach GameView-Review. Before any Android work confirm an independent stage=unity PASS with
 the review ID and exact full Git SHA. A local GameView report alone cannot authorize a build.
-After a source change, repeat Unity QA before rebuilding. Keep the same full paired plan.
+After a source change, recheck affected paths before rebuilding. Keep the original plan intact.
 Check toast, combo and floating score ink against all visible underlying targets, including
 disabled controls and tile faces. Use overlay_guards or --overlay-guards for a frozen plan.
 For cutout support use --cutout-profile [actual inset profile ID] in GameView and final review.

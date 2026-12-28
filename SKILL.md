@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.51
+  version: 3.19.52
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -18,6 +18,13 @@ For exclusive Windows editor access, use [bounded slot checks](tools/shared-edit
 Build Unity games end to end, or make targeted fixes, while keeping the project verifiable. This file is the orchestrator. Load detailed references only when needed.
 
 Core loop: `INTAKE -> TASK BRIEF -> DEVELOPER -> INDEPENDENT QA -> SHIP`. On a defect, return to the same Developer, then QA rechecks the affected behavior. Design/planning passes fill real gaps; an existing sufficient TZ/GDD is not regenerated.
+
+For a correction, follow the owner's current scope. Review the diff and run only
+affected, failed, missing and genuinely dependent cases. Do not replay an entire
+suite for a local change. Retain unaffected evidence with its own SHA. When a
+single broad test bundles unrelated routes, use a focused scenario instead.
+See [focused retesting](tools/final-review.md#focused-retesting) before applying
+release-wide instructions. A subset never substitutes for a required release gate.
 
 Use the shortest path that still verifies the change. For small fixes, skip the full pipeline and use Quick Fix.
 

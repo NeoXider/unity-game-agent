@@ -124,6 +124,7 @@ $requiredScripts = @(
     "tools/test-concept-delivery.py",
     "tools/test-ui-review.py",
     "tools/playmode-scope.py",
+    "tools/test-playmode-focused.py",
     "tools/rewarded-boundaries.py",
     "tools/test-rewarded-boundaries.py",
     "tools/final-review.py",

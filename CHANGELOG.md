@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.52] - 2026-12-28
+
+- Check focused NUnit runs against the exact requested cases. Flag extra
+  executions and missing tests without modifying the separate release baseline.
+
 ## [3.19.51] - 2026-12-28
 
 - Allow an additional machine-local memory commit floor for parallel Unity
