@@ -39,6 +39,91 @@ def review_note_issue(note):
     return None
 
 
+def shadow_layer_textures(data, base):
+    """Load alpha only for sprites with explicitly measured render order and projection."""
+    layers = data.get("shadowLayers", {})
+    if not isinstance(layers, dict):
+        raise ValueError("invalid shadow layer evidence")
+    textures = {}
+    for name, file in layers.items():
+        if not isinstance(file, str) or not file:
+            raise ValueError("invalid shadow layer texture path")
+        path = (base / file).resolve()
+        if not path.is_relative_to(base.resolve()):
+            raise ValueError("shadow layer texture must belong to the capture evidence")
+        with Image.open(path) as texture:
+            if "A" not in texture.getbands():
+                raise ValueError("shadow layer texture needs an alpha channel")
+            textures[name] = texture.getchannel("A")
+    return textures
+
+
+def sprite_alpha(alpha, source, quad, x, y):
+    left, bottom, right, top = quad
+    if not left < x < right or not bottom < y < top:
+        return 0
+    sx, sy, width, height = source
+    u = sx + width * (x-left) / (right-left) - .5
+    v = alpha.height - sy - height * (y-bottom) / (top-bottom) - .5
+    iu, iv = math.floor(u), math.floor(v)
+    if not (sx <= iu < sx+width-1 and alpha.height-sy-height <= iv < alpha.height-sy-1):
+        return 0
+    dx, dy = u-iu, v-iv
+    pixels = alpha.load()
+    upper = pixels[iu, iv]*(1-dx) + pixels[iu+1, iv]*dx
+    lower = pixels[iu, iv+1]*(1-dx) + pixels[iu+1, iv+1]*dx
+    return upper*(1-dy) + lower*dy
+
+
+def visible_shadow_spans(data, textures, shadow, y, start, stop):
+    order = shadow.get("drawOrder")
+    if type(order) is not int or not textures:
+        return [(start, stop)]
+    spans = []
+    hidden = set()
+    for layer in data.values():
+        if not isinstance(layer, dict) or type(layer.get("drawOrder")) is not int or layer["drawOrder"] <= order:
+            continue
+        texture = layer.get("texture")
+        if not isinstance(texture, str) or texture not in textures or layer.get("opaqueSprite") is not True:
+            continue
+        source, quad = layer.get("source"), layer.get("ink")
+        alpha = textures[texture]
+        if (not isinstance(source, list) or len(source) != 4 or any(type(v) is not int for v in source)
+                or min(source) < 0 or source[2] == 0 or source[3] == 0
+                or source[0]+source[2] > alpha.width or source[1]+source[3] > alpha.height
+                or not valid_rect(quad)):
+            raise ValueError("invalid foreground sprite projection")
+        left, bottom, right, top = quad
+        if right <= start or left >= stop or y+.5 <= bottom or y-.5 >= top:
+            continue
+        for x in range(max(start, math.floor(left)), min(stop, math.ceil(right))):
+            a = sprite_alpha(alpha, source, quad, x+.5, y+.5)
+            b = sprite_alpha(alpha, source, quad, x+.5, y-.5)
+            # A solid foreground or a transition across its silhouette means
+            # these two pixels cannot be compared as samples of one layer.
+            if min(a, b) >= 254 or (max(a, b) >= 230 and min(a, b) <= 25):
+                hidden.add(x)
+    for x in sorted(hidden):
+        if x > start:
+            spans.append((start, x))
+        start = x+1
+    if start < stop:
+        spans.append((start, stop))
+    return spans
+
+
+def shadow_edge_contrast(pixels, y, start, stop):
+    jump, noise = [], []
+    for i in range(start, stop):
+        rows = [pixels[i, j] for j in range(y-3, y+3)]
+        jump.append((sum(rows[3])-sum(rows[2])) / 3)
+        for k in (0, 1, 3, 4):
+            noise.extend(abs(a-b) for a, b in zip(rows[k], rows[k+1]))
+    contrast = median(jump)
+    return contrast if contrast > max(14, median(noise)*3) else 0
+
+
 def edge_issues(rgb, case, spec, viewport, base):
     """Report a flat gutter at an inset or a sharply truncated soft shadow."""
     w, h = rgb.size
@@ -71,6 +156,7 @@ def edge_issues(rgb, case, spec, viewport, base):
     data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=distinct_keys)
     if not isinstance(data, dict):
         raise ValueError("invalid geometry for edge inspection")
+    textures = shadow_layer_textures(data, base)
     # The lower edge of a tile behind a modal often crosses a *foreground*
     # glyph or button. Only measure portions that can actually be seen.
     panels = [node["ink"] for name, node in data.items()
@@ -90,16 +176,12 @@ def edge_issues(rgb, case, spec, viewport, base):
             continue
         if any(inside([x-radius, h-y-3, x+radius, h-y+3], panel) for panel in panels):
             continue
-        # Compare the central edge with the local texture on either side.
-        jump, noise = [], []
-        for i in range(x-radius, x+radius):
-            rows = [pixels[i, j] for j in range(y-3, y+3)]
-            jump.append((sum(rows[3])-sum(rows[2])) / 3)
-            for k in (0, 1, 3, 4):
-                noise.extend(abs(a-b) for a, b in zip(rows[k], rows[k+1]))
-        contrast = median(jump)
-        if contrast > max(14, median(noise)*3) and (worst is None or contrast > worst[0]):
-            worst = contrast, name, x, y
+        for start, stop in visible_shadow_spans(data, textures, node, h-y, x-radius, x+radius):
+            if stop-start < 10:
+                continue
+            contrast = shadow_edge_contrast(pixels, y, start, stop)
+            if contrast and (worst is None or contrast > worst[0]):
+                worst = contrast, name, (start+stop)//2, y
     if worst:
         contrast, name, x, y = worst
         yield f"{name}: abrupt lower shadow edge at pixel ({x},{y}), contrast {contrast:.1f}"

@@ -94,6 +94,36 @@ class ReviewTests(unittest.TestCase):
             image.paste((50+i*5,)*3, (8, 84+i, 72, 85+i))
         self.assertEqual([], check())
 
+    def test_shadow_inspection_uses_foreground_alpha_and_keeps_adjacent_edge(self):
+        image = Image.new("RGB", (80, 120), (80, 80, 80))
+        image.paste((50, 50, 50), (8, 24, 72, 90))
+        atlas = Image.new("RGBA", (80, 24), (0, 0, 0, 0))
+        self.entry["measurements"] = "screen A.json"
+        foreground = dict(source=[0, 0, 80, 24], ink=[0, 18, 80, 42],
+                          drawOrder=2, texture="atlas", opaqueSprite=True)
+        geometry = {"Board/Tile/Shadow": dict(source=[0, 0, 32, 32], ink=[8, 30, 72, 96], drawOrder=1),
+                    "Foreground": foreground, "shadowLayers": {"atlas": "alpha.png"}}
+
+        def check():
+            atlas.save(self.folder / "alpha.png")
+            (self.folder / "screen A.json").write_text(json.dumps(geometry))
+            return list(ui["edge_issues"](image, self.entry, {}, self.plan["profiles"]["phone"], self.folder))
+
+        self.assertIn("abrupt lower shadow edge", check()[0])
+        atlas.paste((255, 255, 255, 255), (0, 0, 80, 24))
+        self.assertEqual([], check())
+        foreground["drawOrder"] = 0
+        self.assertIn("abrupt lower shadow edge", check()[0])
+        foreground["drawOrder"] = 2
+        foreground["opaqueSprite"] = False
+        self.assertIn("abrupt lower shadow edge", check()[0])
+        foreground["opaqueSprite"] = True
+
+        atlas.paste((0, 0, 0, 0), (0, 0, 80, 12))
+        self.assertEqual([], check())
+        atlas.paste((0, 0, 0, 0), (46, 0, 80, 24))
+        self.assertIn("abrupt lower shadow edge", check()[0])
+
     def test_detects_matte_only_at_the_measured_inset_with_rendered_art(self):
         image = Image.new("RGB", (80, 120), "navy")
         image.paste("red", (0, 12, 80, 93))

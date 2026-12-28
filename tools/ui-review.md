@@ -411,6 +411,17 @@ brightness jump to 14 RGB units and three times the local texture variation. It 
 worst location per frame. Samples behind measured modal panels are excluded. Review gradients
 visually too. A clean edge check does not evaluate arbitrary lighting or detect all seams.
 
+Для перекрывающихся спрайтов добавьте в замеры `shadowLayers`. Это словарь идентификаторов
+текстур и путей к RGBA-изображениям относительно манифеста проверки. Для тени и возможных
+перекрывающих слоёв укажите целочисленный `drawOrder` в порядке отрисовки. Укажите
+`opaqueSprite: true` только для спрайта, выровненного по осям и отрисованного с полной
+непрозрачностью слоя. В `ink` сохраните экранный прямоугольник, а в `source` четыре целых
+числа в координатах атласа (x и y левого нижнего угла, ширина и высота). Проверьте порядок
+и непрозрачность на том же кадре. Два пикселя за непрозрачным передним слоем или по разные
+стороны его подтверждённого силуэта исключаются из сравнения. Прозрачные поля спрайта
+и слои за тенью не перекрывают замеры. На каждом оставшемся непрерывном участке шириной
+от десяти пикселей действуют прежние пороги контраста.
+
 Run the additional [glyph motion check](glyph-motion.py) for light text that must stay clear
 during a reward animation. Use consecutive composited PNG files named by frame number and a
 clean, settled frame from the same view. Supply the line box in image pixels from the top left,
