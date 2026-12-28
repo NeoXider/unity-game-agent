@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.48] - 2026-12-28
+
+- Check progress bars across every screen and profile. Detect collapsed sliced
+  borders, paint outside the channel, empty gaps and inaccurate partial fills
+  using fixed-frame pixel comparisons.
+
 ## [3.19.47] - 2026-12-28
 
 - Verify partial UI rerenders and unchanged frames together against a single

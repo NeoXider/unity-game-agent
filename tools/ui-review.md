@@ -1,5 +1,9 @@
 # Review a planned set of UI states
 
+## Progress tracks and fills
+
+Follow [progress bar acceptance](progress-review.md) for all meters, including menus, loading, daily goals and results. An in-bounds rectangle alone is insufficient.
+
 ## Which image can be shared
 
 Label every preview as a designer render, editor capture or device capture.
