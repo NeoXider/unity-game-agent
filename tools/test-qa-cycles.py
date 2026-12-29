@@ -57,6 +57,30 @@ class RunWindowTests(unittest.TestCase):
         self.assertIsNone(a["fresh"])
         self.assertEqual((b["fresh"], b["cached"], b["output"]), (0, 99, 14))
 
+    def test_price_provenance_unknowns_and_empty_fails_stay_separate(self):
+        empty = dict(self.row, duration_s=0, kind="task_assigned")
+        estimated = dict(empty, id=363, price_source="estimate", api_usd=2.15, duration_s=50)
+        self.page["runs"] = [estimated, dict(estimated), empty, dict(empty, id=364, tokens={"input_tokens": 0}),
+                             dict(estimated, id=365, price_source="receipt", api_usd=0),
+                             dict(estimated, id=366, via="chat", api_usd=9),
+                             dict(estimated, id=367, api_usd=3, price_source=None),
+                             dict(estimated, id=368, api_usd=0.1)]
+        groups = self.delta()["by_source"]
+        self.assertEqual(groups["task"]["empty_failures"], [362])
+        self.assertEqual(groups["task"]["unpriced_runs"], 3)
+        self.assertEqual(groups["task"]["priced"], {"estimate": dict(runs=2, api_usd=2.25),
+                                                     "receipt": dict(runs=1, api_usd=0)})
+        self.assertEqual(groups["chat"]["priced"]["estimate"]["api_usd"], 9)
+
+    def test_price_errors_and_duplicate_price_disagreement(self):
+        for price in (-1, float("inf"), True, "0.5"):
+            self.page["runs"] = [dict(self.row, api_usd=price, price_source="estimate")]
+            with self.assertRaisesRegex(ValueError, "API cost"):
+                self.delta()
+        self.page["runs"] = [dict(self.row, api_usd=1), dict(self.row, api_usd=2)]
+        with self.assertRaisesRegex(ValueError, "conflicting metrics"):
+            self.delta()
+
     def test_chat_costs_are_separate_from_card_work(self):
         chat = dict(self.row, id=380, job_id=1749, kind="chat_unread", via="chat", duration_s=369.758,
                     tokens=dict(input_tokens=107113, cached_tokens=3040573, output_tokens=8686))

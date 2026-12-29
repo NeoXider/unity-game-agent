@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.80] - 2026-12-29
+
+- Keep per-source price estimates and unknown costs separate in QA run deltas.
+- List empty failed attempts before retries, independent of successful tests and the review verdict.
+
 ## [3.19.79] - 2026-12-29
 
 - Trace planned UI actions to the hit, handler and destination in the same visit.

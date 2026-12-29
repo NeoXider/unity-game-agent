@@ -183,7 +183,17 @@ and limit 200. Process its data object before sending results to a model:
 python -B "$tools/qa-cycles.py" --runs runs.json --task-id $taskId --after-id $lastId
 ```
 
-Pass through both `kind` and `via` from agent_runs, even when reducing the payload.
+Pass through `kind`, `via`, `api_usd` and `price_source` from agent_runs, even when reducing the payload.
+The `priced` object totals each price source separately within its work category.
+Show the number of priced runs and `unpriced_runs`. Missing source or amount
+leaves a run unpriced. An API estimate cannot establish the bill for a subscription.
+Each `empty_failures` ID is a failed record with zero reported seconds and no
+input, cache or output counts. Check the assignment, current model route, runner
+availability, warnings and reservation history before retrying. Do not infer why
+the attempt failed. Do not start a second worker while the first is queued.
+If the same condition persists, route the evidence to the existing owner and
+resume from the last verified checkpoint when the condition changes.
+
 A row returned with a matching task ID can come from an indirect chat link.
 Use `by_source` to separate task assignments, linked chats and unclassified work.
 A chat ID takes precedence if the same run is repeated with incomplete metadata.

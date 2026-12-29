@@ -183,6 +183,8 @@ and a sibling case. Confirm the pushed version is used. On new UI plans require 
 inputs and outcomes with --require-interactions. Reviewers verify independently. With a
 returned issue use --require-prevention at final freeze and verification. Inspect launcher
 resources in the fresh Unity export before starting Gradle.
+Preserve price_source and api_usd for --runs. Separate estimates, unknowns
+and empty_failures. Confirm the lease and actual start before another dispatch.
 For repeated Unity waits use qa-cycles.py --slot-log on the local session. Report only
 the compact totals. Separate idle observations from actual gameplay progress.
 For cost deltas use --runs with --task-id and --after-id. Enforce both the time window

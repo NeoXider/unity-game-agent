@@ -158,8 +158,14 @@ def run_delta(page, task_id, after_id):
         counts = [tokens.get(k) for k in ("input_tokens", "cached_tokens", "output_tokens")]
         if any(v is not None and (type(v) is not int or v < 0) for v in counts):
             raise ValueError("invalid token counter")
+        price, pricing = row.get("api_usd"), row.get("price_source")
+        if price is not None and (type(price) not in (int, float) or not math.isfinite(price) or price < 0):
+            raise ValueError("invalid API cost")
+        if pricing is not None and (not isinstance(pricing, str) or not pricing.strip()):
+            raise ValueError("invalid API cost source")
         item = dict(id=number, job=row.get("job_id"), status=row["status"], ended=ended,
-                    duration_s=duration, fresh=counts[0], cached=counts[1], output=counts[2])
+                    duration_s=duration, fresh=counts[0], cached=counts[1], output=counts[2],
+                    api_usd=price, price_source=pricing)
         if selected.setdefault(number, item) != item:
             raise ValueError(f"conflicting metrics for run {number}")
         # A linked chat carries the queried task ID too. Keep this expense,
@@ -175,13 +181,26 @@ def run_delta(page, task_id, after_id):
         source = "chat" if number in chat_ids else "task" if number in task_ids else "unknown"
         item["source"] = source
         new_runs.append(item)
-        totals = groups.setdefault(source, dict(runs=0, duration_s=0, fresh=0, cached=0, output=0))
+        totals = groups.setdefault(source, dict(runs=0, duration_s=0, fresh=0, cached=0, output=0,
+                                                priced={}, unpriced_runs=0, empty_failures=[]))
         totals["runs"] += 1
+        if item["api_usd"] is None or item["price_source"] is None:
+            totals["unpriced_runs"] += 1
+        else:
+            bucket = totals["priced"].setdefault(item["price_source"], dict(runs=0, api_usd=0))
+            bucket["runs"] += 1
+            bucket["api_usd"] += item["api_usd"]
+        if (item["status"] == "failed" and item["duration_s"] == 0
+                and all(item[field] is None for field in ("fresh", "cached", "output"))):
+            totals["empty_failures"].append(number)
         for key in ("duration_s", "fresh", "cached", "output"):
             if totals[key] is None or item[key] is None:
                 totals[key] = None
             else:
                 totals[key] += item[key]
+    for totals in groups.values():
+        for bucket in totals["priced"].values():
+            bucket["api_usd"] = round(bucket["api_usd"], 9)
     return dict(last_id=max(selected, default=after_id), excluded_before_since=stale,
                 new_runs=new_runs, by_source=groups)
 
