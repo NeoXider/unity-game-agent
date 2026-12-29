@@ -3,7 +3,9 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
+import tempfile
 import sys
 import time
 
@@ -76,6 +78,28 @@ def second_slot(entries, target):
         return False
 
 
+def storage_budget(outputs=(), reserve=4096, disk_usage=shutil.disk_usage):
+    """Combine capture and export estimates on each distinct volume without creating directories."""
+    if reserve < 1:
+        raise ValueError("reserve must be positive")
+    volumes = {}
+    for location, size in [(Path.cwd(), 0), (Path(tempfile.gettempdir()), 0), *outputs]:
+        planned = int(size)
+        if planned < 0:
+            raise ValueError("output size cannot be negative")
+        path = Path(location).resolve()
+        while not path.exists() and path.parent != path:
+            path = path.parent
+        if not path.is_dir():
+            raise ValueError("expected an output folder")
+        device = path.stat().st_dev
+        if device not in volumes:
+            volumes[device] = dict(volume=path.anchor, free_mib=disk_usage(path).free // (1024**2),
+                                   planned_mib=0, reserve_mib=reserve)
+        volumes[device]["planned_mib"] += planned
+    return list(volumes.values())
+
+
 def snapshot():
     if os.name != "nt":
         raise RuntimeError("use this probe on the assigned Windows runner")
@@ -97,6 +121,8 @@ def blockers(data, minimum):
     if not isinstance(data.get("unity"), list) or any(type(data.get(k)) is not int for k in ("ram_mib", "commit_mib")):
         raise ValueError("incomplete runner observation")
     reasons = []
+    if any(v["free_mib"] < v["planned_mib"] + v["reserve_mib"] for v in data.get("volumes", [])):
+        reasons.append("low_disk_mib")
     if data["unity"] and data.get("second_slot") is not True:
         reasons.append("unity_present")
     for field in ("ram_mib", "commit_mib"):
@@ -172,9 +198,17 @@ if __name__ == "__main__":
     parser.add_argument("--wait", type=int, default=0, help="maximum observation window, 0 to 120 seconds")
     parser.add_argument("--stable", type=int, default=0, help="require consecutive clear observations for this many seconds")
     parser.add_argument("--min-mib", type=int, default=4096, help="minimum available RAM and commit headroom")
+    parser.add_argument("--output", action="append", nargs=2, metavar=("FOLDER", "MIB"),
+                        help="planned additional bytes in MiB, repeat for each export or capture")
+    parser.add_argument("--reserve-mib", type=int, default=4096, help="free space to keep per volume")
     args = parser.parse_args()
+
+    def sample():
+        return dict(snapshot(), volumes=storage_budget(args.output or (), args.reserve_mib))
+
     try:
-        result = observe(args.wait, args.min_mib, stable_seconds=args.stable)
+        result = observe(args.wait, args.min_mib, stable_seconds=args.stable, read=sample,
+                         still_busy=unity_still_present if local_policy() is None else None)
     except (OSError, RuntimeError, subprocess.TimeoutExpired, ValueError, AttributeError) as exc:
         print(type(exc).__name__ + ": cannot establish readiness", file=sys.stderr)
         sys.exit(2)

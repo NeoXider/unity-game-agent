@@ -4,6 +4,34 @@ Use this decision before any test, screenshot queue or retry. Keep it in the
 existing task or run log. A short fix needs a short entry. Use the same rule for
 the author and the independent reviewer, preserving their separate duties.
 
+## Capture retention
+
+Estimate each output before opening Unity. Count one frame per recorded sample
+and include audio, the export and the temporary space for encoding. Check the
+expected peak on all volumes from the working project, for example
+`python tools/unity-slot.py --output C:/QA-Temp 8192 --output . 2048`.
+The probe combines reservations on each volume and keeps 4096 MiB free by
+default. On `low_disk_mib` stop the next batch, reduce its peak storage or choose
+a permitted output volume. Keep the same required checks. Recheck between
+profiles and clips. Avoid an all-night stack of raw captures.
+
+Use one authoritative copy of each file. Put compact final video, selected
+images, Markdown, timing, hashes, XML and test context outside disposable
+folders. Link the original in reports. When a batch finishes, check the video
+through the last frame and confirm remote receipts by hash before retiring
+anything. Do not copy every frame for a new report. Preserve failed, incomplete
+and active investigations. Mark active evidence with `.keep` at the task root.
+
+In NeoXider, use the task scratch in Temp or the ignored project scratch.
+Store a full GameView report in `LA-<card>-<40-character SHA>/raw/`, with
+`gameview-review.json` in that directory or in `paired/`. Keep the optional
+cutout matrix in `cutout/`. Store consecutive numbered JPEG/PNG sequences
+with their `times.ndjson`. A later complete report for the same card lets
+`neoxider temp rotate TASK` pack the older footage losslessly. Keep only
+unneeded regenerable image or video copies in `disposable/qa-media/`.
+An active worker can inspect completed children. Review the plan before
+confirming a digest. Never remove an entire scratch directory to fit a build.
+
 ## Decide the scope before starting Unity
 
 1. Read the current request, approved requirements, open defect IDs, diff since

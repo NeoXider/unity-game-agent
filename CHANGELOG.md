@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.76] - 2026-12-29
+
+- Check free space for the project, Temp and planned output volumes before Unity work.
+- Separate reusable GameView evidence from disposable media and rotate older captures.
+
 ## [3.19.75] - 2026-12-29
 
 - Add an optional Editor helper to refit a test-owned GameView after profile changes and distinguish zoom clipping from missing content in a render.

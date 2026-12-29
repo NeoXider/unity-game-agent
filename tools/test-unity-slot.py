@@ -11,6 +11,23 @@ busy = dict(idle, unity=[{"pid": 42, "kind": "interactive"}])
 
 
 class SlotTests(unittest.TestCase):
+    def test_disk_reserve_aggregates_same_volume_and_blocks_insufficient_space(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "new"
+            disk = lambda _: SimpleNamespace(free=8192 * 1024**2)
+            volumes = probe["storage_budget"]([(out, 3072), (td, 1024)], 4096, disk)
+            self.assertEqual(sum(row["planned_mib"] for row in volumes), 4096)
+            self.assertFalse(out.exists())
+            self.assertEqual(probe["blockers"](dict(idle, volumes=volumes), 4096), [])
+            full = probe["storage_budget"]([(out, 3072), (td, 1025)], 4096, disk)
+            self.assertIn("low_disk_mib", probe["blockers"](dict(idle, volumes=full), 4096))
+            for request in (((out, -1),), ((out, "bad"),)):
+                with self.assertRaises(ValueError):
+                    probe["storage_budget"](request, 4096, disk)
+            with self.assertRaises(ValueError):
+                probe["storage_budget"]([], 0, disk)
+
     def test_scoped_second_slot(self):
         import tempfile
         import os

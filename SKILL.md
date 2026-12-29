@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.75
+  version: 3.19.76
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -25,6 +25,23 @@ evidence and resume only the gaps. A status poll must keep the original job ID.
 Prefer extending an existing deterministic test over another broad fixture.
 For automated queues use [verification-scope.py](tools/verification-scope.py)
 before launching. Empty, unknown or unsupported filters stop that launch.
+
+## Bound local QA storage
+
+Before each capture batch or Android export, run [unity-slot.py](tools/unity-slot.py)
+from the game root. Supply `--output FOLDER MIB` for every expected output.
+Leave 4096 MiB free on each volume. When space is tight, shrink the batch, keep
+the verification scope, and check space again. Follow [capture retention](tools/test-selection.md#capture-retention)
+for local reports, including verified packing of superseded footage.
+
+## Feedback on repeated taps
+
+Check selection, deselection and switching in sequence with sound on.
+Keep one consistent tap cue unless the design explicitly differentiates these
+actions. Trigger the match sound once at contact. Check the highest combo,
+fast repeats and auto-play for sharp pitch jumps, doubled taps or clipping.
+Test blocked taps with haptics on and off, separately from sound, preserving
+the selection. Report physical feedback as unverified until tested on hardware.
 
 ## Visual, animation and build checks
 
