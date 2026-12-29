@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.64
+  version: 3.19.65
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -12,6 +12,8 @@ metadata:
 For compound actions such as a chest and its Claim label, require [action parts](tools/ui-review.md)
 with measured ink, hit bounds and the real handler of each tappable part. For capped rewarded
 grants, check [time changes, replay and restart](tools/rewarded-boundaries.md) against persisted state.
+Check [inventory and multi-item grants](tools/rewarded-boundaries.md#persisted-inventory-and-timed-rewards)
+with measured saves and pinned probe expectations.
 Before handing off Android builds, verify the [packaged display name and icons](tools/mobile-build-and-size.md#launcher-appearance).
 
 Record `clip_bounds` on masked status icons, counters and centered captions after scrolling settles.

@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.65] - 2026-12-29
+
+- Compare recorded GameView observations with a pinned plan for inventory, timers and compound rewards.
+- Report the exact mismatched fields and reject incomplete, mixed or imprecise traces.
+
 ## [3.19.64] - 2026-12-29
 
 - Verify each archived GameView frame in memory against its index, log and source revision.

@@ -130,6 +130,8 @@ $requiredScripts = @(
     "tools/rewarded-boundaries.py",
     "tools/rewarded-boundaries.md",
     "tools/test-rewarded-boundaries.py",
+    "tools/probe-review.py",
+    "tools/test-probe-review.py",
     "tools/final-review.py",
     "tools/test-final-review.py",
     "tools/capture-integrity.py",
