@@ -4,6 +4,13 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.78] - 2026-12-29
+
+- Stage focused queues, preflight capture variables, and retry mixed NUnit outcomes without issuing a verdict.
+- Measure NUnit and GameView intervals without double counting. Use historical case medians to forecast selected work.
+- Check image and geometry identity for moving shadows. Keep full independent QA for stable candidates.
+- Remove the contradictory instruction to run the full Unity suite on every parallel source edit.
+
 ## [3.19.77] - 2026-12-29
 
 - Require SHIP-01 for delivery to customer Git, including default Editor and player behavior.

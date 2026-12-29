@@ -81,7 +81,10 @@ only affected tasks, preserving prior decisions, receipts and evidence. A task i
 may be reactivated with new inputs. For a held, active or human-owned item, do not overwrite
 work or change the decision. Send a scoped delta through its current card and recheck.
 The input stamp binds the meaningful brief fields rather than invalidating every asset on
-unrelated commits. Every source code change still requires fresh full Unity QA.
+unrelated commits. After a change, verify the affected behavior, dependencies,
+previous failures and gaps on the current revision. Apply [QA-06](test-selection.md#qa-06-start-with-the-failed-event)
+before a long queue. Keep required full independent Unity QA for the stable
+candidate, explicit requests and changes with significant cross-system impact.
 
 ## Deliveries and integration
 

@@ -1,5 +1,9 @@
 """Plan one bounded Unity verification lane. Read only. No Unity launch or QA verdict."""
 import argparse
+from collections import Counter
+import math
+import os
+import xml.etree.ElementTree as ET
 import hashlib
 import json
 from pathlib import Path
@@ -48,16 +52,74 @@ def identity(plan, catalog):
     return hashlib.sha256(json.dumps(data, ensure_ascii=True).encode()).hexdigest()
 
 
+def receipt_data(path, key):
+    receipt = read(path)
+    if receipt["scope_key"] != key:
+        raise ValueError("stale or foreign receipt: review its original scope separately")
+    raw = (path.parent / receipt["evidence"]).read_bytes()
+    if not raw or hashlib.sha256(raw).hexdigest() != receipt["sha256"]:
+        raise ValueError("changed or missing evidence")
+    return raw
+
+
+def mixed_attempt(path, key, expected):
+    """Select a diagnostic retry. Never manufacture a passing XML from a mixed result."""
+    try:
+        root = ET.fromstring(receipt_data(path, key))
+    except (ET.ParseError, LookupError) as exc:
+        raise ValueError("unreadable retry XML") from exc
+    cases = root.findall(".//test-case")
+    if root.tag != "test-run" or names([c.get("fullname") for c in cases]) != expected:
+        raise ValueError("retry XML does not match the previous exact selection")
+    outcomes = {c.attrib["fullname"]: c.attrib["result"] for c in cases}
+    counts = Counter(outcomes.values())
+    if (set(counts) - {"Passed", "Skipped", "Failed", "Inconclusive"}
+            or root.get("total") != str(len(cases))
+            or root.get("testcasecount", str(len(cases))) != str(len(cases))
+            or any(root.get(k.lower(), "0") != str(counts[k])
+                   for k in ("Passed", "Failed", "Skipped", "Inconclusive"))):
+        raise ValueError("invalid or inconsistent NUnit retry counters")
+    if not 0 < counts["Passed"] < len(cases):
+        raise ValueError("retry needs a mixed result. Use --prior for a passing run")
+    result = root.get("result")
+    if counts["Failed"]:
+        if result not in ("Failed", "Failed(Child)"):
+            raise ValueError("unexpected failure status")
+    elif result not in ("Skipped", "Skipped:Ignored", "Inconclusive", "Passed"):
+        raise ValueError("unexpected partial run status")
+    for group in [root] + root.findall(".//test-suite"):
+        if (group.get("site") not in (None, "Child")
+                or (group.get("result") == "Failed" and group.get("site") != "Child")
+                or (group.find("failure") is not None and group.get("site") != "Child"
+                    and group.get("result") != "Failed(Child)")):
+            raise ValueError("suite-level error requires review before reuse")
+    for case in cases:
+        if case.get("result") == "Passed" and (case.find("failure") is not None or case.get("label")):
+            raise ValueError("inconsistent passed test in retry XML")
+    return {name for name, result in outcomes.items() if result == "Passed"}
+
+
+def estimate(history, lane, pending):
+    data = read(history)
+    if data["schema"] != 1:
+        raise ValueError("unknown qa-timing schema")
+    timings = data["timings"]["gameview" if lane == "gameview" else "nunit"]
+    costs = {}
+    for case in pending:
+        if case in timings:
+            seconds = timings[case]["median_s"]
+            if type(seconds) not in (float, int) or seconds < 0 or not math.isfinite(seconds):
+                raise ValueError("invalid timing estimate")
+            costs[case] = seconds
+    return dict(known_median_sum_s=round(sum(costs.values()), 3),
+                unknown=len(pending) - len(costs),
+                slowest=sorted(costs, key=costs.get, reverse=True)[:3])
+
+
 def completed(files, key, lane, catalog):
     done = set()
     for path in files:
-        receipt = read(path)
-        if receipt["scope_key"] != key:
-            raise ValueError("stale or foreign receipt: review its original scope separately")
-        evidence = path.parent / receipt["evidence"]
-        raw = evidence.read_bytes()
-        if not raw or hashlib.sha256(raw).hexdigest() != receipt["sha256"]:
-            raise ValueError("changed or missing evidence")
+        raw = receipt_data(path, key)
         if lane == "gameview":
             # A reviewed manifest lists positively verified routes, never inferred from screenshots.
             report = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique)
@@ -72,8 +134,8 @@ def completed(files, key, lane, catalog):
     return done
 
 
-def prepare(plan, catalog, receipts=(), queue=None):
-    if not isinstance(plan, dict) or set(plan) - {"lane", "revision", "role", "context", "select", "full"}:
+def prepare(plan, catalog, receipts=(), queue=None, *, retry=None, timings=None):
+    if not isinstance(plan, dict) or set(plan) - {"lane", "revision", "role", "context", "select", "full", "first", "requires_env"}:
         raise ValueError("unknown plan field")
     key = identity(plan, catalog)
     lane = plan["lane"]
@@ -94,9 +156,30 @@ def prepare(plan, catalog, receipts=(), queue=None):
             raise ValueError("list exact inventory IDs and a reason for each")
         if set(chosen) == known and len(known) > 1:
             raise ValueError("selection expands to the entire inventory: narrow it or justify a full run")
+    first = names(plan["first"]) if "first" in plan else set()
+    if first and ("full" in plan or not first < set(chosen)):
+        raise ValueError("first must be a strict subset of the focused selection")
     done = completed(receipts, key, lane, known)
     pending = [s for s in chosen if s not in done]
+    deferred = []
+    if first - done:
+        deferred = [s for s in pending if s not in first]
+        pending = [s for s in pending if s in first]
+    if retry is not None:
+        if "full" in plan or lane == "gameview":
+            raise ValueError("mixed XML retries are for focused NUnit diagnostics only")
+        done.update(mixed_attempt(retry, key, set(pending)))
+        pending = [s for s in pending if s not in done]
+    requirements = plan.get("requires_env", {})
+    if not isinstance(requirements, dict) or not set(requirements) <= set(chosen):
+        raise ValueError("environment requirements must reference selected tests")
+    for keys in requirements.values():
+        if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k) for k in names(keys)):
+            raise ValueError("invalid environment variable name")
     if queue is not None:
+        missing = {k for s in pending for k in requirements.get(s, []) if not os.environ.get(k, "").strip()}
+        if missing:
+            raise ValueError(f"missing runner environment variables: {sorted(missing)}")
         scheduled = names(queue)
         if scheduled != set(pending):
             raise ValueError(f"resolved queue differs: extra={sorted(scheduled - set(pending))[:5]}, "
@@ -107,6 +190,12 @@ def prepare(plan, catalog, receipts=(), queue=None):
                   covered=[s for s in chosen if s in done], reasons={s: chosen[s] for s in pending})
     if "full" in plan:
         report["full"] = plan["full"]
+    if deferred:
+        report["deferred"] = deferred
+    if retry is not None:
+        report["diagnostic_retry"] = True
+    if timings is not None:
+        report["estimate"] = estimate(timings, lane, pending)
     if not pending:
         return report
     if lane == "gameview":
@@ -125,6 +214,8 @@ def main():
     parser.add_argument("inventory", type=Path, help="complete JSON list, *_cases inventory or verified baseline XML")
     parser.add_argument("--prior", type=Path, action="append", default=[], help="same-context evidence receipt")
     parser.add_argument("--check-queue", type=Path, help="JSON list of resolved names from the adapter before execution")
+    parser.add_argument("--retry", type=Path, help="same-context receipt for a mixed focused NUnit XML")
+    parser.add_argument("--timings", type=Path, help="qa-timing.py JSON for estimates only, never coverage")
     args = parser.parse_args()
     try:
         plan = read(args.plan)
@@ -139,10 +230,10 @@ def main():
         queue = read(args.check_queue) if args.check_queue else None
         if args.check_queue and queue is None:
             raise ValueError("empty resolved queue")
-        result = prepare(plan, catalog, args.prior, queue)
+        result = prepare(plan, catalog, args.prior, queue, retry=args.retry, timings=args.timings)
         print(json.dumps(result, sort_keys=True))
         return 0 if result["status"] == "ready" else 3
-    except (ValueError, KeyError, TypeError, RecursionError, OSError) as exc:
+    except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError, OSError) as exc:
         print(f"Invalid verification scope: {exc}", file=sys.stderr)
         return 2
 

@@ -646,6 +646,18 @@ at least four pixels wide ending exactly at the measured inset of a rendered bac
 finding if the next two rows or columns change. Inspect the marked seam. UI anchors can be
 correct even if the artwork stops at the safe root. Keep backgrounds full bleed.
 
+For new moving shadow and occlusion checks, set `frame_sync: true` in the
+frozen state spec. In `--redesign` mode include the same integer `frame` in
+the capture and its measurements. Add `pngSha256` to the measurements with
+the lowercase SHA-256 of the original encoded PNG bytes. Emit both from one
+completed render after motion/layout, with unique IDs for repeated effects and
+their draw order. Do not silently overwrite same-name flashes. This binds
+the files and frame IDs. It cannot prove the driver's sampling time by itself.
+On a mismatch correct the capture and recheck the affected poses. For a mixed
+edge, compare the actual composite with the suspect layer rendered in the same
+pose and mask. Preserve existing thresholds. Do not change a frozen plan
+silently or treat an inconclusive edge as either a confirmed bug or a pass.
+
 For soft shadows include visible sprite paths ending in `/Shadow`, the source sprite rectangle
 in `source`, and `ink` in the frame measurements. The lower edge check compares the median
 brightness jump to 14 RGB units and three times the local texture variation. It reports the

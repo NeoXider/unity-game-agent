@@ -6,6 +6,9 @@ Independently verify the changed player outcome and risk contracts after source-
 
 ## Goals
 
+- Use [QA-06](../tools/test-selection.md#qa-06-start-with-the-failed-event) to check
+  event coverage before the matrix. Record timing separately from the verdict.
+  Reproduce ambiguous animation frames before attributing a visual defect.
 - Before [customer delivery](../tools/mobile-build-and-size.md#customer-git-handoff),
   verify the project and player with debug controls off. Try the former triggers,
   including a previous QA save. Block the transfer on a failure or missing proof.

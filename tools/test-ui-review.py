@@ -290,6 +290,24 @@ class ReviewTests(unittest.TestCase):
                 self.assertIn("invalid Unity trace", check())
                 obj[key] = original
 
+    def test_motion_geometry_matches_render_and_png_before_edge_check(self):
+        import hashlib
+        case = dict(self.entry, frame=32, measurements="screen A.json")
+        viewport = self.plan["profiles"]["phone"]
+        data = {"frame": 32, "pngSha256": hashlib.sha256(self.frame.read_bytes()).hexdigest()}
+
+        def check(current):
+            (self.folder / case["measurements"]).write_text(json.dumps(current))
+            with Image.open(self.frame) as image:
+                return list(ui["edge_issues"](image.convert("RGB"), case, {"frame_sync": True}, viewport, self.folder))
+
+        self.assertEqual(check(data), [])
+        for current in ({}, dict(data, frame=31), dict(data, frame=True), dict(data, pngSha256="a"*64)):
+            with self.assertRaises(ValueError):
+                check(current)
+        with Image.open(self.frame) as image, self.assertRaises(ValueError):
+            list(ui["edge_issues"](image, self.entry, {"frame_sync": True}, viewport, self.folder))
+
     def test_lower_shadow_edge_uses_visible_pixels_and_excludes_occluded_content(self):
         image = Image.new("RGB", (80, 120), (80, 80, 80))
         image.paste((50, 50, 50), (8, 24, 72, 90))

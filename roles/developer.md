@@ -6,6 +6,9 @@ Implement one decision-complete work brief, then hand source-final files to inde
 
 ## Goals
 
+- Follow [QA-06](../tools/test-selection.md#qa-06-start-with-the-failed-event).
+  Check the failed route and a control first. Wait for known related changes
+  before the costly matrix and provide measured timings to independent QA.
 - For [customer delivery](../tools/mobile-build-and-size.md#customer-git-handoff),
   disable debug UI and its entry points in both the committed Unity defaults
   and the player. Give QA the list of former triggers and the exact candidate.

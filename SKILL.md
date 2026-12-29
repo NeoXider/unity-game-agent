@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.77
+  version: 3.19.78
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -25,6 +25,13 @@ evidence and resume only the gaps. A status poll must keep the original job ID.
 Prefer extending an existing deterministic test over another broad fixture.
 For automated queues use [verification-scope.py](tools/verification-scope.py)
 before launching. Empty, unknown or unsupported filters stop that launch.
+
+Follow [QA-06](tools/test-selection.md#qa-06-start-with-the-failed-event) before a long queue.
+For a focused iteration use `first` for the failed event and control.
+Use `--check-queue` to catch accidental fan-out and missing capture settings.
+Retry mixed NUnit cases with `--retry` only in the same diagnostic context.
+Use [qa-timing.py](tools/qa-timing.py) for real durations and `--timings` for estimates.
+Keep developer work, independent review and release approval distinct.
 
 ## Bound local QA storage
 

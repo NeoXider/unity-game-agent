@@ -4,6 +4,122 @@ Use this decision before any test, screenshot queue or retry. Keep it in the
 existing task or run log. A short fix needs a short entry. Use the same rule for
 the author and the independent reviewer, preserving their separate duties.
 
+## QA-06. Start with the failed event
+
+Separate the time spent waiting for Unity from startup, tests, capture,
+analysis, packaging and upload. Use the same evidence window throughout.
+A runner failure, a failed assertion and a QA verdict are three different
+events. Report all three separately. Use the checks below on the existing card.
+
+1. Before using an Editor slot, compare the frozen plan and input SHA with the
+   current candidate. Check the original issue IDs and expected event paths,
+   earlier work, pending art/code changes, clean checkout, task owner, review
+   eligibility, open child cards, disk and output paths. Record profile and
+   role. A finished contribution or role update alone does not require tests.
+   If a worker received only a role acknowledgement, preserve independence
+   and return a short acknowledgement without reloading the full dossier.
+2. Reproduce the smallest observable risk first. For rewards, enumerate all
+   routes to the prize, including the first unlock, later thresholds, tasks,
+   streaks, events, normal and doubled claims. Verify the opening happens
+   before the prize and sample sounds at the actual contact or landing.
+   Check the triggering event, input, and persistence. A screen count cannot
+   prove the event. For overlays, compare synchronized image, geometry and
+   layer order before changing artwork. A questionable capture calls for the
+   specific state and profile to be recorded again with diagnostic layers.
+3. Isolate fixture state, including first-visit popups, between profiles.
+   Inspect audio listeners and event systems after a scene change. Use a
+   bounded wait for the visible transition. Never lower quality thresholds to
+   make a failing run green. For restore errors preserve the failed sample.
+4. Commit related repairs together when ready, then verify the affected paths.
+   Keep the required final run and independent QA on the stable candidate.
+   A required fresh full run, a different SHA, a different verifier or a changed
+   environment cannot inherit partial passes. Keep probes separate from the
+   frozen final proof. Do not start a full roster or an entire matrix on every
+   local correction. Use the existing full-run criteria.
+5. On a zero-duration failure without model use, verify dispatch, work mode,
+   routing and editor ownership. Retry only after recording what changed.
+   If it repeats, stop automatic resubmission from the worker, report the
+   original job ID and blocker. For a Git checkpoint error inspect branch,
+   status and remote SHA first. Do not rerun Unity to repair a receipt.
+   A stale upload revision requires rereading the card and checking the file
+   digest before another request. Never bypass a hold or human decision.
+
+### Stage a focused queue
+
+In a focused plan, `first` is an optional proper subset of the selected IDs.
+Use it for a short reproduction plus its control ahead of a costly iteration.
+The planner returns only these pending IDs and lists the others in `deferred`.
+Validate the adapter with `--check-queue` before launch. The expanded queue is
+rejected. Inspect the first result and submit its passing `--prior` receipt
+on the same plan to reveal the remaining work. No subsequent run starts by
+itself. Neither `first` nor `--retry` is allowed on a full plan.
+
+```json
+{
+  "lane": "playmode",
+  "role": "author",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "context": "game/owner/Unity-version/target/driver/profile/clean",
+  "select": {
+    "Tests.OpenPrize": "reproduce missing animation",
+    "Tests.CancelPrize": "negative control",
+    "Tests.AffectedScreens": "shared reward layout"
+  },
+  "first": ["Tests.OpenPrize", "Tests.CancelPrize"],
+  "requires_env": {"Tests.OpenPrize": ["REWARD_CAPTURE_DIR"]}
+}
+```
+
+Declare environment variable names for cases that would skip without them.
+Run the queue check in the actual launcher environment. It checks nonempty values
+only for the current batch and prints no values. Validate writable paths and
+visible GameView requirements separately. Record any material context change.
+
+### Measure and estimate
+
+```powershell
+python -B "$tools/qa-timing.py" run.xml $main $inset | Set-Content -Encoding utf8 timing.json
+if ($LASTEXITCODE) { throw "Invalid timing evidence" }
+python -B "$tools/verification-scope.py" plan.json inventory.json --timings timing.json --check-queue resolved.json
+```
+
+Pass only real NUnit XML files and completed batch folders. A batch has
+`started.json` and `ended.json` with the same revision, UTC timestamps in
+`utc` and a final `error` field. Optional `gameview-*/events.ndjson` records
+`route-begin` and `route-end` with `group` and `utc`. Keep one game per timing
+file. Duplicate inputs count once. Use `covered_s` for the interval union.
+`interrupted_s` is already part of GameView time. A matrix inside NUnit and
+its nested captures are not separate bills. Time outside measured intervals
+is unclassified unless another log establishes its purpose.
+
+`estimate.known_median_sum_s` sums historical medians for the pending exact IDs.
+Report the unknown count, slow cases and separately measured setup, waiting,
+independent review, packaging and handoff. This estimates serial execution.
+Only passed NUnit leaves and completed route intervals contribute to case medians.
+A timing record never supplies coverage. Update a forecast when a stage slips.
+If a deadline is shorter than those stages, state this immediately. Distinguish
+an explicitly authorized preview from acceptance and retain all open findings.
+
+### Retry a mixed NUnit attempt
+
+If only a few focused cases failed, skipped or were inconclusive, supply the
+same receipt shape as `--prior` using `--retry` instead. Use the original
+scope key and the digest of the complete original XML. Keep its file unchanged.
+Only retry in the same context after fixing the execution prerequisite. Changed
+code or fixtures need a fresh plan based on the diff. The XML must describe
+the exact pending batch, with consistent outcome counts and no suite-level
+error. The result is a diagnostic filter. Never merge XML, infer a complete
+verdict or submit a partial result as final evidence. A failed stage remains
+open until each required result has been checked.
+
+### Record the handoff
+
+Write one compact line in the existing card or report per attempt. Include
+job ID, role, source SHA, case or profile/route count, first failed issue,
+timestamps, stage durations and evidence links. Include fresh input, cache,
+output and cost source when available. Keep estimates separate from charges.
+A missing metric is unknown, not zero. Do not include raw transcripts.
+
 ## Capture retention
 
 Estimate each output before opening Unity. Count one frame per recorded sample
@@ -175,8 +291,8 @@ For same-scope reuse pass `--prior receipt.json` on both preflight calls above.
 Repeat for multiple verified receipts. A receipt contains `scope_key` from the
 original plan output, `evidence` relative to the receipt and `sha256` of that
 file. Keep the evidence and receipt together. A test receipt points to a
-passing NUnit XML. For a failed XML, select the failures explicitly and retain
-the original report. A GameView receipt points to a reviewed JSON manifest
+passing NUnit XML. For a mixed focused XML use the diagnostic `--retry` rule
+above or select failures explicitly and retain the original report. A GameView receipt points to a reviewed JSON manifest
 with the same `scope_key` and a list of `verified_routes`. Only include routes
 with confirmed outcome, complete evidence and valid source. A screenshot
 count or route-end marker alone is insufficient. Verify provenance separately.

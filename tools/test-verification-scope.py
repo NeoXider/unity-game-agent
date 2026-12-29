@@ -99,6 +99,97 @@ class VerificationPlan(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare(plan, routes, [stale])
 
+    def test_scoped_pilot_precedes_broad_work_and_keeps_scope(self):
+        plan = dict(self.plan, first=self.tests[:1])
+        run = prepare(plan, self.tests, queue=self.tests[:1])
+        self.assertEqual(run["playmode_cases"], self.tests[:1])
+        self.assertEqual(run["deferred"], self.tests[1:2])
+        with self.assertRaises(ValueError):
+            prepare(plan, self.tests, queue=self.tests[:2])
+        receipt = self.make_receipt(run["scope_key"], (
+            '<test-run result="Passed" total="1"><test-case fullname="Tests.Open(1)" result="Passed"/></test-run>'
+        ).encode())
+        later = prepare(plan, self.tests, [receipt])
+        self.assertEqual(later["playmode_cases"], self.tests[1:2])
+        self.assertNotIn("deferred", later)
+        for wrong in ([], self.tests, self.tests[:2], self.tests[2:]):
+            with self.assertRaises(ValueError):
+                prepare(dict(self.plan, first=wrong), self.tests)
+        del plan["select"]
+        plan["full"] = dict(trigger="required-final", source="owner", reason="locked release")
+        with self.assertRaises(ValueError):
+            prepare(plan, self.tests)
+
+    def test_gameview_pilot_is_an_exact_profile_and_route(self):
+        phone, tablet = "gameview-1/win", "gameview-2/win"
+        inventory = [phone, tablet, "gameview-2/store"]
+        plan = dict(self.plan, lane="gameview", select={phone: "light", tablet: "scale"}, first=[tablet])
+        r = prepare(plan, inventory)
+        self.assertEqual(r["routes"], {"gameview-2": ["win"]})
+        good = self.make_receipt(r["scope_key"], json.dumps(
+            dict(scope_key=r["scope_key"], verified_routes=[tablet])).encode())
+        self.assertEqual(prepare(plan, inventory, [good])["routes"], {"gameview-1": ["win"]})
+        with self.assertRaises(ValueError):
+            prepare(plan, inventory, retry=good)
+
+    def test_mixed_xml_is_a_retry_filter_and_never_accepted_by_the_verdict(self):
+        key = prepare(self.plan, self.tests)["scope_key"]
+        mixed = (b'<test-run result="Skipped:Ignored" total="2" passed="1" skipped="1">'
+                 b'<test-case result="Passed" fullname="Tests.Open(1)"/>'
+                 b'<test-case result="Skipped" fullname="Tests.Open(2)"/></test-run>')
+        path = self.make_receipt(key, mixed)
+        result = prepare(self.plan, self.tests, retry=path, queue=self.tests[1:2])
+        self.assertTrue(result["diagnostic_retry"])
+        self.assertEqual(result["playmode_cases"], self.tests[1:2])
+        with self.assertRaises(ValueError):
+            scope["passed"](mixed, named=True)
+        with self.assertRaises(ValueError):
+            prepare(self.plan, self.tests, [path])
+        with self.assertRaises(ValueError):
+            prepare(self.plan, self.tests, retry=path, queue=self.tests[:2])
+        with self.assertRaises(ValueError):
+            prepare(dict(self.plan, role="independent"), self.tests, retry=path)
+        with self.assertRaises(ValueError):
+            prepare(dict(self.plan, revision="b"*40), self.tests, retry=path)
+        full = dict(self.plan, full=dict(trigger="required-final", reason="coverage", source="owner"))
+        del full["select"]
+        with self.assertRaises(ValueError):
+            prepare(full, self.tests, retry=path)
+        failed = (mixed.replace(b"Skipped:Ignored", b"Failed(Child)").replace(b"Skipped", b"Failed")
+                  .replace(b"skipped", b"failed"))
+        self.assertEqual(prepare(self.plan, self.tests, retry=self.make_receipt(key, failed))["playmode_cases"],
+                         self.tests[1:2])
+        for bad in (failed.replace(b'failed="1"', b'failed="0"'),
+                    failed.replace(b'Open(2)', b'Open(1)'), failed.replace(b'Open(1)', b'Shop'),
+                    failed.replace(b'Failed(Child)', b'Failed(Parent)'),
+                    failed.replace(b'<test-run ', b'<test-run site="SetUp" '),
+                    failed[:-3], self.xml):
+            with self.assertRaises(ValueError):
+                prepare(self.plan, self.tests, retry=self.make_receipt(key, bad))
+
+    def test_preflight_validates_only_the_current_batch_and_never_echoes_values(self):
+        plan = dict(self.plan, requires_env={self.tests[1]: ["CAPTURE_PATH"]})
+        from unittest.mock import patch
+        with patch.dict("os.environ", {}, clear=True):
+            with self.assertRaisesRegex(ValueError, "CAPTURE_PATH"):
+                prepare(plan, self.tests, queue=self.tests[:2])
+            take = prepare(dict(plan, first=[self.tests[0]]), self.tests, queue=self.tests[:1])
+            self.assertEqual(take["playmode_cases"], self.tests[:1])
+        with patch.dict("os.environ", CAPTURE_PATH="fixture-example"):
+            take = prepare(plan, self.tests, queue=self.tests[:2])
+            self.assertNotIn("fixture-example", json.dumps(take))
+        with self.assertRaises(ValueError):
+            prepare(dict(self.plan, requires_env={self.tests[2]: ["FOO"]}), self.tests)
+
+    def test_timing_records_do_not_supply_coverage(self):
+        f = self.root / "time.json"
+        f.write_text(json.dumps(dict(schema=1, timings=dict(nunit={self.tests[1]: {"median_s": 111}}))))
+        report = prepare(self.plan, self.tests, timings=f)
+        self.assertEqual(report["estimate"]["known_median_sum_s"], 111)
+        self.assertEqual(report["estimate"]["unknown"], 1)
+        self.assertEqual(report["playmode_cases"], self.tests[:2])
+        self.assertEqual(report["covered"], [])
+
     def test_cli_stops_on_empty_reuse_ambiguous_or_expanded_queue(self):
         inv, plan, queue = [self.root / s for s in ("catalog.json", "plan.json", "queue.json")]
         inv.write_text(json.dumps(dict(playmode_cases=self.tests)))

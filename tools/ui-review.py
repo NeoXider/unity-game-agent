@@ -148,7 +148,12 @@ def edge_issues(rgb, case, spec, viewport, base):
             neighbor = rgb.crop(inner)
             if colors and neighbor.getcolors(1) != [(neighbor.width * neighbor.height, colors[0][1])]:
                 yield f"background: flat {side} strip at the safe edge ({depth}px)"
+    sync = spec.get("frame_sync", False)
+    if type(sync) is not bool:
+        raise ValueError("frame_sync must be a boolean")
     if not case.get("measurements"):
+        if sync:
+            raise ValueError("missing synchronized frame measurements")
         return
     path = (base / required(case, "measurements")).resolve()
     if path != (base / required(case, "image")).with_suffix(".json").resolve():
@@ -156,6 +161,16 @@ def edge_issues(rgb, case, spec, viewport, base):
     data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=distinct_keys)
     if not isinstance(data, dict):
         raise ValueError("invalid geometry for edge inspection")
+    if sync or "pngSha256" in data:
+        frame = data.get("frame")
+        if type(frame) is not int or frame < 0:
+            raise ValueError("missing render frame in measurements")
+        if sync or "frame" in case:
+            if type(case.get("frame")) is not int or case["frame"] != frame:
+                raise ValueError("capture and geometry refer to different render frames")
+        digest = hashlib.sha256((base / required(case, "image")).read_bytes()).hexdigest()
+        if data.get("pngSha256") != digest:
+            raise ValueError("measured frame does not match the captured PNG bytes")
     textures = shadow_layer_textures(data, base)
     # The lower edge of a tile behind a modal often crosses a *foreground*
     # glyph or button. Only measure portions that can actually be seen.
