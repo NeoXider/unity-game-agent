@@ -6,6 +6,9 @@ Implement one decision-complete work brief, then hand source-final files to inde
 
 ## Goals
 
+- For [customer delivery](../tools/mobile-build-and-size.md#customer-git-handoff),
+  disable debug UI and its entry points in both the committed Unity defaults
+  and the player. Give QA the list of former triggers and the exact candidate.
 - Make the smallest scoped change using suitable ready systems/assets.
 - Preserve architecture, serialized contracts and concurrent user edits.
 - Provide a concise revisioned handoff; QA owns final player acceptance.

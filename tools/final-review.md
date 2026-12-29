@@ -1,5 +1,13 @@
 # Final game review on Android
 
+## Customer delivery
+
+Before final acceptance and Git delivery apply [SHIP-01](mobile-build-and-size.md#customer-git-handoff).
+Check every known debug entry in the project defaults and the actual player.
+Add `--handoff` to the APK inspection. Keep runtime evidence with the candidate.
+An internal QA build may expose test controls. Record that distinction when
+reporting results. A passed internal test never substitutes for the delivery check.
+
 ## Focused retesting
 
 Apply [test selection](test-selection.md) first. Instructions for release-wide

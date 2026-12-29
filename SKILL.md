@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.76
+  version: 3.19.77
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -42,6 +42,16 @@ actions. Trigger the match sound once at contact. Check the highest combo,
 fast repeats and auto-play for sharp pitch jumps, doubled taps or clipping.
 Test blocked taps with haptics on and off, separately from sound, preserving
 the selection. Report physical feedback as unverified until tested on hardware.
+
+## Final delivery to the customer
+
+**SHIP-01** applies before final acceptance and before sending Unity sources to
+the customer's Git repository. The delivered project must start with debugging
+off in the Editor and in player builds. Disable debug buttons, panels, commands
+and hidden inputs. Test the default settings and an old QA save. Internal tools
+require an explicit opt-in confined to development. Require independent proof
+for the exact candidate before the transfer. Follow the [handoff checklist](tools/mobile-build-and-size.md#customer-git-handoff)
+and add `--handoff` to the APK check. Signing alone cannot establish this result.
 
 ## Visual, animation and build checks
 

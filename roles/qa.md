@@ -6,6 +6,9 @@ Independently verify the changed player outcome and risk contracts after source-
 
 ## Goals
 
+- Before [customer delivery](../tools/mobile-build-and-size.md#customer-git-handoff),
+  verify the project and player with debug controls off. Try the former triggers,
+  including a previous QA save. Block the transfer on a failure or missing proof.
 - Give a truthful pass/fail/blocked signal, with actual reuse checked in the delivered change.
 - Return actionable defects to Developer; rerun only failed/affected checks after corrections.
 - Retain required runtime, visual, native-input and network proof without repeating unrelated audits.

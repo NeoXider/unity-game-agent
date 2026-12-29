@@ -172,6 +172,41 @@ def launcher_check(apk_path, aapt2, badging, expected, info):
         raise ValueError(", ".join(issues))
 
 
+def handoff_flags(apk_path, aapt2, info):
+    """Check packaged switches. In-game actions still need independent runtime evidence."""
+    _, tree = run([aapt2, "dump", "xmltree", apk_path, "--file", "AndroidManifest.xml"])
+    if (len(re.findall(r"(?m)^\s*E: manifest\b", tree)) != 1
+            or len(re.findall(r"(?m)^\s*E: application\b", tree)) != 1):
+        raise ValueError("unreadable application manifest for handoff")
+    checks = info["handoff_flags"] = {}
+    for key in ("debuggable", "testOnly"):
+        entries = [line for line in tree.splitlines()
+                   if re.search(rf"^\s*A: (?:\S+:)?{key}\b", line)]
+        if len(entries) > 1:
+            raise ValueError(f"ambiguous android:{key}")
+        if entries:
+            value = entries[0].partition("=")[2].strip().lower()
+            if not re.fullmatch(r"(?:false|0|(?:\(type 0x12\))?0x0+)", value):
+                raise ValueError(f"android:{key} enabled or unresolved in handoff APK")
+        checks[key] = False
+
+    config = "assets/bin/Data/boot.config"
+    with zipfile.ZipFile(apk_path) as package:
+        if config not in package.namelist():
+            checks["unity_boot"] = "absent"
+            return
+        if package.getinfo(config).file_size > 1024 * 1024:
+            raise ValueError("oversized Unity boot.config")
+        for line in package.read(config).decode("utf-8-sig").splitlines():
+            key, _, value = line.partition("=")
+            if key.strip().lower() in {"wait-for-native-debugger", "wait-for-managed-debugger",
+                                        "player-connection-debug", "profiler-enable",
+                                        "profiler-deep-profiling-support"}:
+                if value.strip().lower() not in ("0", "false"):
+                    raise ValueError(f"Unity {key.strip()} enabled or unresolved in handoff APK")
+        checks["unity_boot"] = "checked"
+
+
 def check(args, info):
     info.update(archive(args.apk))
     if args.max_bytes is not None and info["bytes"] >= args.max_bytes:
@@ -198,6 +233,11 @@ def check(args, info):
                         "--verbose", "--print-certs", args.apk], expect_success=False)
     signing(info, code, output, args.signing, args.cert_sha256)
     issues = []
+    if getattr(args, "handoff", False):
+        try:
+            handoff_flags(args.apk, tools / ("aapt2" + suffix), info)
+        except ValueError as exc:
+            issues.append(str(exc))
     if getattr(args, "launcher_label", None) is not None:
         try:
             launcher_check(args.apk, tools / ("aapt2" + suffix), text, args.launcher_label, info)
@@ -232,6 +272,8 @@ def main():
     limits.add_argument("--size-budget", choices=SIZE_BUDGETS,
                         help="signed APK budget in decimal MB, normal and exception limits inclusive")
     parser.add_argument("--size-exception", help="document why this signed APK needs the larger allowance")
+    parser.add_argument("--handoff", action="store_true",
+                        help="reject Android debug/test flags and Unity debug boot switches before Git delivery")
     parser.add_argument("--package")
     parser.add_argument("--launcher-label", help="verify display name and packaged Unity launcher icons (Pillow)")
     parser.add_argument("--version-code", type=int)

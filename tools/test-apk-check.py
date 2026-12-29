@@ -42,6 +42,46 @@ class ArtifactTests(unittest.TestCase):
         with patch.object(apk, "run", side_effect=[(0, ""), (0, BADGING), (1, UNSIGNED)]):
             apk.check(self.args, self.info)
 
+    def test_handoff_manifest_and_boot_flags(self):
+        tree = "  E: manifest (line=2)\n      E: application (line=40)\n"
+
+        def verify(attributes="", xml=tree):
+            with patch.object(apk, "run", return_value=(0, xml + attributes)):
+                apk.handoff_flags(self.file, "aapt2", self.info)
+
+        verify()
+        self.assertEqual(self.info["handoff_flags"]["unity_boot"], "absent")
+        verify("        A: android:debuggable(0x0101000f)=false\n        A: android:testOnly=0x0")
+        for key in ("debuggable", "testOnly"):
+            for value in ("true", "0xffffffff", "(type 0x12)0xffffffff", "@0x7f0100aa", ""):
+                with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, key):
+                    verify(f"  A: http://schemas.android.com/apk/res/android:{key}(0x0101000f)={value}")
+        with self.assertRaisesRegex(ValueError, "manifest"):
+            verify(xml="E: manifest")
+        with zipfile.ZipFile(self.file, "a") as package:
+            package.writestr("assets/bin/Data/boot.config", "wait-for-native-debugger=0\nprofiler-enable=1\n")
+        with self.assertRaisesRegex(ValueError, "profiler-enable"):
+            verify()
+
+    def test_handoff_is_explicit_and_independent_of_signing(self):
+        android = SIGNED.replace("CN=Publisher", "CN=Android Debug")
+        self.assertTrue(self.candidate(12, signer=(0, android))["pass"])
+        with zipfile.ZipFile(self.file, "a") as package:
+            package.writestr("assets/bin/Data/boot.config", "wait-for-native-debugger=0\n")
+        tree = "E: manifest\n  E: application\n    A: android:debuggable(0x0101000f)="
+        for value in ("true", "false"):
+            argv = ["apk-check.py", str(self.file), "--build-tools", "SDK", "--java", "java",
+                    "--signing", "signed", "--handoff"]
+            with patch.object(sys, "argv", argv), redirect_stdout(StringIO()) as out, \
+                    patch.object(apk, "run", side_effect=[(0, ""), (0, BADGING), (0, android), (0, tree + value)]):
+                code = apk.main()
+            receipt = json.loads(out.getvalue())
+            self.assertTrue(receipt["android_debug_dn"])
+            self.assertEqual(receipt["pass"], value == "false")
+            self.assertEqual(code, int(value == "true"))
+            if not code:
+                self.assertEqual(receipt["handoff_flags"]["unity_boot"], "checked")
+
     def test_exact_limit_is_rejected(self):
         self.verify()
         self.args.max_bytes -= 1

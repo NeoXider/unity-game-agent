@@ -209,6 +209,53 @@ Vector icons, activity overrides and unconventional resource shapes may require 
 platform check. Inspect the adaptive background, optional round/monochrome variants and actual
 launcher crop. A successful fingerprint check alone cannot determine whether the art suits the game.
 
+## Customer Git handoff
+
+**SHIP-01. Turn off all player-facing debugging before the final candidate is
+reviewed and before pushing to the customer's repository.** Apply this rule
+to source-only handoffs too. Normal development pushes and explicitly requested
+internal playtests can retain their separate QA profile.
+
+1. Inventory the actual entry points and actions in the game. Include menu
+   buttons, inactive prefabs, HUD panels, the console, FPS overlays, cheat
+   commands, level or currency grants, test ad controls, shortcuts, deep links,
+   long presses, secret tap sequences and invisible input targets. Keep ordinary
+   settings and the production behavior required by the approved specification.
+2. Disable registration and execution by default. Keep tools behind an explicit
+   internal opt-in that is absent from the delivered Git tree and build profiles.
+   For instance, guard both construction and callbacks with
+   `#if GAME_QA_TOOLS && (UNITY_EDITOR || DEVELOPMENT_BUILD)`. Exclude or disable
+   serialized objects and events too. `UNITY_EDITOR` alone still exposes tools when
+   the recipient opens the project. Hiding a button leaves other handlers reachable.
+   Disallow activation from an old save, PlayerPrefs, remote config or launch arguments.
+   Preserve normal player data.
+3. Inspect the exact committed project and delivery configuration, including
+   scene overrides, scripting defines, Resources, build scripts and CI. Turn off
+   Development Build, Script Debugging, Wait for Managed Debugger, Autoconnect
+   Profiler and any project-specific debug switches. Restore QA settings only
+   in an isolated local configuration after verification. Never restore them in
+   the customer's commit.
+4. Independent QA starts the game in Play Mode with the delivered defaults and
+   checks the actual non-development player. Exercise every former entry point
+   on a clean profile and a disposable copy of a previously debug-enabled save,
+   then restart. Verify that controls are absent, taps reach the correct UI,
+   no panel opens and no debug action changes state. Check boot, home, gameplay,
+   pause, settings and results. Record the source SHA, build profile, build hash,
+   attempted inputs, outcomes and evidence links. Never modify real user saves.
+5. For an APK add `--handoff` to the [existing artifact check](#5c-verify-the-exact-apk-before-handoff).
+   It checks the packaged Android manifest for `debuggable` and `testOnly`, and
+   known Unity debugger/profiler switches when `boot.config` is present.
+   Certificate identity, build flags and in-game UI are separate checks. A test
+   certificate may be used for an authorized sideload. Apply the agreed release
+   signing policy for publication. For other platforms verify their native
+   release settings and the same runtime behavior.
+6. Block customer delivery on active or unverified debug paths. If the candidate
+   changes, rebuild and verify the affected paths on the new revision. Bind human
+   acceptance to the actual candidate. Keep the development remote separate.
+   Confirm the recipient's branch, verify the remote commit after pushing and
+   compare delivered Unity files with the reviewed source if a snapshot has a
+   different Git SHA. A transfer does not authorize publication.
+
 ## 6. Pushing a repository with heavy QA evidence
 
 Confirm the requested repository, remote and branch. Inspect status and staged paths, then
@@ -218,6 +265,8 @@ locally ignored APKs and any separately published artifacts. Keep QA images loca
 policy. If a host rejects a large push, diagnose the actual size limit before choosing a remedy.
 
 ## 7. Publishing a snapshot to another remote
+
+Complete [SHIP-01](#customer-git-handoff) before sending a customer snapshot.
 
 For a second remote that should hold the sources only (no history, no evidence folders):
 

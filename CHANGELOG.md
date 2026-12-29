@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.77] - 2026-12-29
+
+- Require SHIP-01 for delivery to customer Git, including default Editor and player behavior.
+- Add an explicit APK handoff check for Android debug and test flags and Unity boot switches.
+
 ## [3.19.76] - 2026-12-29
 
 - Check free space for the project, Temp and planned output volumes before Unity work.
