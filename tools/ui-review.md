@@ -286,8 +286,10 @@ For new plans, list additional required names on a state, for example
 
 On scrollable maps, lists and masked panels, capture the settled state after opening and
 auto-centering. Include `clip_bounds` in visible icons, badges and centered captions. Supply
-the intersection of the parent masks and the element bounds in screen pixels. Measure ink
-before clipping. Transparent padding may cross the mask. Verify that locks, counts and labels
+the intersection of the active parent masks in screen pixels, taken from the viewport hierarchy.
+Keep the child's projected quad and its unclipped ink separate. A child's rounded post-clip
+rectangle can differ from its own projected edge even when the viewport clears it completely.
+Transparent padding may cross the mask. Verify that locks, counts and labels
 remain readable and that a clipped edge cannot activate a hidden item. Check scrolling
 separately from resting positions. For a deliberate partial preview, document the intended
 crop, test the fully revealed element and keep all actionable status indicators legible.
