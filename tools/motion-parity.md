@@ -32,6 +32,36 @@ Preserve the chosen art direction. Do not copy reference artwork, music or names
    origin to their target, including simultaneous impacts. Verify text stability,
    HUD occlusion and cleanup with the existing trajectory and glyph checks.
 
+## Chest opening
+
+Make every chest feel rewarding at the instant it opens. Work from the chosen
+art direction and the actual grants in the approved rules. Preserve gameplay
+and award probabilities. Reuse art, sounds and effect pools.
+
+1. Acknowledge the tap immediately. Give the latch a short anticipation beat.
+   Build a narrow seam of light. Pivot the lid with weight, recoil and settle.
+2. At separation, light the inside and nearby rim. Stage a bright core in
+   the gap, a broad colored halo and fanned rays behind the silhouette. Release
+   a crisp expanding ring and a fountain of sparks at two depths. Vary their
+   speed, scale, drift, gravity and lifetime. Add a delayed second wave. Time
+   the impact sound to the opening. Keep this first peak visible on the chest.
+3. Fan out icons for the actual items. Stagger travel along readable arcs.
+   Carry the glow across the handoff, let the particles settle and accent the
+   destination counters in sync with landing. Give doubles a distinct stronger
+   beat. Show each actual quantity once. Preserve text contrast, input and
+   mute controls. Keep the display clear of stacked duplicate dialogs.
+4. Keep frequent board pickups local and brisk. Preserve turn timing and match
+   input. Respect reduced motion where supported. Avoid global flashes,
+   clipped peaks and unnecessary waits. Use bounded pools and an isolated
+   visual seed. Check frame cost, overdraw and repeated opening cleanup.
+5. Record the full sequence and watch it at normal speed and frame by frame.
+   Compare the locked, ready, ordinary, boosted, skipped and cancelled paths
+   that apply. Verify pause, Back, double tap, replay, reload and exactly one
+   grant per eligible operation. Confirm zero grants on an ineligible action.
+   Verify the feature's specified point of persistence independently of FX.
+   Review the smallest and tallest screens, cutouts and tablet. Keep the
+   [visual checks](ui-review.md#chest-light-and-particles) with the video.
+
 ## Timed action captures
 
 Before encoding or reviewing a timed action, stop the recorder and check its raw

@@ -426,6 +426,34 @@ claims, cancellation, duplicate taps and state after reload in Play Mode. Persis
 even if the display sequence is interrupted. Keep frozen plans unchanged and run this check in
 a separate supplemental plan when required.
 
+## Chest light and particles
+
+For reward chests declare the [opening beats](motion-parity.md#chest-opening)
+in the ordered reveal check. Pin the two observation stages in the state.
+
+```json
+{"reveal_steps":["closed","anticipation","burst","trail","reward"],"chest_fx":["burst","trail"]}
+```
+
+Capture a stable, opaque GameView with the same framing throughout. Place the
+subject box tightly around the full sweep of the chest and lid. Keep the visual
+effects outside the silhouette in view. Capture the brightest moment while the
+lid is moving and the next wave before the prize replaces the chest. Select
+frames by observed cues at native playback speed. Do not label an image of the
+next modal as an opening effect. Review ordinary and double claims separately.
+
+This diagnostic looks for luminance increases in two side bands, each 65% of
+the subject width. It excludes the moving body and the reward frame. The peak
+must illuminate at least 2% of each normalized band by 16 luma levels after
+filtering out small stars. Require four distinct highlights in total across
+both sides. At least two centers should move or appear during the trail.
+A flash affecting over a quarter of the viewport by at least 60 levels is
+flagged. Bright clusters are a proxy. Inspect their shape, source, paths,
+layering and timing on video. The diagnostic requires fixed framing with side
+space. For scrolling pickups use tracked motion evidence and a matched clip.
+Keep current approved plans intact and link a supplemental check on the same
+revision where needed.
+
 ## Scroll coverage
 
 For lists with a required set of pages, freeze their unique IDs in the state as

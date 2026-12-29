@@ -15,6 +15,75 @@ ROOT = Path(__file__).resolve().parent
 ui = runpy.run_path(str(ROOT / "ui-review.py"))
 
 
+class ChestRevealTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        self.spec = dict(reveal_steps=["closed", "lift", "burst", "fall", "reward"],
+                         chest_fx=["burst", "fall"])
+        frames = [dict(stage=name, image=name + ".png", frame=i, result_visible=i == 4)
+                  for i, name in enumerate(self.spec["reveal_steps"])]
+        self.case = dict(revision="v1", image="reward.png",
+                         reveal=dict(subject=[110, 50, 210, 146], revision="v1", frames=frames))
+        for i, name in enumerate(self.spec["reveal_steps"]):
+            self.render(name, i, effects=i in (2, 3))
+
+    def render(self, name, i, effects=False, shift=None, flash=False, sparks=True):
+        im = Image.new("RGB", (320, 196), "white" if flash else "black")
+        im.paste("gold", (120, 84-i*5, 200, 125))
+        if effects:
+            im.paste((50, 34, 20), (66, 65, 110, 135))
+            im.paste((50, 34, 20), (210, 65, 254, 135))
+            if sparks:
+                for x in [76, 96, 220, 240]:
+                    y = 65 + (i if shift is None else shift) * 10
+                    im.paste("white", (x, y, x + 5, y + 5))
+        im.save(self.base / (name + ".png"))
+
+    def check_reveal(self):
+        return ui["reveal_frames"](self.case, self.spec, {"size": [320, 196]}, self.base)
+
+    def test_glow_and_moving_sparks_before_reward(self):
+        self.assertEqual(len(self.check_reveal()), 5)
+        self.render("burst", 2)
+        self.render("fall", 3)
+        self.render("reward", 4, effects=True)
+        with self.assertRaisesRegex(ValueError, "halo"):
+            self.check_reveal()
+        del self.spec["chest_fx"]
+        self.assertEqual(len(self.check_reveal()), 5)
+
+    def test_reject_flash_bare_halo_and_static_trail(self):
+        self.render("burst", 2, flash=True)
+        with self.assertRaisesRegex(ValueError, "flash"):
+            self.check_reveal()
+        self.render("burst", 2, effects=True, sparks=False)
+        with self.assertRaisesRegex(ValueError, "isolated"):
+            self.check_reveal()
+        self.render("burst", 2, effects=True, shift=3)
+        with self.assertRaisesRegex(ValueError, "static"):
+            self.check_reveal()
+
+    def test_never_use_final_popup_or_reversed_stages(self):
+        for value in (None, [], ["burst", "reward"], ["closed", "fall"], ["fall", "burst"], ["lift", "lift"]):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "ordered"):
+                self.spec["chest_fx"] = value
+                self.check_reveal()
+
+    def test_isolated_stars_and_stationary_scale_do_not_substitute_for_glow_and_travel(self):
+        closed = Image.new("L", (320, 196), 0)
+        def measure(size, halo):
+            phase = closed.copy()
+            if halo:
+                phase.paste(40, (60, 60, 260, 145))
+            for x in (74, 96, 224, 246):
+                phase.paste(255, (x-size, 95-size, x+size+1, 96+size))
+            return ui["chest_light"](closed, phase, (110, 50, 210, 146))
+        self.assertIn("halo", " ".join(ui["chest_issues"]([measure(5, False), measure(2, False)])))
+        self.assertIn("static", " ".join(ui["chest_issues"]([measure(2, True), measure(3, True)])))
+
+
 class ActionPartTests(unittest.TestCase):
     def setUp(self):
         # A 154px chest centered at (240, 390). The 49px caption sits 103px below

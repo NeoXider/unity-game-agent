@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.66] - 2026-12-29
+
+- Stage reward chests with light from the opening, layered bursts and a continuous handoff to the actual prize.
+- Add an opt-in chest_fx check for weak or missing effects before the reward screen.
+
 ## [3.19.65] - 2026-12-29
 
 - Compare recorded GameView observations with a pinned plan for inventory, timers and compound rewards.

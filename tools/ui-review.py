@@ -13,7 +13,7 @@ import sys
 import xml.etree.ElementTree as ET
 from urllib.parse import quote
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageFilter
 
 
 def distinct_keys(pairs):
@@ -221,6 +221,58 @@ def plan_key(plan):
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
+def chest_light(closed, phase, subject):
+    """Screen for missing light outside the moving silhouette in composited frames."""
+    x0, y0, x1, y1 = subject  # Pillow coordinates
+    wing = round((x1 - x0) * .65)
+    if wing < 8 or y1 - y0 < 16 or x0 < wing or x1 + wing > closed.width:
+        raise ValueError("chest needs the full silhouette and space on both sides")
+    delta = ImageChops.subtract(phase, closed)
+    if sum(delta.histogram()[60:]) > closed.width * closed.height * .25:
+        raise ValueError("broad flash or scene change during chest opening")
+    coverage, spots, centers = [], [], []
+    for side, left in enumerate((x0 - wing, x1)):
+        # A fixed grid makes the measurement independent of capture resolution.
+        patch = delta.crop((left, y0, left + wing, y1)).resize((64, 96), getattr(Image, "Resampling", Image).BOX)
+        # A few isolated white stars should not count as a broad glow.
+        broad = patch.filter(ImageFilter.MinFilter(13))
+        coverage.append(sum(broad.histogram()[16:]) / (64 * 96))
+        local = ImageChops.subtract(patch, patch.filter(ImageFilter.GaussianBlur(3)))
+        points = {(x, y) for y in range(96) for x in range(64)
+                  if patch.getpixel((x, y)) >= 60 and local.getpixel((x, y)) >= 28}
+        count = 0
+        while points:
+            todo = [points.pop()]
+            group = []
+            while todo:
+                x, y = todo.pop()
+                group.append((x, y))
+                for i in range(x - 1, x + 2):
+                    for j in range(y - 1, y + 2):
+                        if (i, j) in points:
+                            points.remove((i, j))
+                            todo.append((i, j))
+            if 2 <= len(group) <= 180:
+                count += 1
+                centers.append((side, sum(x for x, y in group) / len(group), sum(y for x, y in group) / len(group)))
+        spots.append(count)
+    return coverage, spots, centers
+
+
+def chest_issues(samples):
+    peak, tail = samples
+    issues = []
+    if min(peak[0]) < .02:
+        issues.append("no visible chest halo on both sides")
+    if not min(peak[1]) or sum(peak[1]) < 4:
+        issues.append("insufficient isolated highlights during chest opening")
+    moved = sum(not any(s == side and math.hypot(x - u, y - v) < 3 for s, u, v in peak[2])
+                for side, x, y in tail[2])
+    if sum(tail[1]) < 2 or moved < 2:
+        issues.append("missing or static chest sparkle trail")
+    return issues
+
+
 def reveal_frames(case, spec, profile, base):
     """Check that the subject visibly changes before the result becomes visible."""
     steps = spec["reveal_steps"]
@@ -239,6 +291,12 @@ def reveal_frames(case, spec, profile, base):
             or area[0] < 0 or area[1] < 0 or area[2] > width or area[3] > height):
         raise ValueError("invalid reveal subject bounds")
     crop = (area[0], height-area[3], area[2], height-area[1])
+    fx = spec.get("chest_fx")
+    if "chest_fx" in spec and (not isinstance(fx, list) or len(fx) != 2
+                               or any(stage not in steps[1:-1] for stage in fx)
+                               or steps.index(fx[0]) >= steps.index(fx[1])):
+        raise ValueError("chest_fx needs an ordered peak and tail before the result")
+    samples = []
     last, seen, images, shots = -1, set(), set(), []
     for stage, item in zip(steps, frames):
         if not isinstance(item, dict) or item.get("stage") != stage:
@@ -257,6 +315,14 @@ def reveal_frames(case, spec, profile, base):
             if list(im.size) != profile["size"]:
                 raise ValueError(f"wrong reveal frame size at {stage}")
             full = im.convert("RGBA")
+            if fx and (stage == steps[0] or stage in fx):
+                composite = Image.new("RGB", full.size, "black")
+                composite.paste(full, mask=full.getchannel("A"))
+                luma = composite.convert("L")
+                if stage == steps[0]:
+                    closed = luma
+                else:
+                    samples.append(chest_light(closed, luma, crop))
             image_key = hashlib.sha256(full.tobytes()).digest()
             if image_key in images:
                 raise ValueError(f"repeated reveal frame at {stage}")
@@ -269,6 +335,10 @@ def reveal_frames(case, spec, profile, base):
             raise ValueError(f"unchanged reveal subject at {stage}")
         seen.add(digest)
         shots.append((stage, number, path))
+    if fx:
+        issues = chest_issues(samples)
+        if issues:
+            raise ValueError(", ".join(issues))
     return shots
 
 
@@ -982,6 +1052,8 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
         issues.extend(action_issues(case, spec, viewport))
         issues.extend(scroll_issues(case, spec, viewport))
         issues.extend(motion_issues(case, spec))
+        if "chest_fx" in spec and "reveal_steps" not in spec:
+            issues.append("chest_fx requires ordered reveal_steps")
         if "reveal_steps" in spec:
             try:
                 row["reveal"] = reveal_frames(case, spec, profiles[profile], base)
