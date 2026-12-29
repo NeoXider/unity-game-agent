@@ -87,6 +87,8 @@ input path. See [input-system.md](../tools/input-system.md) when changing input.
 effect ends do not prove motion; use held/measured states from the Play Mode reference.
 
 For reskins, localization, progress and gestures use [UI regressions](../tools/ui-regressions.md).
+For a returned finding, [check the prevention change](../tools/final-review.md#prevention-loop)
+on one other applicable screen or state. Keep the candidate and the check under review read-only.
 For a broad review, freeze the [planned states and profiles](../tools/ui-review.md) first.
 Use [UiProbe](../tools/UiProbe.cs) where applicable. Compare the full set and inspect originals
 at 100%. Test the shared component in its other consumers after a fix. Keep generated evidence

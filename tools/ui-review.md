@@ -274,10 +274,11 @@ Unity capture. Keep all redesign checks, observed routes and evidence above. Rec
 in bottom-left screen pixels after layout. Include all visible instances, even when nested within
 a planned control. These observations belong to the capture, leaving existing plan keys unchanged.
 For new plans, list additional required names on a state, for example
-`"measure":{"tips":["help"],"icons":["sound"],"badges":["wallet-plus"]}`.
+`"measure":{"tips":["help"],"icons":["sound"],"badges":["wallet-plus"],"centered_text":["play"]}`.
 
 | Capture field | What to measure |
 |---|---|
+| `centered_text` | Declare each centered label by its control ID. Use the actual visible glyph bounds after font fallback, scaling and localization. For example, `"centered_text":{"play":{"ink":[130,65,250,95],"slot":[80,40,300,120]}}`. The default slot is the control. Use an inset slot for the designed caption area beside an icon. Measure that area independently of the glyphs. Every visible badge plate must clear the text, including nested counters with separate IDs. |
 | `tips` | For each tip, tooltip or toast, measure the panel and actual text ink. Centre the panel horizontally in the safe area and the text within the panel. Include `daily-tip` for “New daily tasks!” and `hint-tip` for “Stuck? Use a hint!” on the Hint/Shuffle tutorial (`ftue-2`). |
 | `hud` | For one aligned row record each label's visible glyph bounds, effective font size in screen pixels after auto-size and scaling, and actual baseline. A score and matches row requires `level`, `score` and `matches` even if level is nested. Include long values. |
 | `badges` | Measure every count and + in every state, including `hint` and `shuffle`. Record the entire plate before clipping and the ink inside it. Use the actual button bounds in `bounds[name]` or supply `button` for a nested indicator. Check both numeric and refill states whenever available. |

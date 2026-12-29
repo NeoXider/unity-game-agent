@@ -65,6 +65,8 @@ After a request, keep working on the rest of the task; idle waiting is only for 
    affected state. Send the frozen plan, issue IDs and latest evidence to independent QA.
 5. Hand off once with source revision, actual integration paths and evidence. On QA failure, fix the
    supplied reproduction, identify affected checks and hand off the new revision to the same QA agent.
+   For an escaped or recurring defect, [fix the missed check](../tools/final-review.md#prevention-loop)
+   in the same cycle when authorized. Include both revisions and the negative control.
 
 ## Done Gate
 

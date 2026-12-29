@@ -758,6 +758,49 @@ class ReviewTests(unittest.TestCase):
         self.plan["captures"][-1]["profile"] = "gameview-typo"
         self.assertEqual(self.editor().returncode, 2)
 
+    def test_caption_uses_visible_glyphs_not_just_the_button_bounds(self):
+        profile = dict(size=[320, 640])
+        spec = dict(id="home", controls=["play"], measure={"centered_text": ["play"]})
+        case = dict(bounds={"play": [20, 40, 300, 120]})
+
+        def issues():
+            return list(ui["layout_issues"](case, spec, profile, self.folder))
+
+        self.assertIn("missing measurement", str(issues()))
+        # The icon reserves the first 60 pixels of the control.
+        caption = dict(slot=[80, 40, 300, 120], ink=[130, 65, 250, 95])
+        case["centered_text"] = {"play": caption}
+        self.assertEqual(issues(), [])
+        caption["ink"] = [130, 55, 250, 85]
+        self.assertIn("off centre", str(issues()))
+        caption["ink"] = [130, 65, 250, 95]
+        caption["slot"] = [80, 39, 300, 121]
+        self.assertIn("outside", str(issues()))
+        caption["slot"] = [80, 40, 300, 120]
+        case["badges"] = {"play": {"value":"1", "ink":[211, 69, 219, 81], "plate":[205, 65, 225, 85]}}
+        self.assertIn("overlaps", str(issues()))
+        nested = case["badges"].pop("play")
+        nested["button"] = case["bounds"]["play"]
+        case["badges"]["play-count"] = nested
+        self.assertIn("play-count overlaps", str(issues()))
+        nested.update(ink=[265, 69, 273, 81], plate=[259, 65, 279, 85])
+        self.assertEqual(issues(), [])
+
+    def test_icon_touching_slot_preserves_exact_quad_edges(self):
+        mask = self.folder / "icon.png"
+        image = Image.new("RGBA", (270, 285), "gold")
+        image.save(mask)
+        slot = [70, 79, 164, 173]
+        quad = [72.47, 79, 161.53, 173]
+        projected = ui["icon_ink"](mask, quad)
+        self.assertEqual(projected, quad)
+        self.assertTrue(ui["inside"](projected, slot))
+        self.assertTrue(ui["centred"](projected, slot))
+        clipped = ui["icon_ink"](mask, [72.47, 78.99, 161.53, 173])
+        self.assertFalse(ui["inside"](clipped, slot))
+        with self.assertRaisesRegex(ValueError, "non-uniform"):
+            ui["icon_ink"](mask, [72.47, 79, 161.53, 175])
+
     def test_measured_hud_tips_icons_and_badges(self):
         controls = ["score", "matches", "hint", "shuffle", "daily-tip"]
         spec = dict(id="ftue-2", controls=controls)

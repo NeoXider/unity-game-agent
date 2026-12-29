@@ -523,7 +523,12 @@ def icon_ink(path, quad):
         sx, sy = (right - x) / image.width, (top - y) / image.height
         if abs(sx - sy) > .01 * max(sx, sy):
             raise ValueError("non-uniform icon scale")
-        return [x + sx * box[0], top - sy * box[3], x + sx * box[2], top - sy * box[1]]
+        # A mask touching a quad edge already has an exact coordinate. A scale
+        # round trip can otherwise turn a flush edge into a one-ULP overflow.
+        return [x + sx * box[0],
+                y if box[3] == image.height else top - sy * box[3],
+                right if box[2] == image.width else x + sx * box[2],
+                top - sy * box[1]]
 
 
 def layout_issues(case, spec, profile, base):
@@ -534,6 +539,7 @@ def layout_issues(case, spec, profile, base):
     boosters = controls & {"hint", "shuffle"}
     pairs = controls & {"matches", "pairs"}
     expected = {
+        "centered_text": set(),
         "tips": {n for n in controls if n.split("-")[-1] in ("tip", "tooltip", "toast")},
         "hud": {"level", "score"} | pairs if "score" in controls and pairs else set(),
         "badges": boosters | {n for n in controls if n.split("-")[-1] in ("badge", "counter", "count", "plus", "+")},
@@ -553,6 +559,21 @@ def layout_issues(case, spec, profile, base):
             raise ValueError(f"{spec['id']}: invalid {role} measurements")
         for name in sorted((names | set(extra)) - items.keys()):
             yield f"{role}.{name}: missing measurement"
+
+    for name, caption in case.get("centered_text", {}).items():
+        button = bounds.get(name)
+        slot = caption.get("slot", button)
+        ink = caption.get("ink")
+        if not inside(button, safe) or not inside(slot, button) or not inside(ink, slot):
+            yield f"{name}: text or slot outside measured control"
+            continue
+        if not centred(ink, slot):
+            yield f"{name}: visible text off centre"
+        for badge_id, badge in case.get("badges", {}).items():
+            plate = badge.get("plate")
+            if (valid_rect(plate) and min(ink[2], plate[2]) > max(ink[0], plate[0])
+                    and min(ink[3], plate[3]) > max(ink[1], plate[1])):
+                yield f"{name}: badge {badge_id} overlaps visible text"
 
     for name, tip in case.get("tips", {}).items():
         panel, text = tip.get("panel"), tip.get("text")

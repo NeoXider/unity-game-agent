@@ -32,6 +32,35 @@ Preserve the chosen art direction. Do not copy reference artwork, music or names
    origin to their target, including simultaneous impacts. Verify text stability,
    HUD occlusion and cleanup with the existing trajectory and glyph checks.
 
+## Timed action captures
+
+Before encoding or reviewing a timed action, stop the recorder and check its raw
+folder. List **every planned action** for one profile, including actions without
+a completion event. A preview or a list of finished events can hide an interruption.
+
+```powershell
+python -B tools/capture-integrity.py captures/swap captures/combo --revision $sha --profile phone
+if ($LASTEXITCODE) { throw "Inspect the capture report before motion review" }
+```
+
+Use this check for recorders that stop on return to idle. Each action folder
+contains numbered stills from `00000.jpg` (`.jpeg` and `.png` also supported)
+and one UTF-8 object per line in `times.ndjson`. Record the full Git `revision`,
+`profile`, folder name as `tag`, matching `file`, integer `width` and `height`,
+consecutive Unity `frame`, increasing elapsed seconds `t` and nondecreasing
+game seconds `game`. Record `input` as −1 before the trigger, then keep the
+trigger frame number. Capture activity after input and stop at the first frame
+with both `Busy` and `Playing` continuously false for 0.15 game seconds.
+Set `--settle-seconds` to the recorder's agreed interval. Inactive terminal
+states need separate outcome evidence.
+
+The JSON report lists the intact prefix and last observed state per action.
+Exit 1 identifies actions to `retake` in fresh folders. Preserve `retain` entries
+with their original revision and profile. Never drop malformed lines, infer a
+missing state from an image or splice two attempts. Exit 2 indicates invalid
+arguments. Exit 0 confirms record and image integrity only. Check the recorder's
+completion receipts, outcome and motion separately. Requires Pillow.
+
 ## Moving pairs and contact order
 
 Review reference gameplay frame by frame at matching states. Record the lift,

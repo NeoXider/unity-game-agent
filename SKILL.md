@@ -2,12 +2,17 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.58
+  version: 3.19.59
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
 
 # Unity Game Agent
+
+For new GameView plans, declare centered captions under `measure.centered_text`, including
+button labels beside icons. Compare actual glyphs and every nested badge in [UI review](tools/ui-review.md).
+Before encoding [timed action captures](tools/motion-parity.md#timed-action-captures), check the
+planned raw folders, including actions without a completion event. Preserve complete captures.
 
 During UI and gameplay review, compare [actual button contours](tools/ui-review.md#button-families-and-corner-shape) and verify [moving pairs above the board](tools/motion-parity.md#moving-pairs-and-contact-order) frame by frame. Check peak motion under parent masks, not only the settled frame.
 
@@ -338,6 +343,10 @@ relevant tests and skill validator. Keep game fixes separate. Review the diff, s
 outgoing commits. Commit and push only your own changes to the confirmed remote and branch
 within owner authorization. Verify the remote SHA and report it separately from game QA. Without
 authorization, record the proposed correction and reproduction. Never weaken a gate to clear an ID.
+
+Use the [prevention loop](tools/final-review.md#prevention-loop) when a missed defect reaches a
+person, the same symptom affects another consumer, or a tool produces a wrong result. The developer
+owns the corrective change. Independent QA checks it on the next applicable submission.
 
 Keep the memory small: it is an inbox, not an archive. When `Active Learnings` passes 10 entries (the
 append tool warns), before a skill release, or when entries duplicate each other, compact it — move

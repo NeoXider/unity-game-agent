@@ -201,6 +201,29 @@ A small sample or no comparable deliveries is inconclusive.
   The output is scoped to one card. For cross-card counts use the game's prevention ticket.
   This report cannot approve QA, change a card or authorize an APK.
 
+## Prevention loop
+
+At intake, look up the latest human return and prior QA IDs for this component. Link them
+to the existing check and list its other consumers before planning the affected scope.
+
+1. Reproduce the smallest observable failure. Keep the input, expected outcome and original
+   revision. Decide whether the cause belongs to the game, shared tooling or both. A style
+   preference applies to its approved design. Promote the measurable failure across games.
+2. The developer fixes the cause where authorized. For a missed case, add a reproducer to
+   the shared check or a focused interaction to the game. Pair the previous failure with a
+   good control. For false alarms, include a real defect the check must still catch.
+3. Check both cases and one affected sibling at the relevant scale. For a caption, inspect
+   glyph ink after font fallback, lock/count plates, cutouts, and a long localized caption.
+   For a timed sequence check raw frame integrity before assessing the actual movement.
+   A passing geometry check still needs direct inspection of matching frames.
+4. Verify the pushed tool revision and the version that the next agent will use. Update
+   the shared instruction only if the workflow changed. Record one line in the existing
+   issue with ID, cause, old failure, control, game/tool revisions, evidence and next check.
+   If permissions or ownership block the fix, link one actionable report to this issue.
+5. Independent QA runs the scoped check on the next applicable candidate. Reopen the
+   original ID if it escapes again. Keep the game outcome, tool test and human decision
+   distinct. Never carry a visual pass between revisions or modify a frozen plan silently.
+
 ## Run and repair by ID
 
 - Record each defect with check ID, steps, profile, expected and measured actual behavior, revision,

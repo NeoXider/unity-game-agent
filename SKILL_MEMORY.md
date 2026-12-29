@@ -71,6 +71,7 @@ Each line: when it was learned → where the rule lives now. Read the document, 
 | 2026-10 | Isolate worktree/Library/Editor/MCP per parallel task; one operator per workspace; shared-source clones never save assets | `tools/parallel-editors.md`, `SKILL.md` |
 | 2026-10 | Several agents share one Editor through leases and batched windows; stage compiled files because adapters refresh on their own; stdio MCP accepts one client | `tools/shared-editor.md`, `SKILL.md` |
 | 2026-10 | Unity 6 automation traps: BOM in manifest.json, `[InitializeOnLoad]` in import workers, batch-mode update spin, only `SaveAssets` writes ProjectSettings | `tools/mcp-provider-neutral.md` |
+| 2026-12 | Verify caption ink and nested counters, preserve exact projected edges, validate timed captures and promote escaped defects | `tools/ui-review.md`, `tools/motion-parity.md`, `tools/final-review.md` |
 
 ## Active Learnings
 

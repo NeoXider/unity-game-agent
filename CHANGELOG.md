@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.59] - 2026-12-29
+
+- Check centered glyphs against their approved slots and nested badges. Preserve exact icon edges when projecting masks.
+- Validate timed action logs, frames and completion before encoding. Retake only the damaged actions.
+- Route escaped defects to reusable checks, including controls and an independent follow-up. Document missing Play Mode XML recovery.
+
 ## [3.19.58] - 2026-12-29
 
 - Add a post-redesign asset size pass with visual checks and comparable build-size receipts.
