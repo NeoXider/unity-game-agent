@@ -671,6 +671,14 @@ def layout_issues(case, spec, profile, base):
     }
     if spec["id"] == "ftue-2" and boosters == {"hint", "shuffle"}:
         expected["tips"].add("hint-tip")
+    insets = spec.get("label_insets", {})
+    if not isinstance(insets, dict):
+        raise ValueError(f"{spec['id']}: label_insets must map controls to horizontal and vertical ratios")
+    for name, pair in insets.items():
+        if (name not in controls or not isinstance(pair, list) or len(pair) != 2
+                or not all(type(v) in (int, float) and 0 <= v < .5 for v in pair) or not any(pair)):
+            raise ValueError(f"{spec['id']}: invalid label_insets for {name}")
+        expected["centered_text"].add(name)
     measure = spec.get("measure", {})
     if not isinstance(measure, dict) or measure.keys() - expected.keys():
         raise ValueError(f"{spec['id']}: invalid measurement roles")
@@ -694,6 +702,15 @@ def layout_issues(case, spec, profile, base):
             continue
         if not centred(ink, slot):
             yield f"{name}: visible text off centre"
+        if name in insets:
+            if "slot" not in caption:
+                yield f"{name}: measure the label slot inside the border"
+            for axis, ratio in enumerate(insets[name]):
+                low, high = slot[axis], slot[axis + 2]
+                room = min(ink[axis] - low, high - ink[axis + 2])
+                needed = (high - low) * ratio
+                if room + 1e-6 < needed:
+                    yield f"{name}: {'xy'[axis]} label inset {room:.2f} px below {needed:.2f} px"
         for badge_id, badge in case.get("badges", {}).items():
             plate = badge.get("plate")
             if (valid_rect(plate) and min(ink[2], plate[2]) > max(ink[0], plate[0])

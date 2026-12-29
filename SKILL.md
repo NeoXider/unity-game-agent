@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.66
+  version: 3.19.67
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -12,6 +12,8 @@ metadata:
 Make every [chest opening](tools/motion-parity.md#chest-opening) a major reward beat.
 Require visible light and moving sparkles while the chest remains on screen.
 Check the [burst and trail](tools/ui-review.md#chest-light-and-particles) before the prize handoff.
+Measure [prize label insets](tools/ui-review.md#prize-captions-and-animated-labels)
+inside the visible rim at the largest multiplier and peak scale.
 
 For compound actions such as a chest and its Claim label, require [action parts](tools/ui-review.md)
 with measured ink, hit bounds and the real handler of each tappable part. For capped rewarded

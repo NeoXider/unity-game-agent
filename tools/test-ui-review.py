@@ -935,6 +935,31 @@ class ReviewTests(unittest.TestCase):
         nested.update(ink=[265, 69, 273, 81], plate=[259, 65, 279, 85])
         self.assertEqual(issues(), [])
 
+    def test_reward_caption_keeps_space_inside_the_illuminated_rim(self):
+        profile = dict(size=[1080, 1920])
+        spec = dict(id="double", controls=["prize"], label_insets={"prize": [.05, .1]})
+        case = dict(bounds={"prize": [548, 808, 736, 1014]})
+        def issues():
+            return list(ui["layout_issues"](case, spec, profile, self.folder))
+        self.assertIn("missing measurement", str(issues()))
+        caption = dict(ink=[558, 848, 722, 872], slot=[557, 824, 726, 896])
+        case["centered_text"] = {"prize": caption}
+        self.assertIn("x label inset 1.00 px", str(issues()))
+        caption["ink"] = [567, 848, 716, 872]
+        self.assertEqual(issues(), [])
+        # A centered caption can still collide with the rim at the landing peak.
+        caption["ink"] = [560, 847, 723, 873]
+        self.assertIn("x label inset", str(issues()))
+        caption["ink"] = [568, 825, 715, 895]
+        self.assertIn("y label inset", str(issues()))
+        caption.pop("slot")
+        self.assertIn("measure the label slot", str(issues()))
+        for invalid in (None, {"other": [.1, 0]}, {"prize": [0, 0]}, {"prize": [.5, 0]},
+                        {"prize": [False, .1]}, {"prize": [.05]}):
+            spec["label_insets"] = invalid
+            with self.subTest(value=invalid), self.assertRaises(ValueError):
+                issues()
+
     def test_icon_touching_slot_preserves_exact_quad_edges(self):
         mask = self.folder / "icon.png"
         image = Image.new("RGBA", (270, 285), "gold")

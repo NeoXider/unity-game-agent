@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.67] - 2026-12-29
+
+- Check the visible padding of reward captions at rest and during landing against the planned inner frame.
+
 ## [3.19.66] - 2026-12-29
 
 - Stage reward chests with light from the opening, layered bursts and a continuous handoff to the actual prize.

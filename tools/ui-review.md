@@ -454,6 +454,19 @@ space. For scrolling pickups use tracked motion evidence and a matched clip.
 Keep current approved plans intact and link a supplemental check on the same
 revision where needed.
 
+### Prize captions and animated labels
+
+Pin a designed clearance for every framed caption. In a state, for example,
+`"label_insets":{"prize":[0.05,0.10]}` reserves 5% of the inner slot width at
+each side and 10% of its height above and below. Set a ratio to zero to leave
+that axis unconstrained. Each named control requires a `centered_text` entry
+with explicit `slot` and `ink`. Measure the interior up to the **visible rim**,
+excluding the border, glow, icon and reserved badge space. Use the same slot
+at rest and peak unless the plate itself moves. Capture the longest actual
+item name and largest multiplier, including font fallback. Check the maximum
+landing pulse as a separate state. Compare all neighboring reward plates.
+Allow room for the pulse in layout or pulse only the icon.
+
 ## Scroll coverage
 
 For lists with a required set of pages, freeze their unique IDs in the state as
