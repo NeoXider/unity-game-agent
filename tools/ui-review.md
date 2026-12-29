@@ -255,14 +255,17 @@ and its content against each report separately. Recheck all live references.
 The preview remains read-only and cannot confer removal permission.
 
 Check card capacity before uploading optional screenshots and again just before moving the task.
-With the current 50-item limit, use `--atlas-ready --atlas-occupied 43 --atlas-pending 2` when
-`task_work_get` returned 43 attachments and the developer still needs to upload two files.
+Read `attachment_limit` and `attachment_count` from the same fresh `task_work_get`
+response. Use the total across all pages. For a card with 96 attachments and two
+outstanding uploads, use `--atlas-ready --atlas-limit 100 --atlas-occupied 96 --atlas-pending 2`.
+The default matches the current server's 100 regular attachments. Pass the lower
+reported limit on earlier installations. Never count the extra audit-only slot.
 Count every incoming file, including the report and frozen plan if still needed. After uploading,
 refresh the count and use `--atlas-pending 0`. The two independent QA slots are reserved separately.
 When the card is full or both counts are absent, a valid input still produces the complete
 HTML with a blocked handoff notice and all findings. The command exits 2 and withholds the
 receipt. Fix the issues and refresh capacity before submission. For ordinary local review
-omit all three LogicAtlas flags. Reserve the two reviewer slots at developer handoff only.
+omit all LogicAtlas flags. Reserve the two reviewer slots at developer handoff only.
 The server remains authoritative if another upload occurs.
 Budget space for the developer's
 manifest and XML, the independent XML and audit, and the final signed bundle. Use the project

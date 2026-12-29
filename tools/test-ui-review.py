@@ -682,7 +682,7 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("--atlas-occupied", missing.stderr)
         self.plan["captures"][-1]["review"] = "fail"
         path.write_text(json.dumps(self.plan))
-        blocked = check("--atlas-occupied", "50", "--atlas-pending", "0")
+        blocked = check("--atlas-limit", "50", "--atlas-occupied", "50", "--atlas-pending", "0")
         self.assertEqual(blocked.returncode, 2)
         self.assertNotIn("GameView-Review:", blocked.stdout)
         self.assertIn("0 attachment slots", blocked.stderr)
@@ -693,7 +693,7 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("visual review failed or pending", report)
         self.plan["captures"][-1]["review"] = "pass"
         path.write_text(json.dumps(self.plan))
-        ready = check("--atlas-occupied", "48", "--atlas-pending", "0")
+        ready = check("--atlas-limit", "50", "--atlas-occupied", "48", "--atlas-pending", "0")
         self.assertEqual(ready.returncode, 0)
         self.assertIn("GameView-Review:", ready.stdout)
         self.assertNotIn("handoff blocked", path.with_suffix(".gameview.html").read_text(encoding="utf-8"))
@@ -702,13 +702,19 @@ class ReviewTests(unittest.TestCase):
         identity = self.paired_plan()
         path = self.folder / "gameview-review.json"
         path.write_text(json.dumps(self.plan))
-        def check(used, pending):
+        def check(used, pending, *extra):
             return self.run_tool("ui-review.py", path.name, "--redesign", "--gameview-only",
                                  "--plan-key", identity, "--atlas-ready", "--atlas-occupied", str(used),
-                                 "--atlas-pending", str(pending))
-        for used, pending in [(46, 2), (48, 0), (43, 3)]:
+                                 "--atlas-pending", str(pending), *extra)
+        for used, pending in [(98, 0), (96, 2), (50, 0), (46, 2), (48, 0), (43, 3)]:
             self.assertEqual(check(used, pending).returncode, 0)
-        for used, pending in [(49, 0), (47, 2), (48, 1), (-1, 2), (43, -1), (51, 0)]:
+        self.assertEqual(check(96, 2, "--atlas-limit", "100").returncode, 0)
+        self.assertEqual(check(48, 0, "--atlas-limit", "50").returncode, 0)
+        for limit, used in [(50, 49), (50, 51), (100, 99), (0, 0), (-1, 0), (101, 99)]:
+            result = check(used, 0, "--atlas-limit", str(limit))
+            self.assertEqual(result.returncode, 2)
+            self.assertNotIn("GameView-Review:", result.stdout)
+        for used, pending in [(99, 0), (97, 2), (98, 1), (-1, 2), (43, -1), (101, 0)]:
             result = check(used, pending)
             self.assertEqual(result.returncode, 2)
             self.assertNotIn("GameView-Review:", result.stdout)

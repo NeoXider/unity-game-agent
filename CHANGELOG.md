@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.72] - 2026-12-29
+
+- Check LogicAtlas handoff against the current 100 regular attachments or the reported lower limit. Preserve both independent QA slots and exclude audit-only capacity.
+
 ## [3.19.71] - 2026-12-29
 
 - Check contact shadows and penumbrae on moving rewards, including sprite alpha, clipping and matched lighting comparisons.

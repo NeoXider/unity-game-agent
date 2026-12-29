@@ -1238,6 +1238,11 @@ def print_failures(rows, compact):
         print(f"{count} findings / {len(profiles)} profiles. Example", *example)
 
 
+# la_store.MAX_TASK_ATTACHMENTS. The optional audit-only slot never counts
+# as room for a regular upload. Use the live card's limit on older servers.
+ATLAS_TASK_LIMIT = 100
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
@@ -1251,6 +1256,8 @@ def main():
     parser.add_argument("--compact", action="store_true", help="group repeated console findings, preserve all HTML evidence")
     parser.add_argument("--atlas-ready", action="store_true",
                         help="check developer handoff format, byte limit and attachment capacity")
+    parser.add_argument("--atlas-limit", type=int,
+                        help="attachment_limit from task_work_get (default 100, excluding audit-only capacity)")
     parser.add_argument("--atlas-occupied", type=int, help="current attachment count from task_work_get")
     parser.add_argument("--atlas-pending", type=int, help="remaining developer uploads before QA")
     parser.add_argument("--plan-key", help="reject changes to the previously reviewed plan SHA-256")
@@ -1261,12 +1268,14 @@ def main():
         if output.suffix.lower() != ".html" or output.resolve() == args.manifest.resolve():
             raise ValueError("choose a separate .html output")
         handoff_block = None
-        if args.atlas_occupied is not None or args.atlas_pending is not None:
+        if any(value is not None for value in (args.atlas_occupied, args.atlas_pending, args.atlas_limit)):
+            limit = ATLAS_TASK_LIMIT if args.atlas_limit is None else args.atlas_limit
             if (not args.atlas_ready or args.atlas_occupied is None or args.atlas_pending is None
-                    or not 0 <= args.atlas_occupied <= 50 or args.atlas_pending < 0):
-                raise ValueError("use --atlas-ready with valid occupied and pending attachment counts")
+                    or not 1 <= limit <= ATLAS_TASK_LIMIT
+                    or not 0 <= args.atlas_occupied <= limit or args.atlas_pending < 0):
+                raise ValueError("use --atlas-ready with valid attachment limit, occupied and pending counts")
             # A reserved reviewer can only append the fresh Play Mode XML and Markdown audit.
-            free = 50 - args.atlas_occupied
+            free = limit - args.atlas_occupied
             if free < args.atlas_pending + 2:
                 handoff_block = (f"LogicAtlas handoff blocked. {free} attachment slots available, "
                                  f"need {args.atlas_pending} for delivery and 2 for independent QA.")
