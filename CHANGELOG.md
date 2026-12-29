@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.60] - 2026-12-29
+
+- Check a signed APK against an optional 70 MB target, document exceptions through 100 MB and reject larger candidates.
+
 ## [3.19.59] - 2026-12-29
 
 - Check centered glyphs against their approved slots and nested badges. Preserve exact icon edges when projecting masks.

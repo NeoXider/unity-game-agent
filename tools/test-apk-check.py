@@ -1,7 +1,11 @@
 """Run with python tools/test-apk-check.py. No device, SDK or signing key needed."""
 import argparse
+from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
+from io import StringIO
+import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -39,6 +43,60 @@ class ArtifactTests(unittest.TestCase):
         self.verify()
         self.args.max_bytes -= 1
         with self.assertRaisesRegex(ValueError, "strictly below"):
+            self.verify()
+
+    def candidate(self, size, *extra, signer=(0, SIGNED)):
+        # Exercise the CLI and signing policy without writing 100 MB fixture files.
+        argv = ["apk-check.py", str(self.file), "--build-tools", "SDK", "--java", "java",
+                "--signing", "signed", "--size-budget", "70-100", *extra]
+        with patch.object(sys, "argv", argv), redirect_stdout(StringIO()) as out, \
+                patch.object(apk, "archive", return_value=dict(self.info, bytes=size)), \
+                patch.object(apk, "run", side_effect=[(0, ""), (0, BADGING), signer]):
+            code = apk.main()
+        receipt = json.loads(out.getvalue())
+        self.assertEqual(code, 0 if receipt["pass"] else 1)
+        self.assertEqual(receipt["bytes"], size)
+        return receipt
+
+    def test_signed_budget_inclusive_limits(self):
+        normal = self.candidate(70_000_000)
+        self.assertTrue(normal["pass"])
+        self.assertFalse(normal["size_exception_required"])
+        reason = "Offline voice tracks required for all supported languages"
+        for size in (70_000_001, 100_000_000, 100_000_001):
+            with self.subTest(size=size):
+                result = self.candidate(size, "--size-exception", reason)
+                self.assertEqual(result["pass"], size <= 100_000_000)
+                self.assertTrue(result["size_exception_required"])
+                self.assertEqual(result["size_exception"], reason)
+                self.assertEqual(result["signers_sha256"], [CERT])
+
+    def test_budget_requires_reason_and_valid_signature(self):
+        for extra in ([], ["--size-exception", "   "]):
+            with self.subTest(extra=extra):
+                result = self.candidate(70_000_001, *extra)
+                self.assertFalse(result["pass"])
+                self.assertTrue(result["size_exception_required"])
+                self.assertIn("--size-exception", result["error"])
+        result = self.candidate(80_000_000, "--size-exception", "Offline voices", signer=(1, UNSIGNED))
+        self.assertFalse(result["pass"])
+        self.assertIn("no verified signer", result["error"])
+
+    def test_invalid_budget_options(self):
+        for mode, extra in [("unsigned", ["--size-budget", "70-100"]),
+                            ("signed", ["--size-budget", "70-101"]),
+                            ("signed", ["--size-exception", "No budget"]),
+                            ("signed", ["--size-budget", "70-100", "--max-bytes", "90000000"])]:
+            argv = ["apk-check.py", str(self.file), "--build-tools", "SDK", "--signing", mode, *extra]
+            with self.subTest(extra=extra), patch.object(sys, "argv", argv), redirect_stderr(StringIO()):
+                with self.assertRaises(SystemExit) as exit_status:
+                    apk.main()
+                self.assertEqual(exit_status.exception.code, 2)
+
+    def test_unsigned_artifact_cannot_pass_budget_in_direct_check(self):
+        self.args.max_bytes = None
+        self.args.size_budget = "70-100"
+        with self.assertRaisesRegex(ValueError, "signed"):
             self.verify()
 
     def test_stale_or_wrong_build(self):

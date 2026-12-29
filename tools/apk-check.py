@@ -12,6 +12,9 @@ import zipfile
 import zlib
 
 
+SIZE_BUDGETS = {"70-100": (70_000_000, 100_000_000)}
+
+
 def run(args, expect_success=True):
     result = subprocess.run([str(x) for x in args], capture_output=True,
                             encoding="utf-8", errors="replace", timeout=120)
@@ -92,6 +95,18 @@ def check(args, info):
     code, output = run([java, "-jar", tools / "lib/apksigner.jar", "verify",
                         "--verbose", "--print-certs", args.apk], expect_success=False)
     signing(info, code, output, args.signing, args.cert_sha256)
+    if getattr(args, "size_budget", None):
+        if info["signing"] not in ("signed", "release"):
+            raise ValueError("the size budget requires a verified signed APK")
+        normal, ceiling = SIZE_BUDGETS[args.size_budget]
+        required = info["bytes"] > normal
+        reason = (getattr(args, "size_exception", None) or "").strip() if required else ""
+        info.update(size_budget_bytes=normal, exception_max_bytes=ceiling,
+                    size_exception_required=required, size_exception=reason or None)
+        if info["bytes"] > ceiling:
+            raise ValueError(f"signed APK exceeds the absolute limit of {ceiling} bytes")
+        if required and not reason:
+            raise ValueError(f"signed APK exceeds {normal} bytes, document the reason with --size-exception")
 
 
 def main():
@@ -102,7 +117,11 @@ def main():
     parser.add_argument("--signing", required=True, choices=["unsigned", "signed", "release"],
                         help="signed verifies integrity only; release pins one expected public certificate")
     parser.add_argument("--cert-sha256", help="expected public release certificate SHA-256, hex")
-    parser.add_argument("--max-bytes", type=int, help="exclusive limit in bytes")
+    limits = parser.add_mutually_exclusive_group()
+    limits.add_argument("--max-bytes", type=int, help="exclusive limit in bytes")
+    limits.add_argument("--size-budget", choices=SIZE_BUDGETS,
+                        help="signed APK budget in decimal MB, normal and exception limits inclusive")
+    parser.add_argument("--size-exception", help="document why this signed APK needs the larger allowance")
     parser.add_argument("--package")
     parser.add_argument("--version-code", type=int)
     parser.add_argument("--abis", nargs="+", help="exact ABI set")
@@ -116,6 +135,10 @@ def main():
         parser.error("--signing release requires --cert-sha256")
     if args.signing != "release" and args.cert_sha256:
         parser.error("use --signing release to check a certificate")
+    if args.size_budget and args.signing == "unsigned":
+        parser.error("--size-budget requires --signing signed or release")
+    if args.size_exception is not None and not args.size_budget:
+        parser.error("--size-exception requires --size-budget")
     info = {"apk": str(args.apk), "pass": False}
     try:
         check(args, info)

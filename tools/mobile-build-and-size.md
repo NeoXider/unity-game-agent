@@ -172,13 +172,20 @@ python tools/apk-check.py $apk --build-tools $buildTools --signing unsigned --ma
 if ($LASTEXITCODE -ne 0) { throw "APK checks failed" }
 ```
 
-Substitute actual requirements. The byte limit is exclusive. Omit optional assertions when
+Substitute actual requirements. `--max-bytes` is exclusive. Omit optional assertions when
 unspecified. `--signing signed` accepts any verified signer including debug. For a single release
 signer use `--signing release --cert-sha256 <public-hex>`. The unsigned check is conservative:
 unknown diagnostics fail. JSON includes signer fingerprints and `android_debug_dn` for the
 conventional Android Debug subject. A false value alone cannot identify a release signer.
 Repeat the size and signer checks **after** signing. This check covers file integrity, alignment,
 identity and signing expectations. Installation, device behavior and BuildReport remain separate.
+
+For a signed candidate under the 70 MB policy, use `--size-budget 70-100` with
+`--signing signed` or `--signing release` and omit `--max-bytes`. Up to 70,000,000 bytes
+passes the size check normally. From 70,000,001 through 100,000,000 bytes, supply
+`--size-exception "reason for this candidate"` with the actual justification.
+Larger files always fail. Keep the JSON receipt with `bytes`, `size_exception_required`
+and the reason. Review the justification against the approved scope.
 
 Run `python -B tools/test-apk-check.py` from the skill root for the offline contract tests.
 For an integration check, use a known APK and repeat with a deliberately incorrect version
