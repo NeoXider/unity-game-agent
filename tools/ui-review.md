@@ -274,6 +274,33 @@ links and replacements. Review-locked cards must remain intact.
 
 ## First frame after switching profiles
 
+### Fit the whole GameView
+
+In a visible test-owned window, inspect all four edges after changing profiles.
+The GameView zoom can persist while the render resolution changes. A view
+376 × 669 pixels wide by high can show 1080 × 1920 at about 0.348 scale.
+For 1080 × 2520 the fit is about 0.265. Keeping the earlier scale crops about
+104 displayed pixels from each vertical edge of a centered image. The HUD
+may look broken in the Editor even though the full output is intact.
+
+Use the GameView Scale control or the optional Editor-only [GameViewFit.cs](GameViewFit.cs)
+in the test harness. With the existing test-owned EditorWindow, wait until the
+requested resolution is stable. Call `UnityGameAgent.Tests.GameViewFit.Fit(view, width, height)`,
+allow a repaint, then check `FullyVisible(view, width, height)`. The helper asks
+the Editor for its DPI-aware default and centers the preview. It uses internal
+editor APIs. If unsupported, use the manual control and verify the full frame.
+Never resize another operator's window or change the game's resolution to fit
+the monitor. Restore the original profile and zoom at the end of the session.
+
+Use the actual render capture and same-frame geometry to diagnose the game.
+If the content is also clipped in the render, check the safe root, ancestor
+masks, render target and animation extrema. If the editor alone is cropped,
+correct the preview and retain the original render proof. The helper is an
+operator aid, not a QA verdict. [Geometric tests](GameViewFitTests.cs) cover
+four profiles, reversed vertical axes, stale zoom and pan.
+
+### Let the new viewport settle
+
 A Device Simulator rectangle can persist when the editor returns to GameView.
 After a switch, check the first planned state with a fresh image and its matching
 measurement JSON. Use the reviewed plan key, exact source revision and expected

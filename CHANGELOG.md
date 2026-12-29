@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.75] - 2026-12-29
+
+- Add an optional Editor helper to refit a test-owned GameView after profile changes and distinguish zoom clipping from missing content in a render.
+
 ## [3.19.74] - 2026-12-29
 
 - Require authored frame-by-frame poses for chests and focal actions in future work. Check motion without decorative effects and in the complete UI.
