@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.72
+  version: 3.19.73
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -34,6 +34,8 @@ silhouette and time a glint to each real grant. Check the complete UI through th
 peak and quiet tail. Label previews separately from captured GameView evidence.
 
 Make every [chest opening](tools/motion-parity.md#chest-opening) a major reward beat.
+Check every entry point independently. Include level, daily and event claims
+when present, even if they share one grant service. Tag new motion plans with `chest_route`.
 Require visible light and moving sparkles while the chest remains on screen.
 Check the [burst and trail](tools/ui-review.md#chest-light-and-particles) before the prize handoff.
 Measure [prize label insets](tools/ui-review.md#prize-captions-and-animated-labels)

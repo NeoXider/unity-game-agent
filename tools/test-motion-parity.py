@@ -35,6 +35,26 @@ class MotionTests(unittest.TestCase):
         return tool["audit"](self.plan, self.report, self.key, self.rev, self.root,
                              lambda path, times: frames)
 
+    def test_chest_opening_is_not_transferable_between_claim_routes(self):
+        source = self.plan["events"][0]
+        self.plan["events"] = [dict(source, id=k, kind="interface", chest_route=k)
+                               for k in ("level", "daily", "event")]
+        self.key = self.report["plan"] = tool["freeze"](self.plan)
+        self.report["events"] = [dict(self.row, id="event")]
+        with self.assertRaisesRegex(ValueError, "inventory"):
+            self.verify()
+        self.report["events"] = [dict(self.row, id=k) for k in ("level", "daily", "event")]
+        # A renamed copy of the same recording and the same sampled peak still collide.
+        (self.root / "copy.mp4").write_bytes((self.root / "clip.mp4").read_bytes())
+        self.report["events"][1].update(clip="copy.mp4", seconds=[.08, .202, .49])
+        reused = self.verify(("close", "open", "prize"))
+        self.assertIn("peak", reused["daily"])
+        self.assertIn("peak", reused["event"])
+        for i, row in enumerate(self.report["events"]):
+            row["seconds"] = [i, i+.2, i+.5]
+        self.assertEqual(self.verify(("close", "open", "prize")), {})
+        self.assertIn("daily", self.verify(("close", "close", "prize")))
+
     def test_articulation_and_whole_sprite_transforms(self):
         self.assertEqual(self.verify(), {})
         moved = [[82 - y*.95, 13 + 1.2*x] for x,y in self.pose]

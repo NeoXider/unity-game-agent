@@ -47,6 +47,8 @@ def freeze(plan):
             raise ValueError("pin the source evidence digest")
         if row.get("kind") not in ("actor", "board", "interface", "effect"):
             raise ValueError("declare event kind")
+        if "chest_route" in row:
+            required(row, "chest_route")
     return hashlib.sha256(json.dumps(plan, sort_keys=True, ensure_ascii=False,
                                      allow_nan=False, separators=(",", ":")).encode()).hexdigest()
 
@@ -161,6 +163,10 @@ def check_pair(row, spec, base, decode, digest):
         raise ValueError("unchanged video samples")
     if spec["kind"] == "actor":
         articulation(row.get("points", []))
+    if "chest_route" in spec:
+        if len(set(frames)) != 3:
+            raise ValueError("need distinct closed, opening and reward frames")
+        return digest(clip), round(times[1] * 30)
 
 
 def audit(plan, report, key, revision, base, decode=None):
@@ -177,10 +183,14 @@ def audit(plan, report, key, revision, base, decode=None):
     digest = cached_file(file_hash, 1024)
     if decode is None:
         decode = sample_frames(cached_file(frame_hashes, 16))
-    issues = {}
+    issues, peaks = {}, {}
     for name, spec in expected.items():
         try:
-            check_pair(actual[name], spec, base, decode, digest)
+            peak = check_pair(actual[name], spec, base, decode, digest)
+            if peak is not None:
+                route = required(spec, "chest_route")
+                if peaks.setdefault(peak, route) != route:
+                    raise ValueError("different chest routes reuse the same opening peak")
         except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
             issues[name] = str(exc)
     return issues

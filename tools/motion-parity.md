@@ -44,6 +44,24 @@ Make every chest feel rewarding at the instant it opens. Work from the chosen
 art direction and the actual grants in the approved rules. Preserve gameplay
 and award probabilities. Reuse art, sounds and effect pools.
 
+Before capture, map each way to **earn and open** a chest from the
+requirements and the actual claim handlers. A shared inventory or grant
+service can feed several visually different screens. Record separate events
+for level completion, a daily task, the final event milestone and any other
+applicable entry points. Cover the first and repeat thresholds if they take
+different paths. Follow the real action from the closed chest through the
+lid moving to the first visible prize. Include a sound cue or its timestamp
+at release and landing. A passing reward count cannot establish the opening.
+
+In a new motion plan, mark each such event with a distinct ID and a
+`chest_route` string such as `level.first`, `level.repeat`, `daily` or
+`event.final`. Use the usual `seconds` samples for closed, opening with
+the lid still visible, and prize. The checker requires three different
+sampled frames and flags reuse of a single opening peak from the same
+recording across routes. A continuous clip may contain multiple real
+openings. Inspect the lid, timing, light, sound and grants manually.
+Keep existing frozen plans intact and attach any missing comparisons separately.
+
 1. Acknowledge the tap immediately. Give the latch a short anticipation beat.
    Build a narrow seam of light. Pivot the lid with weight, recoil and settle.
 2. At separation, light the inside and nearby rim. Stage a bright core in
