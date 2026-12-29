@@ -38,6 +38,40 @@ Follow [reward lighting](reward-lighting.md) through the transition, peak, grant
 Check the source, near and far response, second spark wave, prize accents, quiet tail and
 audio in the full UI. Inspect the weakest phase and repeat with the longest amount.
 
+## Frame-by-frame motion for key objects
+
+FX-09 applies to new games and future animation commissions. Keep the existing
+Mahjong Pearl and Match Monkies releases on their agreed scope. This rule
+does not reopen an accepted design, change a frozen plan or delay those APKs.
+
+Storyboard and author distinct frames for opening chests and other focal
+actions such as activating a hero, transforming a special piece or revealing
+a major prize. List the key objects and states in the art brief. Use the
+established art direction, the approved reference and a common registration
+point. The designated animation artist supplies the frames and a timed preview
+to the integrator. Work in parallel with UI and game logic.
+
+For a chest, key the closed pose, latch response, compression, hinge lift,
+intermediate perspective, visible interior, overshoot, recoil and settle.
+Keep the base planted. Change the underside, rim occlusion, foreshortening
+and shadow as the lid turns. A lid and base cut from a flat picture and
+translated, scaled or rotated as two rigid pieces fail this requirement.
+For other objects, plan their own poses, moving parts, inertia and silhouettes.
+
+Use a sprite sequence or a consistently framed render from an articulated
+source. Pack co-visible frames in a trimmed atlas with correct pivots and
+padding. Check imported edges, texture size, memory, frame budget and
+coverage on mobile. Key the flash, sound, particles and prize flight to the
+actual contacts. No reward logic may depend on the last rendered frame.
+
+Review the sequence first with decorative effects muted and then in the
+complete UI. Inspect the contact sheet and actual GameView playback at speed,
+frame by frame and at reduced frame rate. A bright effect hiding a rigid
+two-piece motion fails. Verify stable hinges, changing silhouette and
+occlusion, readable extremes, no clipping or pivot drift, and correct
+skip, repeat, cancellation and reset. Link the source frames, atlas,
+timing and reviewed clips to each affected event and revision.
+
 ## Chest opening
 
 Make every chest feel rewarding at the instant it opens. Work from the chosen

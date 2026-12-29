@@ -7,6 +7,9 @@ mockup can demonstrate intent. Label it separately from Unity evidence.
 
 ## Design one sequence
 
+For new work, start with [authored frame-by-frame motion](motion-parity.md#frame-by-frame-motion-for-key-objects).
+The object must still convey the action when the glow, rays and particles are muted.
+
 1. Choose one identifiable emitter. A chest lights through the seam as the clasp
    moves. A victory can light from the winning ticket, medal or lantern. Keep
    its center attached to that object through the transition and safe-area resize.

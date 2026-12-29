@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.73
+  version: 3.19.74
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -27,6 +27,10 @@ For automated queues use [verification-scope.py](tools/verification-scope.py)
 before launching. Empty, unknown or unsupported filters stop that launch.
 
 ## Visual, animation and build checks
+
+For future work, [FX-09](tools/motion-parity.md#frame-by-frame-motion-for-key-objects)
+requires authored frame-by-frame animation for chests and other key objects.
+Plan their poses during design. Do not retrofit this into current releases.
 
 Use the [full-screen reward review](tools/reward-lighting.md) for chest openings
 and victories. Anchor the light to the prize, shape the contact shadow to its

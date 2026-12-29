@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.74] - 2026-12-29
+
+- Require authored frame-by-frame poses for chests and focal actions in future work. Check motion without decorative effects and in the complete UI.
+
 ## [3.19.73] - 2026-12-29
 
 - Check each chest claim path separately and reject reused opening peaks across different routes in new annotated motion plans.
