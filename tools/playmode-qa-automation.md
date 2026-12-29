@@ -1,5 +1,9 @@
 # Play Mode QA Automation
 
+Start with [scope and test authoring](test-selection.md). Play Mode tests,
+GameView routes and recordings have independent costs. Choose each explicitly.
+Keep a focused reproduction separate from a broad acceptance queue.
+
 Read the sections needed for the task's driver, evidence and retry decision. A Play Mode launch plus
 screenshot cannot pass interaction: drive the action through a test/scenario/input/UI path and observe
 the result, or record actual human verification. Unexecuted required checks stay blocked.
@@ -251,9 +255,9 @@ old file, carry the reviewer's comments over verbatim with their resolution befo
 - **Missing XML after a domain reload.** A transient results callback may be lost during Play Mode entry. Before retrying, look for a complete report from the same run and revision. If the required XML is absent, use Unity Test Framework's own writer at a fresh absolute path. After a safe close by the current operator and the ordinary editor preflight, run the same project in graphical Unity with `-runTests -testPlatform PlayMode -assemblyNames <assembly> -testFilter <affected-tests> -testResults <fresh.xml> -logFile <fresh.log>`. Let the test runner exit. Record the input Git SHA and XML digest. Use `python tools/playmode-scope.py <fresh.xml> --focused <delta.json>` to verify every selected full name and outcome. Keep any missing results open and retain unaffected receipts on their original revisions.
 - **Edit Mode is not the runtime lifecycle.** Do not infer `OnEnable`, `OnDisable` or `OnDestroy` behavior from a plain Edit Mode test; check the component and test setup. [Edit-mode execution attributes](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/ExecuteAlways.html) affect which events execute. Prefer Play Mode for runtime lifecycle/audio routing; calling a callback directly tests that method, not Unity dispatch. The project observed `AudioMixer.SetFloat` returning false in Edit Mode; inspect exposed parameters and snapshot editing as well, since the [API reference](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Audio.AudioMixer.SetFloat.html) documents those failure conditions and recommends setting values from `Start` or later.
 - **Check the effective test timeout.** A 180 s limit from a prior run is not a universal NUnit batch default. Inspect the installed Unity Test Framework/NUnit version, test attributes, runner settings and timeout failure before choosing a budget (see [NUnit timeout configuration](https://docs.nunit.org/articles/nunit/writing-tests/attributes/timeout.html)). A source-wide regex scan can exceed a configured limit on a slow disk: prefilter with a cheap string check that preserves every possible regex match, without loosening the check.
-- **Budget from the project's measured suite.** A prior full EditMode run took about 20 minutes on a loaded machine; this is an observation, not a duration guarantee. Iterate with a fixture filter, then run the required full suite after the final changes and report the actual duration/results.
-- **Run the touched systems only.** Pass `-testFilter` with the test classes of the changed code, the tests that assert its strings/contracts and the Play Mode tests of the changed flow. The full suite runs once, before a stable release, when the owner calls it.
-- **Blame a failure only after a baseline.** When a filtered class fails, run the same classes on the commit before the change; identical failures there are pre-existing (often batch-mode limits such as missing audio clips, no Game View capture, or a frame-rate threshold) and are reported as such, not fixed blindly.
+- **Budget from measured work.** Separate NUnit XML time, editor startup/import, GameView routes, captures and queue waits. Use measured route times to put the likely failing case first.
+- **Select actual leaves.** Use exact discovered case names. A class or assembly filter can run the entire suite. Inspect the resolved set before launching. Preserve case arguments and escape patterns for the actual adapter.
+- **Diagnose a failure from the baseline.** Inspect existing artifacts first. Only reproduce the relevant failing case if still ambiguous and safe. Never rewind a shared project or open a second copy for comparison.
 - **Vendor package tests** that depend on IMGUI or a live window can fail in batch mode for reasons unrelated to the game. Name them as foreign in the report instead of ignoring the run.
 
 ## Bounded QA Attempts

@@ -170,6 +170,7 @@ evidence for the designer output and the integrated runtime.
 
 The check compares local copies to the supplied inventory. It cannot certify playback,
 human choices, independent verdicts or the actual server state. Integrate in one checkout,
-publish the common SHA, check all states, profiles, audio, animation, interaction and regression
-tests in the editor, then obtain independent Unity approval before any Android work. Keep
+publish the common SHA and [verify affected integrations](test-selection.md). At a
+required final gate check the agreed complete candidate in the editor and obtain
+independent Unity approval before any Android work. Keep
 the final device approval and publishing decisions with the authorized human.

@@ -83,10 +83,11 @@ exist. Quick Fix creates none. Preserve explicit project tracking and link exist
 | Separate QA/FEAT-*-qa.md | Explicit expanded tracking | Explicit expanded tracking | Explicit expanded tracking |
 | QA_AGENT/FEAT-*-qa.md | Explicit duplicate request only | Independent QA normally owns a brief section | Same |
 
-Developer performs relevant compile/check once before handoff. QA drives changed outcomes. Fixes
-rerun failed/affected checks only; cite valid unchanged evidence with source revision/scope/environment.
-Docs-only work does not call Unity. Full suite/build/large manifests need demonstrated blast radius,
-release/integration context or explicit request; none is a per-edit default.
+Developer checks the change before handoff. QA verifies changed outcomes independently.
+Use [test selection](tools/test-selection.md) before each launch. Choose exact tests and
+GameView routes separately. Preserve unaffected evidence with original revision and scope.
+Docs-only work does not call Unity. Full runs need documented significant impact, an explicit
+request or a required final gate on a stable candidate. Build permission remains separate.
 
 ---
 

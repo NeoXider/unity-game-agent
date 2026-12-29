@@ -300,11 +300,13 @@ state. Keep the approved short, tall, widest and tablet layouts and any further 
 For an older asymmetric plan, preserve the original, review the expanded pairs, and freeze new UI
 and final keys before proceeding. Never delete missing profiles or reuse old observations.
 
-Work in Unity Play Mode, one page at a time. Drive all paths, check all states at every size and
-repair each finding. Inspect the original frame and trace for each case. Reopen every consumer of
-a changed component, including hidden windows, variants, return paths and transient states. Keep
-the issue open until each consumer passes. After repairs, independent QA drives and inspects
-the **entire** Unity matrix again on the same clean Git revision. A targeted retest alone cannot pass.
+Use [test selection](test-selection.md) to separate repair from this final gate.
+During repair drive the failing route first, then its actual consumers, including hidden
+windows, variants, return paths and transient states. Inspect the frame and trace.
+Keep the issue open until the affected cases pass. Do not restart the entire matrix
+after a local change. For required full acceptance, finish the agreed profiles on the
+stable revision. Independent QA verifies that scope on the same clean Git revision.
+A targeted retest alone cannot satisfy that gate.
 
 Set `revision` to the exact 40 lowercase hex Git commit and use `"target":"gameview"` on each
 Unity capture. Keep all redesign checks, observed routes and evidence above. Record measurements

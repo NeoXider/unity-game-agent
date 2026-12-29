@@ -2,6 +2,11 @@
 
 ## Focused retesting
 
+Apply [test selection](test-selection.md) first. Instructions for release-wide
+coverage below apply only after the release gate has been deliberately selected.
+Do not enqueue it after each repair. A required full independent review remains
+separate from an author's verification.
+
 Before invoking a runner, compare the affected code, data, assets, shared
 consumers and test harness with the last credible evidence. List only directly
 affected, failed or missing checks. Reuse earlier results where applicable with
@@ -135,7 +140,8 @@ if ($LASTEXITCODE -ne 0) { throw "Stop before build, installation or APK testing
 
 Verify the independent reviewer's `GameView-Review:` receipt, associated report, full digest,
 total count, Unity count and actual Git HEAD. Only then proceed to the authorized build.
-If any repair changes the source revision, return to Unity and repeat this stage before rebuilding.
+After a source change, recheck affected behavior in Unity first. Regain the required
+exact-revision approval once the combined candidate is ready, before rebuilding.
 
 ## Comparing repeated QA cycles in LogicAtlas
 
@@ -352,7 +358,8 @@ python -B "$tools/playmode-scope.py" approved.xml --check fresh.xml
 if ($LASTEXITCODE -ne 0) { throw "Incomplete Play Mode run" }
 ```
 
-Compare every fresh editor run before handoff, even for an older frozen plan. Keep the
+At an explicitly required full gate compare the final editor suite against the
+baseline. During repair check only the named selection with `--focused`. Keep the
 original plan unchanged. A missing, renamed or duplicated NUnit `fullname` requires
 investigation. Review intentional replacements explicitly. Additional passing cases
 are allowed. Preserve the expanded inventory for the next cycle. When `playmode_cases`

@@ -45,6 +45,9 @@
 
 - Verification Driver: CompileConsole | PassivePlayMode | ScreenshotOnly | EditModeTest | PlayModeTest | ScenarioRunner | InputInjection | BuildOrBrowserE2E | ManualOnly
 - Tests Required: EditMode | PlayMode | Both | Not Needed
+- Scope: [changed behavior, dependencies and exact test names or reason to skip]
+- GameView: [route/profile pairs, separate from NUnit]
+- Reuse: [source, SHA, verified scope and gaps]. Full run only with [significant impact, explicit request or required stable candidate].
 - Regression/contract protected by each test: [named behavior and realistic failure] | Not Needed
 - Test Value Gate: pass | rejected; reason: [why this test provides signal beyond implementation details]
 - Screenshot Required: yes | no | on-failure

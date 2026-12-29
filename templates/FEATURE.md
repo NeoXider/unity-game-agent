@@ -23,6 +23,8 @@ discovery only. A clone is not integration; package-code permission does not lic
 
 - Verification Driver: [smallest driver proving the changed outcome; runtime interaction must be driven]
 - Tests Required: EditMode | PlayMode | Both | Not Needed; [named contract / reason]
+- Selection: [exact test names and affected GameView routes by profile, including dependencies]
+- Prior evidence: [source SHA, environment, verified cases and gaps]. Explain each full run separately.
 - Screenshot Required: yes | no | on-failure; [state/timing when relevant]
 - Automation Gap: none | [missing driver; next owner/action]
 - Max QA Attempts: 2 genuine failed attempts per path; then concise fail/blocked handoff

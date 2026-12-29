@@ -4,6 +4,13 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.68] - 2026-12-29
+
+- Choose Play Mode tests and GameView routes independently, with focused checks during repair.
+- Gate full queues by demonstrated cross-system impact, an explicit request or a required stable candidate.
+- Validate resolved queues and resume verified same-scope work with verification-scope.py.
+- Document deterministic fixtures, bounded waits, failure evidence and regression test ownership.
+
 ## [3.19.67] - 2026-12-29
 
 - Check the visible padding of reward captions at rest and during landing against the planned inner frame.

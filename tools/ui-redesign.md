@@ -41,6 +41,10 @@ Early exploration stays separate from implementation until the required product 
 
 ## Visual correction loop
 
+Apply [test selection](test-selection.md) to each correction. Steps 2–5 run
+only affected cases and their consumers. Consolidate corrections before step 6.
+A fresh commit or completion of a single route does not trigger step 6.
+
 A design is ready for human acceptance only when all required states on the candidate revision
 have been inspected and there are no unresolved visual or interaction defects. Apply this to
 each affected page, modal and transient overlay. Only the owner can change the accepted scope.

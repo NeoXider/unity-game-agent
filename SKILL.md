@@ -2,12 +2,31 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.67
+  version: 3.19.68
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
 
 # Unity Game Agent
+
+## Test selection comes first
+
+Before any Unity run, follow [test selection and authoring](tools/test-selection.md).
+Classify the change once. Select Edit Mode, Play Mode, GameView and device checks
+independently. Default to the smallest affected cases and routes. Include failed,
+missing and dependent behavior. A fresh commit, a local fix, time spent waiting,
+a completed focused test or a request for XML never queues the whole game.
+
+Run **all** cases only for significant changes with demonstrated cross-system
+impact, an explicit full-run request, or a required final gate on a stable
+candidate. Record the reason per lane. Finish local fixes first. Never chain
+an entire matrix after a targeted check. At an interruption preserve valid
+evidence and resume only the gaps. A status poll must keep the original job ID.
+Prefer extending an existing deterministic test over another broad fixture.
+For automated queues use [verification-scope.py](tools/verification-scope.py)
+before launching. Empty, unknown or unsupported filters stop that launch.
+
+## Visual, animation and build checks
 
 Make every [chest opening](tools/motion-parity.md#chest-opening) a major reward beat.
 Require visible light and moving sparkles while the chest remains on screen.
@@ -48,27 +67,26 @@ Build Unity games end to end, or make targeted fixes, while keeping the project 
 
 Core loop: `INTAKE -> TASK BRIEF -> DEVELOPER -> INDEPENDENT QA -> SHIP`. On a defect, return to the same Developer, then QA rechecks the affected behavior. Design/planning passes fill real gaps; an existing sufficient TZ/GDD is not regenerated.
 
-For a correction, follow the owner's current scope. Review the diff and run only
-affected, failed, missing and genuinely dependent cases. Do not replay an entire
-suite for a local change. Retain unaffected evidence with its own SHA. When a
-single broad test bundles unrelated routes, use a focused scenario instead.
-See [focused retesting](tools/final-review.md#focused-retesting) before applying
-release-wide instructions. A subset never substitutes for a required release gate.
+Use [focused retesting](tools/final-review.md#focused-retesting) throughout repair.
+Cite previous results under their own SHA and scope. A subset cannot authorize a
+required full release gate.
 
 Use the shortest path that still verifies the change. For small fixes, skip the full pipeline and use Quick Fix.
 
 **Redesign loop, every mode.** For a redesign, reskin or screen polish, follow
 [the visual correction loop](tools/ui-redesign.md#visual-correction-loop) even in Quick Fix.
-Plan every affected screen and state, inspect it live, fix defects, recapture and repeat until the
-final revision passes the whole agreed matrix with no open visual or interaction defects. Keep the
+Plan every affected screen and state, inspect it live, fix defects and recapture affected cases.
+Reserve the whole agreed matrix for the final candidate when required. Keep the
 chosen style. A blocked check stays open. Use the same plan for independent QA.
 
 **Final APK acceptance.** When asked to finish a level-based Android game after design selection,
 keep the selected design and use [the final game review](tools/final-review.md). Freeze the approved
-specification checks, level inventory and paired UI coverage. **Unity first.** Complete every page,
-state and profile in live GameView, repair all findings and have independent QA rerun the entire
+specification checks, level inventory and paired UI coverage. **Unity first.** Stabilize with
+focused runs. At the final gate complete all required pages, states and profiles in live
+GameView and have independent QA verify the required
 [GameView review](tools/ui-review.md#gameview-before-an-android-build) on the final revision.
-No build, installation or APK testing until that pass. Source changes reopen the Unity stage.
+No build, installation or APK testing until that pass. Source changes reopen the affected
+checks and invalidate a SHA-bound release approval. Consolidate repairs before resubmission.
 Cross-check the final scope with `--freeze --ui-plan review.json`. Keep all paired profiles
 and any supplemental overlay checks through independent verification of the installed candidate.
 For cutout support [verify the measured safe root](tools/ui-review.md#cutouts-and-safe-roots) on a
@@ -701,8 +719,8 @@ Before closing any Unity-changing task:
 - For runtime/player-visible gameplay or system changes in standard/pro, enter Play Mode before closing the task when MCP or equivalent automation is available. For pure docs, read-only audits, or editor-only changes with no runtime effect, record why Play Mode is not relevant.
 - During Play Mode, check console while running, then verify the changed mechanic/UI/scene/camera behavior directly.
 - For interactive behavior, use the declared runtime driver. Do not accept screenshot-only verification for player input, UI flows, collision, spawn, scene transition, pause, restart, or runtime state changes.
-- For required tests, run the smallest focused set that proves the changed contract. Run broader
-  suites at integration/release milestones or when the blast radius justifies them. If tests cannot
+- For required tests, run the smallest set that proves the changed contract. Apply the
+  [scope decision](tools/test-selection.md) separately to each broader run. If tests cannot
   run, mark verification `degraded` and explain why.
 - For unavailable/failing tooling, make at most two serious attempts, then record the blocked check, evidence and owner/action. Continue only unrelated safe work; missing/empty/unsupported tests are not a pass.
 - Count reviewed states and profiles separately from screenshot files. Check actual pixel dimensions,

@@ -25,6 +25,8 @@
 - [ ] Feature tasks are marked done.
 - [ ] Verification Driver is declared in the Feature/Task.
 - [ ] Required EditMode/PlayMode tests have results or explicit skipped reasons.
+- [ ] Compare the actual test names and route/profile pairs with the chosen scope. On interruption resume only missing and invalid cases.
+- [ ] Verify applicable independent evidence. Keep subset results distinct from full acceptance. Report NUnit time and GameView time separately.
 - [ ] Listed tests protect named behavior rather than implementation details.
 - [ ] Project structure audit has no Editor Builder or test mutation errors.
 - [ ] Screenshot requirement is declared.

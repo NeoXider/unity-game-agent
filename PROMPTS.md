@@ -1,5 +1,11 @@
 # Ready Prompts
 
+Apply [test selection](tools/test-selection.md) to every prompt. Before running,
+state the changed behavior, direct consumers, exact cases and GameView routes,
+prior result SHA and open gaps. Explain each full run separately. Group pending
+fixes before a required candidate pass. Preserve successful checks when resuming.
+Never turn a focused check into an automatic whole-game queue.
+
 Action-oriented prompts for the Unity Game Agent. Replace `[...]` with your values.
 
 ## First-run and difficulty audit

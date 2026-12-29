@@ -17,6 +17,8 @@
 - [ ] Required test data/assets are present.
 - [ ] Verification Driver is declared in the Feature/Task.
 - [ ] Required EditMode/PlayMode tests are listed or explicitly marked Not Needed.
+- [ ] Exact names and GameView routes are selected separately. No empty filters, unplanned full queues or repeated completed checks.
+- [ ] Each full run has a documented broad impact, explicit request or required stable candidate. Preserve the prior SHA of reused evidence.
 - [ ] Every listed test passes the Test Value Gate and protects a named regression or contract.
 - [ ] Project structure audit has no Editor Builder or test mutation errors.
 - [ ] Screenshot requirement is declared.
