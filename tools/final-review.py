@@ -27,6 +27,8 @@ def load(path):
 
 
 def freeze(plan):
+    if "size_budget" in plan and plan["size_budget"] not in apk["SIZE_BUDGETS"]:
+        raise ValueError("invalid size budget")
     if not PACKAGE.fullmatch(plan["package"]):
         raise ValueError("invalid package")
     if not re.fullmatch(r"[0-9a-f]{64}:[1-9][0-9]*", required(plan, "ui")):
@@ -229,6 +231,20 @@ def verify_ui_scope(plan, review):
         raise ValueError("UI plan changed")
 
 
+def verify_size_receipt(receipt, actual_bytes, budget):
+    target, ceiling = apk["SIZE_BUDGETS"][budget]
+    required = actual_bytes > target
+    if (receipt.get("bytes") != actual_bytes or receipt.get("size_budget_bytes") != target
+            or receipt.get("exception_max_bytes") != ceiling
+            or receipt.get("size_exception_required") is not required):
+        raise ValueError("missing or mismatched APK size budget receipt")
+    if actual_bytes > ceiling:
+        raise ValueError("APK exceeds the absolute size limit")
+    reason = receipt.get("size_exception")
+    if required and (not isinstance(reason, str) or not reason.strip()):
+        raise ValueError("missing APK size exception reason")
+
+
 def verify(args, plan, key, expected):
     base = args.run.resolve().parent
     run = load(args.run)
@@ -237,13 +253,16 @@ def verify(args, plan, key, expected):
         raise ValueError("expected full Git HEAD in revision")
     verify_project(args.repo, revision, plan["package"])
     verify_playmode(base, run, revision, plan.get("playmode_cases"))
-    digest = apk["archive"](args.apk)["sha256"]
+    package_info = apk["archive"](args.apk)
+    digest = package_info["sha256"]
     if run["apk_sha256"] != digest:
         raise ValueError("APK SHA-256 mismatch")
     receipt = load(base / required(run, "apk_check"))
     if (receipt.get("pass") is not True or receipt.get("sha256") != digest
             or receipt.get("package") != plan["package"] or receipt.get("signing") not in ("signed", "release")):
         raise ValueError("missing, unsigned or mismatched apk-check receipt")
+    if budget := plan.get("size_budget") or args.size_budget:
+        verify_size_receipt(receipt, package_info["bytes"], budget)
 
     path = base / required(run, "review")
     review = load(path)
@@ -312,6 +331,8 @@ def main(argv=None):
     parser.add_argument("--expect-revision", help="full queued Git commit for read-only preflight with --freeze --repo")
     parser.add_argument("--origin-branch", help="compare this branch on origin to --expect-revision")
     parser.add_argument("--apk", type=Path, help="exact tested signed APK")
+    parser.add_argument("--size-budget", choices=apk["SIZE_BUDGETS"],
+                        help="require the signed APK size receipt on a previously frozen plan")
     parser.add_argument("--serial", help="authorized running Android target")
     parser.add_argument("--adb", default="adb")
     ui["add_cutout_options"](parser)
@@ -324,10 +345,14 @@ def main(argv=None):
     try:
         plan = load(args.plan)
         key, expected = freeze(plan)
+        if args.size_budget and plan.get("size_budget") not in (None, args.size_budget):
+            raise ValueError("size budget differs from frozen plan")
         if args.expect_revision is not None or args.origin_branch is not None:
             if not args.freeze or not args.repo or not re.fullmatch("[0-9a-f]{40}", args.expect_revision or ""):
                 raise ValueError("use --freeze --repo and a full --expect-revision for source preflight")
         if args.freeze:
+            if args.size_budget:
+                raise ValueError("pin size_budget inside the plan before freezing")
             if args.cutout_profile or args.cutout_review or args.cutout_key is not None:
                 raise ValueError("pin cutout_profiles in the plan or use --cutout-profile during verification")
             if args.overlay_guards is not None or args.overlay_sha256 is not None:

@@ -143,6 +143,33 @@ class FinalTests(unittest.TestCase):
         calls = self.verify(2, "missing project", project_error="missing project")
         self.assertEqual(len(calls), 1)
 
+    def test_signed_size_receipt_and_frozen_scope(self):
+        opts = ["--size-budget", "70-100"]
+        original = self.key
+        self.assertEqual(len(self.verify(2, "budget receipt", extra=opts)), 1)
+        self.receipt.update(bytes=self.apk.stat().st_size, size_budget_bytes=70_000_000,
+                            exception_max_bytes=100_000_000, size_exception_required=False, size_exception=None)
+        self.verify(0, "Final-Review: rev=", extra=opts)
+        self.plan["size_budget"] = "70-100"
+        self.key = tool["freeze"](self.plan)[0]
+        self.assertNotEqual(self.key, original)
+        self.receipt["bytes"] += 1
+        self.assertEqual(len(self.verify(2, "budget receipt")), 1)
+        self.plan["size_budget"] = "unrecognized"
+        self.verify(2, "invalid size budget", freeze=True)
+
+    def test_review_rejects_bypassed_limits_and_empty_exception(self):
+        check = tool["verify_size_receipt"]
+        receipt = dict(bytes=80_000_000, size_budget_bytes=70_000_000,
+                       exception_max_bytes=100_000_000, size_exception_required=True)
+        for reason in (None, "", "   ", True):
+            with self.assertRaises(ValueError):
+                check(dict(receipt, size_exception=reason), 80_000_000, "70-100")
+        receipt["size_exception"] = "Approved offline content"
+        check(receipt, 80_000_000, "70-100")
+        with self.assertRaises(ValueError):
+            check(dict(receipt, bytes=100_000_001), 100_000_001, "70-100")
+
     def test_freeze_and_read_only_live_verification(self):
         self.assertEqual(self.verify(0, self.key, freeze=True), [])
         calls = self.verify(0, f"Final-Review: rev={REV} apk={self.receipt['sha256']} plan={self.key} "

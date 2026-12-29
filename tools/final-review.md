@@ -226,6 +226,13 @@ to the existing check and list its other consumers before planning the affected 
 
 ## Run and repair by ID
 
+For projects with a signed APK size policy, pin `"size_budget":"70-100"` in new plans.
+Use [the signed size check](mobile-build-and-size.md#5c-verify-the-exact-apk-before-handoff)
+and keep the exact JSON receipt. For an existing frozen plan add `--size-budget 70-100`
+at verification without changing the plan key. The verifier checks the actual byte count,
+thresholds and exception before device access. Independent QA reviews the reason for
+any exception and checks that required architectures, features and visual quality remain intact.
+
 - Record each defect with check ID, steps, profile, expected and measured actual behavior, revision,
   APK hash when built, evidence and next owner. For several findings on one check use stable suffixes.
   Return all open IDs together. Repair the root cause, replay the same steps and affected neighbors

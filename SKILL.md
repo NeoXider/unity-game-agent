@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.60
+  version: 3.19.61
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -23,7 +23,8 @@ For any screen with progress indicators, inventory and verify **every** track, f
 After redesign integration, run the [asset size pass](tools/mobile-build-and-size.md#after-redesign-integration) before final GameView review and packaging.
 For projects with a 70 MB target and a 100 MB ceiling, check the signed candidate with
 `tools/apk-check.py --size-budget 70-100` and the [required SDK and signing arguments](tools/mobile-build-and-size.md#5c-verify-the-exact-apk-before-handoff).
-Optimize first. Document any justified exception and preserve required architectures, content and quality.
+Pin the policy in [final review](tools/final-review.md#run-and-repair-by-id). Optimize first.
+Document any justified exception and preserve required architectures, content and quality.
 
 For exclusive Windows editor access, use [bounded slot checks](tools/shared-editor.md#exclusive-runner-preflight) before launching.
 

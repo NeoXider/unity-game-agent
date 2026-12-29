@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.61] - 2026-12-29
+
+- Check the signed APK byte count against its budget receipt before final device review. Support existing frozen plans.
+
 ## [3.19.60] - 2026-12-29
 
 - Check a signed APK against an optional 70 MB target, document exceptions through 100 MB and reject larger candidates.
