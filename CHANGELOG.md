@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.63] - 2026-12-29
+
+- Inspect Unity launcher labels and legacy and adaptive icon assets in the delivered APK.
+- Check each actionable caption and icon against the actual tap handler and hit area.
+- Verify capped reward traces across midnight, time rollback, full inventory and restart.
+
 ## [3.19.62] - 2026-12-29
 
 - Check parent mask clipping of status icons, counters and centered text on settled scroll views.

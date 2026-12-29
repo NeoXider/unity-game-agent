@@ -78,6 +78,43 @@ verify the observed actions in GameView. Repeat for pressed, disabled and transl
 states on each profile. Include 1200×1600 tablets and devices with cutouts. A
 parent panel's bounds cannot prove that its child buttons are separated.
 
+### Tappable labels and artwork
+
+Use `action_parts` only for visibly separate parts that trigger the same action.
+For example, measure the reward image and the word Claim independently. They
+may share a hit area, but identical ink bounds fail the audit. Leave decorative
+shadows, sparkles and borders out of `action_parts`. Older plans keep their
+existing center and collision checks.
+
+```json
+{"action_targets":["claim"],"action_parts":{"claim":["reward","label"]}}
+```
+
+In the capture, record the visible ink of each planned part and the actual
+action ID reached by the top raycast through its click handler. Tap the ink
+center and near its edges in GameView. Confirm the same result from each part
+on separate runs of the same state. Keep the trace and report any missed tap.
+
+```json
+{"action_visuals":{"claim":[130,262.5,350,467]},
+ "action_hits":{"claim":[163,313,317,467]},
+ "action_parts":{"claim":{
+   "reward":{"ink":[170,325,310,452],"target":"claim"},
+   "label":{"ink":[201,276,279,298],"target":"claim","hit":[190,270,290,306]}}}}
+```
+
+Each part must fit completely inside the visible control and its measured hit
+area. The default is `action_hits` for that action. Include `hit` only for a
+separately verified surface of the same action. In this example the label sits
+below the main hit area. Without its own working surface the label fails even
+though the button center works. Keep disjoint surfaces separate so the gap
+doesn't count as clickable. Check every surface against the safe area and
+other actions. The primary area still needs to cover the control center.
+The audit checks the supplied measurements. Use the runtime trace to verify
+which handler ran and that each successful claim granted the reward once.
+
+## Plan and capture log
+
 [ui-review.py](ui-review.py) takes a JSON plan with a separate capture log. It writes a local,
 zoomable HTML contact sheet with links to the original frames and traces. It uses Python 3.9+
 and Pillow and leaves the input files intact. Keep the report and raw evidence in the project's

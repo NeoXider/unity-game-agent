@@ -15,6 +15,86 @@ ROOT = Path(__file__).resolve().parent
 ui = runpy.run_path(str(ROOT / "ui-review.py"))
 
 
+class ActionPartTests(unittest.TestCase):
+    def setUp(self):
+        # A 154px chest centered at (240, 390). The 49px caption sits 103px below
+        # the center, leaving its top edge 1.5px below the hit area.
+        self.spec = dict(id="daily", action_targets=["claim"],
+                         action_parts={"claim": ["reward", "label"]})
+        self.parts = {"reward": dict(ink=[170, 325, 310, 452], target="claim"),
+                      "label": dict(ink=[201, 276, 279, 298], target="claim")}
+        self.case = dict(action_visuals={"claim": [130, 262.5, 350, 467]},
+                         action_hits={"claim": [163, 313, 317, 467]},
+                         action_parts={"claim": self.parts})
+
+    def issues(self):
+        return " ".join(ui["action_issues"](self.case, self.spec, dict(size=[1080, 1920])))
+
+    def test_action_parts_claim_and_reward_need_complete_coverage(self):
+        # Existing plans still check the center of the composite visual.
+        legacy = dict(self.case)
+        del legacy["action_parts"]
+        spec = dict(id="daily", action_targets=["claim"])
+        self.assertEqual(list(ui["action_issues"](legacy, spec, dict(size=[1080, 1920]))), [])
+        self.assertIn("claim.label: invalid hit area", self.issues())
+        self.case["action_hits"]["claim"][1] = 270
+        self.assertEqual(self.issues(), "")  # Decorative border remains outside.
+        self.parts["reward"]["ink"][0] = 162.5
+        self.assertIn("claim.reward: invalid hit area", self.issues())
+
+    def test_action_parts_reject_copied_reward_bounds_for_claim_label(self):
+        self.parts["label"]["ink"] = self.parts["reward"]["ink"].copy()
+        self.assertIn("claim.label: identical ink bounds to reward", self.issues())
+
+    def test_action_parts_separate_hit_requires_same_handler_and_clearance(self):
+        label = self.parts["label"]
+        label["hit"] = [190, 270, 290, 306]
+        self.assertEqual(self.issues(), "")
+        label["target"] = "panel"
+        self.assertIn("claim.label: raycast", self.issues())
+        label["target"] = "claim"
+        cutout = dict(size=[1080, 1920], safeArea=[100, 0, 1080, 1920])
+        label["hit"][0] = 99
+        self.assertIn("claim.label: invalid hit area", " ".join(ui["action_issues"](self.case, self.spec, cutout)))
+        label["hit"][0] = 190
+        self.spec["action_targets"].append("play")
+        self.case["action_visuals"]["play"] = [180, 160, 300, 240]
+        self.case["action_hits"]["play"] = [180, 160, 300, 250]
+        label["hit"][1] = 249
+        self.assertIn("hit area overlaps play", self.issues())
+
+    def test_action_parts_require_matching_plan_and_measurements(self):
+        self.case["action_hits"]["claim"][1] = 270
+        for value in (None, {}, [], {"claim": []}, {"claim": ["label", "label"]},
+                      {"claim": [[]]}, {"claim": [" "]}, {"other": ["label"]}):
+            with self.subTest(plan=value):
+                self.spec["action_parts"] = value
+                self.assertIn("action_parts", self.issues())
+        del self.spec["action_parts"]
+        self.assertIn("action_parts", self.issues())
+        self.spec["action_parts"] = {"claim": ["reward", "label"]}
+        for value in (None, {}, [], {"claim": None}, {"claim": {"label": self.parts["label"]}},
+                      {"claim": dict(self.parts, extra={})}):
+            with self.subTest(capture=value):
+                self.case["action_parts"] = value
+                self.assertIn("action_parts", self.issues())
+        del self.case["action_parts"]
+        self.assertIn("action_parts", self.issues())
+        self.assertIn("action_targets", " ".join(ui["action_issues"](
+            {}, {"id": "daily", "action_parts": self.spec["action_parts"]}, dict(size=[1080, 1920]))))
+
+    def test_action_parts_reject_invalid_ink_and_raycast_data(self):
+        valid = dict(self.parts["label"], hit=[190, 270, 290, 306])
+        for row in (None, [], {}, dict(valid, target=None), dict(valid, ink=[]),
+                    dict(valid, ink=[200, 290, 230, 290]), dict(valid, ink=[200, 290, float("nan"), 300]),
+                    dict(valid, hit=None), dict(valid, hit=[False, 250, 300, 320]),
+                    dict(valid, hit=[0, 250, 1100, 320]),
+                    dict(valid, hit=[0, 250, 300, 320], ink=[120, 276, 279, 298])):
+            with self.subTest(row=row):
+                self.parts["label"] = row
+                self.assertIn("claim.label", self.issues())
+
+
 class ReviewTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

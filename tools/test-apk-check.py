@@ -1,8 +1,9 @@
 """Run with python tools/test-apk-check.py. No device, SDK or signing key needed."""
 import argparse
 from contextlib import redirect_stderr, redirect_stdout
+import hashlib
 import importlib.util
-from io import StringIO
+from io import BytesIO, StringIO
 import json
 from pathlib import Path
 import sys
@@ -10,6 +11,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import zipfile
+
+from PIL import Image
 
 
 spec = importlib.util.spec_from_file_location("apk_check", Path(__file__).with_name("apk-check.py"))
@@ -44,6 +47,54 @@ class ArtifactTests(unittest.TestCase):
         self.args.max_bytes -= 1
         with self.assertRaisesRegex(ValueError, "strictly below"):
             self.verify()
+
+    def test_launcher_resolves_renamed_resources_and_checks_the_actual_layers(self):
+        manifest = ("  E: application (line=1)\n"
+                    "    A: http://schemas.android.com/apk/res/android:icon(0x10)=@0x7f0100aa\n"
+                    "    E: activity\n")
+        resources = ("  resource 0x7f0100aa mipmap/app_icon\n"
+                     "    (mdpi) (file) res/Ab.png type=PNG\n"
+                     "    (anydpi-v26) (file) res/Cd.xml type=XML\n"
+                     "  resource 0x7f0100bb mipmap/foreground\n"
+                     "    (mdpi) (file) res/Ef.png type=PNG\n")
+        adaptive = ("E: adaptive-icon\n  E: background\n  E: foreground (line=3)\n"
+                    "    A: http://schemas.android.com/apk/res/android:drawable(0x11)=@0x7f0100bb\n")
+        badging = ("application-label:'Game Name'\n"
+                   "launchable-activity: name='Activity'  label='' icon=''\n")
+        artwork = Image.new("RGBA", (48, 48), "navy")
+        digest = hashlib.sha256(artwork.tobytes()).hexdigest()
+        with zipfile.ZipFile(self.file, "a") as package:
+            for name, compression in [("res/Ab.png", 1), ("res/Ef.png", 9)]:
+                data = BytesIO()
+                artwork.save(data, format="PNG", compress_level=compression)
+                package.writestr(name, data.getvalue())
+
+        def verify(label="Game Name", table=resources, layer=adaptive, xml=manifest, app=badging):
+            with patch.object(apk, "run", side_effect=[(0, xml), (0, table), (0, layer)]):
+                apk.launcher_check(self.file, "aapt2", app, label, self.info)
+
+        verify()
+        self.assertEqual(self.info["launcher_label"], "Game Name")
+        self.assertEqual([x["rgba_sha256"] for x in self.info["launcher_images"]], [digest, digest])
+        with patch.object(apk, "UNITY_DEFAULT_ICONS", {digest}):
+            with self.assertRaisesRegex(ValueError, "default Unity"):
+                verify()
+        with self.assertRaisesRegex(ValueError, "expected launcher label"):
+            verify("New Name")
+        with self.assertRaisesRegex(ValueError, "unverified launcher raster"):
+            verify(table=resources.replace("res/Ef.png", "res/Missing.png"))
+        with self.assertRaisesRegex(ValueError, "adaptive icon"):
+            verify(layer=adaptive.replace("foreground", "another"))
+        with self.assertRaisesRegex(ValueError, "one Unity launchable activity"):
+            verify(app=badging + "launchable-activity: name='Other' label='Stale' icon='a'\n")
+        with self.assertRaisesRegex(ValueError, "density alias"):
+            verify(table=resources.replace("(mdpi)", "(hdpi) @0x7f0100cc\n    (mdpi)", 1))
+        rounded = manifest.replace("E: activity", "A: android:roundIcon(0x12)=@0x7f0100cc\n    E: activity")
+        with self.assertRaisesRegex(ValueError, "round launcher"):
+            verify(xml=rounded)
+        round_table = resources + "  resource 0x7f0100cc mipmap/round\n    (mdpi) (file) res/Other.png type=PNG\n"
+        with self.assertRaisesRegex(ValueError, "res/Other.png"):
+            verify(xml=rounded, table=round_table)
 
     def candidate(self, size, *extra, signer=(0, SIGNED)):
         # Exercise the CLI and signing policy without writing 100 MB fixture files.
@@ -81,6 +132,12 @@ class ArtifactTests(unittest.TestCase):
         result = self.candidate(80_000_000, "--size-exception", "Offline voices", signer=(1, UNSIGNED))
         self.assertFalse(result["pass"])
         self.assertIn("no verified signer", result["error"])
+
+    def test_return_all_launcher_and_budget_failures_on_same_candidate(self):
+        result = self.candidate(110_000_000, "--launcher-label", "Game")
+        self.assertIn("launcher label", result["error"])
+        self.assertIn("absolute limit", result["error"])
+        self.assertTrue(result["size_exception_required"])
 
     def test_invalid_budget_options(self):
         for mode, extra in [("unsigned", ["--size-budget", "70-100"]),

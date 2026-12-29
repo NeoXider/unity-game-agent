@@ -191,6 +191,24 @@ Run `python -B tools/test-apk-check.py` from the skill root for the offline cont
 For an integration check, use a known APK and repeat with a deliberately incorrect version
 or signature expectation. A mismatch must produce a nonzero exit code.
 
+### Launcher appearance
+
+Record the approved player-facing name and the exact installed application ID separately.
+When changing Unity's product name, keep the application ID explicit so upgrades preserve saves.
+Inspect both the legacy icon and adaptive icon layers in Android Player Settings. Preview small
+sizes, a circle, a rounded square and light/dark notification backgrounds before packaging.
+
+For Unity builds with raster launcher art, add `--launcher-label "Approved Name"` and
+`--package <approved.application.id>` to the signed APK command. This requires Pillow and
+the SDK's aapt2. It follows the manifest's resource ID through the packaged table, including
+renamed files. It checks the visible name, legacy images and adaptive foregrounds and flags
+known stock Unity 6 artwork using decoded pixels. A failed result lists the broken checks.
+Use the receipt's SHA-256 to tie it to the actual candidate in the review card.
+
+Vector icons, activity overrides and unconventional resource shapes may require a separate
+platform check. Inspect the adaptive background, optional round/monochrome variants and actual
+launcher crop. A successful fingerprint check alone cannot determine whether the art suits the game.
+
 ## 6. Pushing a repository with heavy QA evidence
 
 Confirm the requested repository, remote and branch. Inspect status and staged paths, then

@@ -350,10 +350,62 @@ def review_bounds(case, spec, profile):
         visible[name] = rect
 
 
+def action_part_issues(case, spec, profile):
+    """Verify the visible parts that promise a tap, including separate click surfaces."""
+    plan = spec.get("action_parts")
+    measured = case.get("action_parts")
+    if not isinstance(plan, dict) or not plan or plan.keys() - set(spec["action_targets"]):
+        yield "action_parts: declare a nonempty map of planned actions"
+        return
+    if not isinstance(measured, dict) or measured.keys() != plan.keys():
+        yield "action_parts: missing measurements or unexpected actions"
+        return
+    safe = profile.get("safeArea", [0, 0, *profile["size"]])
+    areas = list(case["action_hits"].items()) + list(case["action_visuals"].items())
+    for name, parts in plan.items():
+        if (not isinstance(parts, list) or not parts
+                or not all(isinstance(p, str) and p.strip() for p in parts)
+                or len(set(parts)) != len(parts)):
+            yield f"action_parts.{name}: declare unique nonempty part IDs"
+            continue
+        rows = measured[name]
+        if not isinstance(rows, dict) or rows.keys() != set(parts):
+            yield f"action_parts.{name}: missing or unexpected parts"
+            continue
+        ink_owners = {}
+        for part in parts:
+            key = f"action_parts.{name}.{part}"
+            row = rows[part]
+            if not isinstance(row, dict) or row.keys() - {"ink", "target", "hit"}:
+                yield f"{key}: invalid measurement"
+                continue
+            if row.get("target") != name:
+                yield f"{key}: raycast did not reach {name}"
+            ink = row.get("ink")
+            hit = row.get("hit", case["action_hits"][name])
+            if not inside(ink, case["action_visuals"][name]):
+                yield f"{key}: missing ink or outside action visuals"
+            else:
+                owner = ink_owners.setdefault(tuple(ink), part)
+                if owner != part:
+                    yield f"{key}: identical ink bounds to {owner}"
+            if not inside(hit, safe) or not inside(ink, hit):
+                yield f"{key}: invalid hit area or ink outside hit area"
+            elif "hit" in row:
+                # Extra surfaces may overlap their own action, never another one.
+                x0, y0, x1, y1 = hit
+                for other, (a, b, c, d) in areas:
+                    if name != other and min(x1, c) > max(x0, a) and min(y1, d) > max(y0, b):
+                        yield f"{key}: hit area overlaps {other}"
+                        break
+                areas.append((name, hit))
+
+
 def action_issues(case, spec, profile):
     """Check individual actions inside grouped controls, including expanded hit areas."""
     keys = ("action_targets", "action_visuals", "action_hits")
-    if keys[0] not in spec and not any(k in case for k in keys[1:]):
+    check_parts = "action_parts" in spec or "action_parts" in case
+    if not check_parts and keys[0] not in spec and not any(k in case for k in keys[1:]):
         return
     names = spec.get("action_targets")
     if (not isinstance(names, list) or not names or
@@ -377,6 +429,8 @@ def action_issues(case, spec, profile):
             return
         regions.append(data)
     ink, hits = regions
+    if check_parts:
+        yield from action_part_issues(case, spec, profile)
     for i, name in enumerate(names):
         x0, y0, x1, y1 = ink[name]
         for other in names[:i]:

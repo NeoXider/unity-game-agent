@@ -128,6 +128,7 @@ $requiredScripts = @(
     "tools/playmode-scope.py",
     "tools/test-playmode-focused.py",
     "tools/rewarded-boundaries.py",
+    "tools/rewarded-boundaries.md",
     "tools/test-rewarded-boundaries.py",
     "tools/final-review.py",
     "tools/test-final-review.py",

@@ -1,6 +1,7 @@
 """Read-only acceptance checks for a standalone Unity Android APK. Python 3.9+."""
 import argparse
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,13 @@ import zlib
 
 
 SIZE_BUDGETS = {"70-100": (70_000_000, 100_000_000)}
+
+# Decoded RGBA fingerprints of the stock icons in Unity 6 Android builds.
+# Gradle can rename and recompress the same artwork.
+UNITY_DEFAULT_ICONS = {
+    "4d3745ed35f29c322713eaa52f5cac3e675c2e4cb3b7401015e7e8496eaed5e5",
+    "f8d296f022c8f41c47145c94f82e1daf3dd17ed5c84f291de520086ffeea8d79",
+}
 
 
 def run(args, expect_success=True):
@@ -70,6 +78,100 @@ def signing(info, code, output, expected, fingerprint):
     info["signing"] = expected
 
 
+def resource_files(resources):
+    files = {}
+    current = None
+    for line in resources.splitlines():
+        match = re.match(r"\s*resource (0x[\da-fA-F]+) ", line)
+        if match:
+            current = files.setdefault(match[1].lower(), set())
+        elif current is not None and line.lstrip().startswith("("):
+            item = re.search(r"\(file\) (res/\S+) type=", line)
+            # Keep unresolved aliases visible even when another density has
+            # a valid raster. The selected resource must be fully auditable.
+            current.add(item[1] if item else None)
+    return files
+
+
+def launcher_pixels(package, name):
+    try:
+        from PIL import Image
+    except ImportError as exc:
+        raise ValueError("launcher inspection requires Pillow") from exc
+
+    if not name.lower().endswith((".png", ".webp")):
+        raise ValueError(f"unverified launcher raster: {name}")
+    try:
+        entry = package.getinfo(name)
+    except KeyError as exc:
+        raise ValueError(f"unverified launcher raster: {name}") from exc
+    if entry.file_size > 16 * 1024 * 1024:
+        raise ValueError("launcher image too large to inspect")
+    try:
+        with Image.open(io.BytesIO(package.read(name)), formats=["PNG", "WEBP"]) as image:
+            if image.width != image.height or not 1 <= image.width <= 4096 or getattr(image, "is_animated", False):
+                raise ValueError(f"expected a square, static launcher image: {name}")
+            pixels = image.convert("RGBA")
+            if not pixels.getchannel("A").getbbox():
+                raise ValueError(f"empty launcher image: {name}")
+            digest = hashlib.sha256(pixels.tobytes()).hexdigest()
+            return {"path": name, "width": image.width, "rgba_sha256": digest,
+                    "stock_unity": digest in UNITY_DEFAULT_ICONS}
+    except Image.DecompressionBombError as exc:
+        raise ValueError(f"invalid launcher image: {name}") from exc
+
+
+def launcher_check(apk_path, aapt2, badging, expected, info):
+    """Trace the Unity app's actual launcher resources through packaged resource IDs."""
+    label = re.search(r"^application-label:'(.*)'$", badging, re.M)
+    activities = re.findall(r"^launchable-activity: (.*)$", badging, re.M)
+    if not label or len(activities) != 1:
+        raise ValueError("require one Unity launchable activity and a launcher label")
+    activity = re.search(r"label='(.*?)'\s+icon='([^']*)'", activities[0])
+    if not activity or activity[2]:
+        raise ValueError("cannot verify launcher label or activity icon override")
+    actual = activity[1] or label[1]
+    info["launcher_label"] = actual
+    _, manifest = run([aapt2, "dump", "xmltree", apk_path, "--file", "AndroidManifest.xml"])
+    app = re.search(r"^\s*E: application\b[^\n]*\n((?:[ \t]+A: [^\n]*\n)+)", manifest, re.M)
+    icon = re.search(r":icon\([^)]*\)=@(0x[\da-fA-F]+)", app[1]) if app else None
+    if not icon:
+        raise ValueError("missing launcher icon in manifest")
+    _, resources = run([aapt2, "dump", "resources", apk_path])
+    files = resource_files(resources)
+    entries = files.get(icon[1].lower(), set()).copy()
+    if not entries or None in entries:
+        raise ValueError("unverified launcher resource or density alias")
+    if not any(path.endswith(".xml") for path in entries) or not any(
+            not path.endswith(".xml") for path in entries):
+        raise ValueError("require both legacy and adaptive launcher icons")
+    if ":roundIcon(" in app[1]:
+        rounded = re.search(r":roundIcon\([^)]*\)=@(0x[\da-fA-F]+)", app[1])
+        variants = files.get(rounded[1].lower()) if rounded else None
+        if not variants or None in variants:
+            raise ValueError("unverified round launcher icon")
+        entries.update(variants)
+    legacy = {name for name in entries if not name.endswith(".xml")}
+    layers = set()
+    for path in sorted(entries - legacy):
+        _, tree = run([aapt2, "dump", "xmltree", apk_path, "--file", path])
+        foreground = re.search(r"E: foreground\b[^\n]*\n\s*A: [^\n]*:drawable\([^)]*\)=@(0x[\da-fA-F]+)", tree)
+        if ("E: adaptive-icon" not in tree or "E: background" not in tree or not foreground
+                or not files.get(foreground[1].lower()) or None in files[foreground[1].lower()]):
+            raise ValueError(f"unverified adaptive icon: {path}")
+        layers.update(files[foreground[1].lower()])
+    with zipfile.ZipFile(apk_path) as package:
+        images = [launcher_pixels(package, name) for name in sorted(legacy | layers)]
+    info["launcher_images"] = images
+    issues = []
+    if not expected.strip() or actual != expected:
+        issues.append(f"expected launcher label {expected!r}, got {actual!r}")
+    if any(item["stock_unity"] for item in images):
+        issues.append("default Unity launcher artwork")
+    if issues:
+        raise ValueError(", ".join(issues))
+
+
 def check(args, info):
     info.update(archive(args.apk))
     if args.max_bytes is not None and info["bytes"] >= args.max_bytes:
@@ -95,6 +197,12 @@ def check(args, info):
     code, output = run([java, "-jar", tools / "lib/apksigner.jar", "verify",
                         "--verbose", "--print-certs", args.apk], expect_success=False)
     signing(info, code, output, args.signing, args.cert_sha256)
+    issues = []
+    if getattr(args, "launcher_label", None) is not None:
+        try:
+            launcher_check(args.apk, tools / ("aapt2" + suffix), text, args.launcher_label, info)
+        except ValueError as exc:
+            issues.append(str(exc))
     if getattr(args, "size_budget", None):
         if info["signing"] not in ("signed", "release"):
             raise ValueError("the size budget requires a verified signed APK")
@@ -104,9 +212,11 @@ def check(args, info):
         info.update(size_budget_bytes=normal, exception_max_bytes=ceiling,
                     size_exception_required=required, size_exception=reason or None)
         if info["bytes"] > ceiling:
-            raise ValueError(f"signed APK exceeds the absolute limit of {ceiling} bytes")
-        if required and not reason:
-            raise ValueError(f"signed APK exceeds {normal} bytes, document the reason with --size-exception")
+            issues.append(f"signed APK exceeds the absolute limit of {ceiling} bytes")
+        elif required and not reason:
+            issues.append(f"signed APK exceeds {normal} bytes, document the reason with --size-exception")
+    if issues:
+        raise ValueError(", ".join(issues))
 
 
 def main():
@@ -123,6 +233,7 @@ def main():
                         help="signed APK budget in decimal MB, normal and exception limits inclusive")
     parser.add_argument("--size-exception", help="document why this signed APK needs the larger allowance")
     parser.add_argument("--package")
+    parser.add_argument("--launcher-label", help="verify display name and packaged Unity launcher icons (Pillow)")
     parser.add_argument("--version-code", type=int)
     parser.add_argument("--abis", nargs="+", help="exact ABI set")
     args = parser.parse_args()

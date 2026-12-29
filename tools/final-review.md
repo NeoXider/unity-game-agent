@@ -290,6 +290,10 @@ establish movement quality. Keep missing or inferior events open.
 
 ## Rewarded video boundaries in Play Mode
 
+For capped inventory or daily rewards, check the [lifecycle traces](rewarded-boundaries.md)
+as well. Include the last available grant, a full inventory, cancellation, failure, duplicate
+callbacks, a persisted restart and a small clock rollback across the daily reset.
+
 When the specification says **zero blocks all plays** and defines an offer event
 at visibility, exercise caps 0 and 1 in an isolated test profile before submission.
 Use the game's test ad provider, no real ads, billing or production analytics.
