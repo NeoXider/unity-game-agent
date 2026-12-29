@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.70] - 2026-12-29
+
+- Record the approved violet and blue reward palette for Match Monkies and check the settled state in the full UI.
+
 ## [3.19.69] - 2026-12-29
 
 - Review chest and victory lighting with the complete reward UI and real values.

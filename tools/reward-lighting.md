@@ -25,8 +25,14 @@ mockup can demonstrate intent. Label it separately from Unity evidence.
    Match the audio cues to release and landing. Never delay input or couple
    grant, save, multiplier or progression logic to particle completion.
 
-A starting point for the approved neon look is a warm center framed by cool
-cyan and violet arcs, a peak near 0.35–0.45 seconds, a second wave roughly
+For Match Monkies the owner chose the combined treatment for both the
+chest and victory. Use a violet halo (`#9557FF`) or blue (`#407CFF`),
+cool arcs and pale glints. Confine warm gold to the seam and small highlights.
+Keep a soft source and sparse sparkles after all prizes settle. Compare a
+quiet frame around 2.9 seconds as well as the peak. Treat the color values
+as starting points and verify the resulting colors against the actual panel.
+
+Try a peak near 0.35–0.45 seconds, a second wave roughly
 0.15–0.20 seconds later, accents about 0.14 seconds apart and a quiet tail around
 1.5 seconds. Derive timing from the existing event clock. Keep each game's
 approved language. For lantern art, favor warm light on paper, a narrow spill
