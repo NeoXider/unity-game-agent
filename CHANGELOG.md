@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.71] - 2026-12-29
+
+- Check contact shadows and penumbrae on moving rewards, including sprite alpha, clipping and matched lighting comparisons.
+
 ## [3.19.70] - 2026-12-29
 
 - Record the approved violet and blue reward palette for Match Monkies and check the settled state in the full UI.

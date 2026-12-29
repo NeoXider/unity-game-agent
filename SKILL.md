@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.70
+  version: 3.19.71
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -29,8 +29,8 @@ before launching. Empty, unknown or unsupported filters stop that launch.
 ## Visual, animation and build checks
 
 Use the [full-screen reward review](tools/reward-lighting.md) for chest openings
-and victories. Anchor the light to the prize, show a local response on nearby
-edges and time a glint to each real grant. Check the complete UI through the
+and victories. Anchor the light to the prize, shape the contact shadow to its
+silhouette and time a glint to each real grant. Check the complete UI through the
 peak and quiet tail. Label previews separately from captured GameView evidence.
 
 Make every [chest opening](tools/motion-parity.md#chest-opening) a major reward beat.

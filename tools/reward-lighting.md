@@ -39,6 +39,29 @@ approved language. For lantern art, favor warm light on paper, a narrow spill
 below the lantern, glints on gilded edges and drifting sparks. Preserve silhouette,
 material and palette. Do not copy another game's artwork or numbers.
 
+## Contact shadow
+
+Ground each raised object with a contact layer close to the visible edge and
+a broader penumbra. As the lid lifts, widen and soften its cast shadow.
+Keep contact under the stationary base. A floating ticket can use a gentler
+shadow. Let the shadow follow the art through recoil and reuse. Keep the
+direction consistent with the key light. A light inside the chest should
+still illuminate the underside of the lid.
+
+Use the real sprite alpha for irregular art and preserve holes. Account for
+rotation, packing, trim and pivot. Never project the whole atlas rectangle.
+For opaque rounded panels, an analytic rounded-box shadow avoids stretching
+the corners. Reuse an existing compatible implementation after checking its
+license. In UITK use an appropriate filter or custom UI material. Keep both
+layers below the subject, clipped to their intended surface, transparent to
+input, and out of label and action layers. Avoid large overlapping quads.
+
+Compare on and off at the same frozen pose, camera, scale and particle seed.
+Inspect the lower silhouette, gaps, full-lift pose, landing and idle. Fail a
+floating dark oval with no local contact, a doubled outline, an opaque box,
+or a stain on a label. Compare a receiver patch with an unaffected HUD or
+button patch. Record the actual frames and any unmeasured mobile cost.
+
 ## Choose a compatible path
 
 - **Screen Space Overlay.** In Built-in, normal scene lights do not reach the
