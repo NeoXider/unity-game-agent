@@ -32,6 +32,12 @@ Preserve the chosen art direction. Do not copy reference artwork, music or names
    origin to their target, including simultaneous impacts. Verify text stability,
    HUD occlusion and cleanup with the existing trajectory and glyph checks.
 
+## Victory and reward timing
+
+Follow [reward lighting](reward-lighting.md) through the transition, peak, grant and idle.
+Check the source, near and far response, second spark wave, prize accents, quiet tail and
+audio in the full UI. Inspect the weakest phase and repeat with the longest amount.
+
 ## Chest opening
 
 Make every chest feel rewarding at the instant it opens. Work from the chosen

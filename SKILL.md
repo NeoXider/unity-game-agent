@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.68
+  version: 3.19.69
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -27,6 +27,11 @@ For automated queues use [verification-scope.py](tools/verification-scope.py)
 before launching. Empty, unknown or unsupported filters stop that launch.
 
 ## Visual, animation and build checks
+
+Use the [full-screen reward review](tools/reward-lighting.md) for chest openings
+and victories. Anchor the light to the prize, show a local response on nearby
+edges and time a glint to each real grant. Check the complete UI through the
+peak and quiet tail. Label previews separately from captured GameView evidence.
 
 Make every [chest opening](tools/motion-parity.md#chest-opening) a major reward beat.
 Require visible light and moving sparkles while the chest remains on screen.
@@ -110,8 +115,8 @@ Check the weakest settled phase as well as the peak: the source and its nearby l
 must still read at phone size. A detached painted glow cannot substitute for source lighting.
 When the brief asks for volumetric light, verify the illuminated area around the source
 separately from the brightness of the source itself.
-When light should spill across illustrations or text, render a low-opacity additive pass above
-those elements. Check readability at peak intensity and keep the pass transparent to input.
+When light reaches an illustration, shade its receiving surface and limit the spill by depth
+and material. Protect text, counts and actions at peak intensity. Keep FX transparent to input.
 If the brief calls for light under an object, show its direction with a widening shaft and a
 gradual falloff instead of making a diffuse screen-space glow brighter.
 In QA, include comparable before/after video or timed frames of contact, peak and settled result;

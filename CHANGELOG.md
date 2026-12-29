@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.69] - 2026-12-29
+
+- Review chest and victory lighting with the complete reward UI and real values.
+- Specify local light response, timed prize highlights, readable actions and cleanup.
+- Distinguish technique previews from GameView footage and verify affected routes.
+
 ## [3.19.68] - 2026-12-29
 
 - Choose Play Mode tests and GameView routes independently, with focused checks during repair.

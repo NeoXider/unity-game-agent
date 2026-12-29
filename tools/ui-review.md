@@ -430,6 +430,9 @@ a separate supplemental plan when required.
 
 ## Chest light and particles
 
+Also review [lighting in the complete reward and victory UI](reward-lighting.md).
+The band metric below cannot prove illumination of a receiver or caption legibility.
+
 For reward chests declare the [opening beats](motion-parity.md#chest-opening)
 in the ordered reveal check. Pin the two observation stages in the state.
 
