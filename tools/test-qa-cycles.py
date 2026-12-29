@@ -107,6 +107,31 @@ def verdict(minute, opened, checked="none", rid=None):
 
 
 class CycleTests(unittest.TestCase):
+    def test_malformed_pass_cannot_clear_a_finding(self):
+        for opened, checked in [("A", "A"), ("none", "blocked,A"), ("none,A", "A")]:
+            bad = verdict(2, opened, checked)
+            bad["changes"]["qa_review"]["after"]["status"] = "pass"
+            with self.assertRaisesRegex(ValueError, "inconsistent QA"):
+                summary(dict(history=[verdict(1, "A"), bad]))
+
+    def test_conflicting_review_cannot_clear_a_finding(self):
+        for first, last in [("none", "blocked"), ("blocked", "none")]:
+            with self.assertRaisesRegex(ValueError, "conflicting duplicate"):
+                summary(dict(history=[verdict(1, "id"), verdict(2, first, "id", "r"), verdict(3, last, "id", "r")]))
+        result = summary(dict(history=[verdict(1, "A"), verdict(2, "blocked,B", "A")]))
+        self.assertEqual(result["unresolved_ids"], ["a", "b"])
+        self.assertEqual(result["periods"]["all"]["blocked_reviews"], 1)
+
+    def test_partial_evidence_is_visible_without_granting_a_verdict(self):
+        rows = [verdict(1, "fx-08"), verdict(2, "blocked", "FX-08"), verdict(2, "blocked", "FX-08")]
+        result = summary(dict(history=rows))
+        self.assertEqual(len(result["observations"]), 2)
+        last = result["observations"][-1]
+        self.assertTrue(last["blocked"])
+        self.assertEqual(last["checked"], ["fx-08"])
+        self.assertEqual(result["unresolved_ids"], ["fx-08"])
+        self.assertEqual(result["periods"]["all"]["rechecked_ids"], [])
+
     def test_return_is_not_a_verdict_and_release_never_restarts_clock(self):
         release = event(13, "task.qa_release", "rd_qa", "rd_work", qa_review={"before":{"id":"a"}})
         events = [event(0, after="rd_work"), event(9, before="rd_work", after="rd_qa"),

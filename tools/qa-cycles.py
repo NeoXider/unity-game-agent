@@ -42,7 +42,8 @@ def summarize(record, split_at=None):
                             releases_without_verdict=0, returns_without_verdict=0,
                             repeat_ids=[], rechecked_ids=[], reopened_ids=[])
     prior, started = None, None
-    verdicts, releases, failed, clear = set(), set(), set(), set()
+    verdicts, releases, failed, clear = {}, set(), set(), set()
+    observations = []
     for event in history:
         at = timestamp(event["at"])
         if prior and at < prior:
@@ -63,19 +64,35 @@ def summarize(record, split_at=None):
             continue
         if kind == "task.qa_verdict":
             result = review.get("after") or {}
-            rid = result.get("id")
-            if not rid or rid in verdicts or result.get("status") not in {"pass", "fail"}:
+            rid = (result.get("id") or "").lower()
+            if not rid or result.get("status") not in {"pass", "fail"}:
                 continue
-            verdicts.add(rid)
+            identity = (result["status"], result.get("reason"))
+            if rid in verdicts:
+                if verdicts[rid] != identity:
+                    raise ValueError(f"conflicting duplicate verdict {rid}")
+                continue
+            verdicts[rid] = identity
             match = AUDIT.fullmatch(result.get("reason") or "")
+            if match:
+                open_ids, checked_ids = (set(raw.lower().split(",")) for raw in match.group(2, 3))
+                if ("blocked" in checked_ids or (result["status"] == "pass") != (open_ids == {"none"})
+                        or any("none" in part and len(part) > 1 for part in (open_ids, checked_ids))):
+                    raise ValueError(f"inconsistent QA verdict {rid}")
+                blocked = "blocked" in open_ids
+                opened = findings(match[2])
+                checked = findings(match[3]) - opened
+                # Preserve scoped evidence without treating a blocked verdict as clearance.
+                observations.append(dict(review=rid, at=event["at"], revision=match[1],
+                                         blocked=blocked, opened=sorted(opened), checked=sorted(checked)))
             if not match:
                 period["legacy_passes" if result["status"] == "pass" else "legacy_failures"] += 1
-            elif "blocked" in match[2].lower().split(","):
-                period["blocked_reviews"] += 1
             else:
-                opened = findings(match[2]) if result["status"] == "fail" else set()
-                checked = findings(match[3]) - opened
-                period["failed_reviews" if result["status"] == "fail" else "passed_reviews"] += 1
+                if blocked:
+                    period["blocked_reviews"] += 1
+                    checked = set()
+                else:
+                    period["failed_reviews" if result["status"] == "fail" else "passed_reviews"] += 1
                 period["repeat_ids"].extend(sorted(opened & failed))
                 period["reopened_ids"].extend(sorted(opened & clear))
                 period["rechecked_ids"].extend(sorted(checked & failed))
@@ -107,7 +124,7 @@ def summarize(record, split_at=None):
         metrics["within_period_count"] = len(comparable)
         metrics["within_period_median_s"] = median(comparable) if comparable else None
     return dict(task=record.get("id"), periods=periods, split_at=split_at,
-                unresolved_ids=sorted(failed-clear))
+                unresolved_ids=sorted(failed-clear), observations=observations)
 
 
 def run_delta(page, task_id, after_id):

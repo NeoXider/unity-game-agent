@@ -193,6 +193,11 @@ or signature expectation. A mismatch must produce a nonzero exit code.
 
 ### Launcher appearance
 
+Before the first Gradle task run [android-launcher-preflight.py](android-launcher-preflight.md)
+on a fresh export. Check project identity, density coverage, adaptive layers
+and source art. Resolve a mismatch before packaging. Use an approved project
+check for unsupported icon layouts. Re-verify the actual APK after Gradle.
+
 Record the approved player-facing name and the exact installed application ID separately.
 When changing Unity's product name, keep the application ID explicit so upgrades preserve saves.
 Inspect both the legacy icon and adaptive icon layers in Android Player Settings. Preview small

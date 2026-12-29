@@ -188,6 +188,36 @@ class FinalTests(unittest.TestCase):
         self.shell[4] = "  mCurrentFocus=Window{a7f u10 com.example.game/.MainActivity}"
         self.verify(0, "Final-Review:")
 
+    def test_prevention_pins_evidence_and_independent_review(self):
+        gate = ["--require-prevention"]
+        self.verify(2, "freeze prevention", freeze=True, extra=gate)
+        issue = dict(cause="draw", ticket="TEST-1", author="@owner", original="test:late",
+                     repro="gameplay", control="tz", sibling="audio")
+        self.plan.update(prevention=[issue], require_interactions=True)
+        ui_path = ["--ui-plan", str(self.root / "review.json")]
+        self.verify(2, "provide --ui-plan", freeze=True, extra=gate)
+        self.verify(2, "declare interaction", freeze=True, extra=gate + ui_path)
+        self.review["states"][0]["passive"] = "Automatic title screen"
+        self.plan["ui"] = tool["ui"]["plan_key"](self.review) + ":8"
+        self.verify(0, "Final plan:", freeze=True, extra=gate + ui_path)
+        self.key, _ = tool["freeze"](self.plan)
+        self.run_data["reviewer"] = "Owner"
+        self.verify(2, "independent reviewer", extra=gate)
+        self.run_data["reviewer"] = "@ Owner"
+        self.verify(2, "single reviewer", extra=gate)
+        self.run_data["reviewer"] = "qa"
+        self.verify(2, "mismatched prevention evidence", extra=gate)
+        for row in self.run_data["results"]:
+            row.update(observation="event " + row["id"], evidence_sha256=hashlib.sha256(b"fixture").hexdigest())
+        self.verify(0, "Final-Review:", extra=gate)
+        for index, row in enumerate(self.run_data["results"]):
+            row["observation"] = "event" + (" " * (1 + index)) + "1"
+        self.verify(2, "three distinct observations", extra=gate)
+        issue["control"] = "gameplay"
+        self.verify(2, "three distinct planned checks", freeze=True, extra=gate + ui_path)
+        issue["control"] = "not-in-plan"
+        self.verify(2, "three distinct planned checks", freeze=True, extra=gate + ui_path)
+
     def test_scope_and_levels(self):
         self.run_data["results"] = [row for row in self.run_data["results"] if row["id"] != "level:B"]
         self.verify(1, "level:B: missing")

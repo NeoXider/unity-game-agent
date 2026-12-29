@@ -1,5 +1,6 @@
 """Build a local HTML review sheet and audit declared UI evidence. Python 3.9+, Pillow."""
 import argparse
+from datetime import datetime
 import hashlib
 from fnmatch import fnmatchcase
 from html import escape
@@ -918,7 +919,135 @@ def restore_icon_paths(plan):
     return result
 
 
-def validate_unity_trace(case, trace, base, profile):
+POINTER_INPUTS = {"click", "tap", "swipe"}
+ROUTE_INPUTS = POINTER_INPUTS | {"back", "input", "scroll"}
+
+
+def interaction_contract(intent, state, profile):
+    """Resolve the frozen target for this profile, never from the observed trace."""
+    if not isinstance(intent, dict) or set(intent) != {"group", "phase", "inputs", "result"}:
+        raise ValueError(f"{state}: declare interaction group, phase, inputs and result")
+    group = required(intent, "group")
+    phase = intent["phase"]
+    steps = intent["inputs"]
+    if phase not in ("before", "after") or not isinstance(steps, list) or not steps:
+        raise ValueError(f"{state}: invalid interaction phase or empty inputs")
+    wanted = []
+    for step in steps:
+        if not isinstance(step, dict):
+            raise ValueError(f"{state}: invalid interaction input")
+        kind = required(step, "type")
+        if kind == "back" and set(step) == {"type", "detail"}:
+            wanted.append((kind, None, required(step, "detail")))
+            continue
+        fields = {"click": (), "tap": ("cell",), "swipe": ("cell", "to")}.get(kind)
+        if fields is None or set(step) != {"type", "handler", *fields}:
+            raise ValueError(f"{state}: invalid interaction input {kind}")
+        handler = step["handler"]
+        if isinstance(handler, dict):
+            handler = handler.get(profile)
+        if not isinstance(handler, str) or not handler.startswith("/") or not handler.strip("/ "):
+            raise ValueError(f"{state}: require exact interaction handler for {profile}")
+        cells = []
+        for field in fields:
+            cell = step[field]
+            if not isinstance(cell, list) or len(cell) != 2 or any(type(n) is not int for n in cell):
+                raise ValueError(f"{state}: invalid interaction {field}")
+            cells.append(f"{cell[0]},{cell[1]}")
+        detail = handler if not cells else f"{cells[0]} ->" + (f" {cells[1]}" if len(cells) == 2 else "")
+        wanted.append((kind, handler, detail))
+    if not any(kind in POINTER_INPUTS for kind, _, _ in wanted):
+        raise ValueError(f"{state}: interaction needs a measured pointer action")
+    result = intent["result"]
+    if not isinstance(result, dict):
+        raise ValueError(f"{state}: invalid interaction result")
+    kind = required(result, "type")
+    if kind == "capture" and set(result) == {"type", "state", "screen"}:
+        target = required(result, "state")
+        if (phase == "before") != (target == state):
+            raise ValueError(f"{state}: expected capture conflicts with interaction phase")
+        detail = f"{target} root={required(result, 'screen')} active=True predicate=True"
+    elif (set(result) == {"type", "detail"} and kind not in ROUTE_INPUTS
+          and kind not in {"ray", "fixture", "capture", "capture-begin", "route-begin", "route-end", "audio"}):
+        detail = required(result, "detail")
+    else:
+        raise ValueError(f"{state}: require an observed effect or capture as interaction result")
+    return group, phase, wanted, (kind, detail)
+
+
+def capture_marker(log, index):
+    """Keep both ends of a capture so a different visit cannot supply the outcome."""
+    events = log["events"][index-1:index+1]
+    return log["session"], tuple((e["group"], e["seq"], e["frame"], e["type"], e["detail"],
+                                  e.get("utc")) for e in events)
+
+
+def check_capture_marker(case, log, frame, capture, group):
+    events = log["events"]
+    session = required(log, "session")
+    profile = case["profile"]
+    if (case.get("session", session) != session or frame.get("session", session) != session
+            or log.get("profile", profile) != profile or frame.get("actionGroup") != group
+            or events[0]["group"] != group or any(
+                e.get("profile", profile) != profile or e.get("session", session) != session
+                or (0 < i < len(events)-1 and e["type"] in ("route-begin", "route-end"))
+                for i, e in enumerate(events))):
+        raise ValueError("interaction profile, session or route mismatch")
+    begin = events[capture-1]
+    if (begin["type"] != "capture-begin" or begin["detail"] != case["state"]
+            or type(frame.get("seq")) is not int or begin["seq"] != frame["seq"]
+            or begin["frame"] != frame["frame"]):
+        raise ValueError("interaction capture marker mismatch")
+    # Older exporters put the session only in the trace and profile only in geometry.
+    # Require their common UTC capture interval as an independent join in that format.
+    if "session" not in frame or "profile" not in log or "utc" in frame:
+        def instant(item):
+            utc = required(item, "utc")
+            match = re.fullmatch(r"(.{19})(?:\.(\d{1,9}))?Z", utc)
+            if not match:
+                raise ValueError("invalid interaction capture time")
+            return datetime.fromisoformat(match[1]), (match[2] or "").ljust(9, "0")
+
+        if not instant(begin) <= instant(frame) <= instant(events[capture]):
+            raise ValueError("interaction capture time mismatch")
+
+
+def check_interaction(log, capture, contract, receivers):
+    """Only the visit immediately adjoining this screenshot can prove the interaction."""
+    _, phase, wanted, result = contract
+    events = log["events"]
+    barriers = {"fixture", "capture", "capture-begin", "route-begin", "route-end"}
+    if phase == "before":
+        end = capture - 1
+        start = 1 + max(i for i in range(end) if events[i]["type"] in barriers)
+    else:
+        start = capture + 1
+        end = next(i for i in range(start, len(events)) if events[i]["type"] in barriers)
+    actions = [i for i in range(start, end) if events[i]["type"] in ROUTE_INPUTS]
+    if phase == "before":
+        actions = actions[-len(wanted):]
+    if len(actions) < len(wanted):
+        raise ValueError(f"missing planned input {phase} capture in this fixture")
+    for i, (kind, handler, detail) in zip(actions, wanted):
+        event = events[i]
+        if (event["type"] != kind or required(event, "detail") != detail
+                or (handler is not None and receivers.get(i) != handler)):
+            raise ValueError(f"expected {kind} {handler or detail} {phase} capture in this fixture")
+    # A later action must not lend its outcome to an earlier one.
+    last = actions[len(wanted)-1]
+    stop = actions[len(wanted)] if len(actions) > len(wanted) else end
+    if result[0] == "capture":
+        if (stop == end and events[end]["type"] == "capture-begin"
+                and events[end+1]["type"] == "capture" and events[end+1]["detail"] == result[1]
+                and events[end]["frame"] == events[end+1]["frame"]
+                and result[1].startswith(events[end]["detail"] + " root=")):
+            return capture_marker(log, end+1)
+    elif any((e["type"], e["detail"]) == result for e in events[last+1:stop]):
+        return
+    raise ValueError(f"missing interaction result {result[0]} after planned input in this fixture")
+
+
+def validate_unity_trace(case, trace, base, profile, contract=None, *, linked=False):
     """Check the frame-bound Unity event export, including the actual UI raycast target."""
     def read(path):
         return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=distinct_keys)
@@ -944,19 +1073,19 @@ def validate_unity_trace(case, trace, base, profile):
         raise ValueError("incomplete interaction route")
     expected = f"{case['state']} root={screen} active=True predicate=True"
     previous = None
-    captures = 0
-    inputs = 0
-    for event in events:
+    captures = []
+    receivers = {}
+    for index, event in enumerate(events):
         kind = event["type"]
         if (event["group"] != events[0]["group"] or type(event["frame"]) is not int
                 or type(event["seq"]) is not int or (previous and (
                     event["seq"] <= previous["seq"] or event["frame"] < previous["frame"]))):
             raise ValueError("inconsistent interaction event order")
-        if kind in {"route-failure", "console-error", "failed"}:
+        if kind in {"case-failure", "route-failure", "console-error", "level-failed", "failed"}:
             raise ValueError(f"{kind} in interaction trace")
         if kind == "capture" and event["frame"] == number and event["detail"] == expected:
-            captures += 1
-        if kind in ("click", "swipe"):
+            captures.append(index)
+        if kind in ("click", "swipe") or ((contract or linked) and kind == "tap"):
             if not previous or previous["type"] != "ray" or previous["frame"] != event["frame"]:
                 raise ValueError(f"{kind} without matching ray at frame {event['frame']}")
             target, sep, hit = required(previous, "detail").rpartition(" top=")
@@ -967,14 +1096,43 @@ def validate_unity_trace(case, trace, base, profile):
             if (not sep or not at or not target or (kind == "click" and target != event["detail"])
                     or not (hit == target or hit.startswith(target + "/"))):
                 raise ValueError(f"{kind} hit a different control at frame {event['frame']}")
-            inputs += 1
+            if contract and (previous.get("handler", target) != target or event.get("handler", target) != target
+                             or (hit != target and "handler" not in previous and "handler" not in event)):
+                raise ValueError(f"{kind} requires the measured handler for the ray hit")
+            receivers[index] = target
         previous = event
-    if captures != 1 or not inputs:
+    if len(captures) != 1 or not receivers:
         raise ValueError("require a unique matching capture and a measured input on the route")
+    if contract or linked:
+        if contract:
+            required(case, "session")
+        group = contract[0] if contract else required(frame, "actionGroup")
+        check_capture_marker(case, log, frame, captures[0], group)
+        outcome = check_interaction(log, captures[0], contract, receivers) if contract else None
+        return capture_marker(log, captures[0]), outcome
+
+
+def check_input_policy(state, item, states, strict):
+    if "passive" in item:
+        required(item, "passive")
+        if {"interaction", "action", "destination", "test"} & item.keys():
+            raise ValueError(f"{state}: passive state cannot declare an action or interaction")
+    elif strict:
+        if "interaction" not in item:
+            raise ValueError(f"{state}: declare interaction or give a passive reason")
+        required(item, "action")
+        required(item, "destination")
+        if "test" in item:
+            raise ValueError(f"{state}: keep NUnit XML separate from an interaction")
+        result = item["interaction"]["result"]
+        if result["type"] == "capture":
+            target = required(result, "state")
+            if (target,) not in states:
+                raise ValueError(f"{state}: include result capture {target} in the strict plan")
 
 
 def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=None, sweep_overlays=False,
-          cutout_profiles=()):
+          cutout_profiles=(), require_interactions=False):
     plan = restore_icon_paths(plan)
     revision = required(plan, "revision")
     profiles = plan["profiles"]
@@ -986,7 +1144,7 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
         if not re.fullmatch("[0-9a-f]{40}", plan["revision"]):
             raise ValueError("GameView requires a full lowercase Git revision")
         verify_pairs(profiles)
-    expected = {}
+    expected, contracts, links = {}, {}, {}
     states = unique_map(plan["states"], ["id"])
     for key in cutout_profiles:
         if not redesign or key not in profiles or (gameview_only and not key.startswith("gameview-")):
@@ -996,6 +1154,7 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
         raise ValueError("declare supplemental overlay guards for planned states")
     sweep = []
     for (state,), item in states.items():
+        check_input_policy(state, item, states, require_interactions)
         rules = {}
         for source in (item.get("overlay_guards", {}), (overlay_guards or {}).get(state, {})):
             if not isinstance(source, dict) or rules.keys() & source.keys():
@@ -1012,7 +1171,9 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
                         sweep.append(pair)
         if "test" in item:
             required(item, "test")
-        if "action" in item or "destination" in item or "test" in item:
+            if "interaction" in item:
+                raise ValueError(f"{state}: interaction needs a Unity event trace. Keep NUnit XML in a separate state")
+        if "action" in item or "destination" in item or "test" in item or "interaction" in item:
             required(item, "action")
             required(item, "destination")
         targets = item.get("profiles", list(profiles))
@@ -1029,6 +1190,13 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
             size = profiles[profile]["size"]
             if not isinstance(size, list) or len(size) != 2 or not all(type(v) is int and v > 0 for v in size):
                 raise ValueError(f"invalid capture size for {profile}")
+            if "interaction" in item:
+                intent = item["interaction"]
+                contracts[state, profile] = interaction_contract(intent, state, profile)
+                if intent["phase"] == "after" and intent["result"]["type"] == "capture":
+                    target = required(intent["result"], "state")
+                    if (target,) in states:
+                        links[state, profile] = target, profile
             expected[state, profile] = item
     if not expected:
         raise ValueError("empty review plan")
@@ -1052,7 +1220,8 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
             fingerprints[tuple(size), digest] = path
         except (OSError, ValueError, Image.DecompressionBombError) as exc:
             errors[path] = f"invalid reference: {exc}"
-    seen, rows, test_runs = {}, [], {}
+    seen, rows, test_runs, markers = {}, [], {}, {}
+    linked = set(links.values())
     for key, spec in expected.items():
         state, profile = key
         case = captures.get(key, {})
@@ -1121,11 +1290,14 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
                 row["duplicate"] = f"Same frame as {previous}: {reason}"
         except (OSError, ValueError, Image.DecompressionBombError) as exc:
             issues.append(f"invalid capture: {exc}")
+        if "interaction" in case or "passive" in case:
+            issues.append("declare interaction or passive in the frozen state")
         if "destination" in spec:
             destination = required(spec, "destination")
             row["route"] = f"{required(spec, 'action')} → {destination}"
             if case.get("observed") != destination:
                 issues.append(f"unexpected destination: {case.get('observed')}")
+        if "destination" in spec or key in linked:
             proof = case.get("trace")
             if not isinstance(proof, str) or not (base / proof).is_file():
                 issues.append("interaction trace missing")
@@ -1135,9 +1307,11 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
                     issues.append("interaction trace empty or same as frame")
                 else:
                     row["trace"] = trace
-                    if trace.name.endswith(".trace.json") and ("frame" in case or "measurements" in case):
+                    if (key in contracts or key in linked
+                            or trace.name.endswith(".trace.json") and ("frame" in case or "measurements" in case)):
                         try:
-                            validate_unity_trace(case, trace, base, viewport)
+                            markers[key] = validate_unity_trace(case, trace, base, viewport, contracts.get(key),
+                                                                linked=key in linked)
                         except (OSError, KeyError, TypeError, AttributeError, ValueError, UnicodeError) as exc:
                             issues.append(f"invalid Unity trace: {exc}")
                     if "test" in spec:
@@ -1155,6 +1329,13 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
             issues.append(issue)
         if case.get("review") != "pass" or not isinstance(case.get("note"), str) or not row["note"].strip():
             issues.append("visual review failed or pending")
+    # Resolve links after every profile has been validated, regardless of state order.
+    for row in rows:
+        key = row["state"], row["profile"]
+        if key in links and key in markers:
+            peer = markers.get(links[key])
+            if not peer or markers[key][1] != peer[0]:
+                row["issues"].append(f"interaction result differs from linked capture {links[key][0]}")
     return rows
 
 
@@ -1262,6 +1443,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--redesign", action="store_true", help="require visual checks and measured art proportions")
+    parser.add_argument("--require-interactions", action="store_true",
+                        help="require a frozen interaction or passive reason on every state")
     parser.add_argument("--gameview-only", action="store_true",
                         help="audit every pre-build GameView case in a paired --redesign plan")
     parser.add_argument("--overlay-guards", type=Path, help="additional protected regions by planned state")
@@ -1319,7 +1502,7 @@ def main():
             if not guards:
                 raise ValueError("empty supplemental overlay guards")
         rows = audit(plan, base, redesign=args.redesign, gameview_only=args.gameview_only, overlay_guards=guards,
-                     cutout_profiles=args.cutout_profile)
+                     cutout_profiles=args.cutout_profile, require_interactions=args.require_interactions)
         if (args.cutout_review or args.cutout_key is not None) and not (args.gameview_only and args.plan_key):
             raise ValueError("supplemental cutout review requires a frozen GameView plan")
         extra = audit_cutout(plan, args.cutout_review, args.cutout_key, guards)

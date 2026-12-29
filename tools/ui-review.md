@@ -158,6 +158,100 @@ For a Unity Test Runner trace, declare `test` on the planned state using the exa
 drivers and check their trace manually. Two paths can legitimately produce identical images. Explain that on the later capture with
 `duplicate_reason` and supply independent action evidence.
 
+### Proving the action on the captured visit
+
+For **new interactive GameView and Android states**, freeze `interaction` in the
+planned state alongside `action` and `destination`. Include the exact input and
+its expected effect before capturing. Both `--redesign --gameview-only` and
+the final paired review check the same contract. Keep passive frames such as a
+splash screen free of input requirements. Older plans without `interaction`
+retain their original keys and checks. Their route check alone cannot establish
+which click caused a result. Adding a contract requires a new plan key.
+
+Use `--require-interactions` when freezing a new matrix and during each review.
+A strict after-input result of type capture requires the destination state and
+its screenshot for the same profile. A trace marker alone cannot replace it.
+A measured effect can be used when the interaction has no destination screen.
+Compare the original pointer coordinates with the visible target and pre-input
+geometry separately. The handler name alone cannot establish that alignment.
+This rejects any state that omits its input contract unless it declares an
+explicit reason for passive observation, for example
+`{"id":"splash","passive":"Logo fades automatically during startup","art":{},"controls":[]}`.
+Keep `action`, `destination`, `interaction` and `test` off passive states.
+Both declarations belong in the plan and affect its key. Leave this option
+off when reproducing a previously frozen plan with the earlier schema.
+
+```bash
+python tools/ui-review.py review.json --redesign --gameview-only --require-interactions --plan-key "$uiKey"
+python tools/ui-review.py review.json --redesign --require-interactions --plan-key "$uiKey"
+```
+
+```json
+{
+  "id": "shop-open",
+  "action": "Tap the shop button",
+  "destination": "shop-open",
+  "interaction": {
+    "group": "menu",
+    "phase": "before",
+    "inputs": [{"type": "click", "handler": "/Canvas/Home/Shop"}],
+    "result": {"type": "capture", "state": "shop-open", "screen": "store"}
+  }
+}
+```
+
+Use `before` when the screenshot shows the result. The ordered inputs must end
+the input sequence leading to the frame. Use `after` when the screenshot shows
+the control awaiting input. Start with the first action after that frame and
+record the actual outcome, for example a measured change in the game.
+
+```json
+{
+  "group": "ability",
+  "phase": "after",
+  "inputs": [
+    {"type": "click", "handler": "/Canvas/Fight/Ability"},
+    {"type": "tap", "handler": "/Canvas/Fight/Board/Cell1_0", "cell": [1, 0]}
+  ],
+  "result": {"type": "cast", "detail": "charge=0 moves=2"}
+}
+```
+
+- Record all required clicks and cells in order. A swipe adds `"to": [2, 0]`
+  to the starting cell and handler. The trace detail is `1,0 -> 2,0` for that
+  swipe and `1,0 ->` for a tap. Each pointer input immediately follows a
+  same-frame `ray` such as `/Canvas/Home/Shop @(50, 80) top=/Canvas/Home/Shop`.
+  The click detail must equal the exact handler path. If the hit is a child
+  graphic, include the resolved `handler` on the ray or input event. When paths
+  vary, set the planned `handler` to an object mapping every profile ID to
+  its exact path. Include both platforms and any supplemental cutout profiles.
+- For a required navigation step between taps, specify `{"type":"back","detail":"…"}`
+  with the exact recorded detail. At least one measured pointer input is required.
+  An unplanned input cannot intervene before the effect. The result must be the
+  named completed capture or an exact runtime event after the final action.
+  In the `after` phase a capture result names the next captured state. A fixture
+  reset, another capture or a repeated route invalidates a link across that boundary.
+- When this next state is in the plan, include its screenshot, geometry and
+  trace for the same profile, even for a passive result. The source route's
+  `capture-begin` and `capture` must match both markers of that state's own
+  capture, including session, group, frame, sequence numbers and any timestamps.
+  Keep the actual order of events. A `case-failure`, `level-failed`, `route-failure`,
+  `console-error` or `failed` event prevents a pass even when the expected screen opens.
+- Save `name.png`, `name.json` geometry and `name.trace.json` under the same stem.
+  Include `frame`, `session`, `profile`, `measurements` and `trace` in the capture.
+  Export the same session and profile in geometry and trace. Geometry
+  `actionGroup` must match the planned group. Its `seq` identifies the
+  `capture-begin` event with the exact state ID, immediately followed in the same
+  frame by `capture` with detail `shop-open root=store active=True predicate=True`
+  for the first example. Keep the route between one `route-begin` and one
+  `route-end`, with increasing integer `seq` and nondecreasing `frame`.
+  For historical exports carrying profile only in geometry or session only in
+  the trace, geometry `utc` must fall between the two markers' UTC timestamps
+  in ISO 8601 format ending in `Z`. The capture must still identify the session.
+- Use an event export for these states. Keep NUnit XML checks in their existing
+  test states. A screenshot, a standalone XML test or an unrelated valid
+  interaction elsewhere on a route cannot satisfy the contract.
+
 ## Redesign runs
 
 Freeze the plan with the designer. Use `python tools/ui-review.py review.json --redesign` even

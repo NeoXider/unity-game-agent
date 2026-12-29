@@ -1,6 +1,7 @@
 """Offline contract tests. Requires Pillow. Region tests also use NumPy and OpenCV."""
 import importlib.util
 import json
+from copy import deepcopy
 from pathlib import Path
 import runpy
 import subprocess
@@ -289,6 +290,275 @@ class ReviewTests(unittest.TestCase):
                 obj[key] = wrong
                 self.assertIn("invalid Unity trace", check())
                 obj[key] = original
+
+    def interaction_evidence(self, case):
+        image = Path(case["image"])
+        case.update(frame=20, session="visit-3", trace=str(image.with_suffix(".trace.json")),
+                    measurements=str(image.with_suffix(".json")))
+        width, height = self.plan["profiles"][case["profile"]]["size"]
+        geometry = dict(actionGroup="menu", seq=8, width=width, height=height, screen="store",
+                        active=True, condition=True, complete=True, errors=[],
+                        **{k: case[k] for k in ("frame", "state", "profile", "revision", "session")})
+        events = [
+            ("route-begin", 1, "menu"), ("fixture", 2, "fresh"),
+            ("ray", 3, "/Other/Buy @(5, 5) top=/Other/Buy"), ("click", 3, "/Other/Buy"),
+            ("ray", 10, "/HUD/Buy @(20, 50) top=/HUD/Buy"), ("click", 10, "/HUD/Buy"),
+            ("opened", 19, "store visible"),
+            ("capture-begin", 20, "shop"), ("capture", 20, "shop root=store active=True predicate=True"),
+            ("ray", 21, "/Board/A @(12, 16) top=/Board/A"), ("tap", 21, "1,0 -> "),
+            ("cast", 22, "energy=0"), ("route-end", 23, "menu")]
+        log = dict(source=case["revision"], geometry=image.with_suffix(".json").name,
+                   frame=20, actual="store", session=case["session"], profile=case["profile"],
+                   events=[dict(seq=i, group="menu", type=k, frame=f, detail=d)
+                           for i, (k, f, d) in enumerate(events, 1)])
+        return log, geometry
+
+    def write_interaction(self, case, log, geometry):
+        for field, data in [("trace", log), ("measurements", geometry)]:
+            (self.folder / case[field]).write_text(json.dumps(data))
+
+    def test_interaction_requires_the_planned_hit_and_subsequent_result(self):
+        log, geometry = self.interaction_evidence(self.entry)
+        spec = self.plan["states"][0]
+
+        def issues(data, frame=geometry):
+            self.write_interaction(self.entry, data, frame)
+            return " ".join(ui["audit"](self.plan, self.folder)[0]["issues"])
+
+        missing = deepcopy(log)
+        del missing["events"][4:6]  # The unrelated /Other/Buy still has a valid ray and click.
+        self.assertEqual(issues(missing), "")
+        spec["interaction"] = dict(group="menu", phase="before", inputs=[dict(type="click", handler="/HUD/Buy")],
+                                   result=dict(type="opened", detail="store visible"))
+        self.assertIn("expected click /HUD/Buy", issues(missing))
+        self.assertEqual(issues(log), "")
+        for name, pos, changes in [
+                ("wrong handler", 5, dict(handler="/Other/Buy")),
+                ("wrong top", 4, dict(detail="/HUD/Buy @(20, 50) top=/Other/Buy")),
+                ("different fixture", 6, dict(type="fixture", detail="same group")),
+                ("other result", 6, dict(detail="locked")),
+                ("no result", 6, dict(type="audio")),
+                ("same named second visit", 6, dict(type="route-begin", detail="menu")),
+                ("mixed profile", 4, dict(profile="tablet")),
+                ("mixed session", 5, dict(session="visit-4"))]:
+            with self.subTest(name=name):
+                bad = deepcopy(log)
+                bad["events"][pos].update(changes)
+                self.assertIn("invalid Unity trace", issues(bad))
+        for changes in (dict(seq=7), dict(actionGroup="other"), dict(session="visit-2")):
+            self.assertIn("invalid Unity trace", issues(log, dict(geometry, **changes)))
+        self.assertIn("invalid Unity trace", issues(dict(log, profile="tablet")))
+        self.assertIn("invalid Unity trace", issues(dict(log, session="visit-2")))
+        # A valid effect before the planned click cannot prove the later action.
+        early = deepcopy(log)
+        early["events"][1].update(type="opened", detail="store visible")
+        early["events"][6].update(type="extra")
+        self.assertIn("missing interaction result", issues(early))
+        child = deepcopy(log)
+        child["events"][4]["detail"] += "/Icon"
+        self.assertIn("measured handler", issues(child))
+        child["events"][4]["handler"] = "/HUD/Buy"
+        self.assertEqual(issues(child), "")
+
+    def test_interaction_after_marker_cells_and_fixture_boundaries(self):
+        log, geometry = self.interaction_evidence(self.entry)
+        step = dict(type="tap", handler={"phone": "/Board/A"}, cell=[1, 0])
+        intent = dict(group="menu", phase="after", inputs=[step], result=dict(type="cast", detail="energy=0"))
+        self.plan["states"][0]["interaction"] = intent
+
+        def issues(data):
+            self.write_interaction(self.entry, data, geometry)
+            return " ".join(ui["audit"](self.plan, self.folder)[0]["issues"])
+
+        self.assertEqual(issues(log), "")
+        for name, pos, changes in [
+                ("different cell", 10, dict(detail="2,0 -> ")),
+                ("wrong cell ray", 9, dict(detail="/Board/B @(12, 16) top=/Board/B")),
+                ("unmeasured tap", 9, dict(type="extra")),
+                ("late tap", 10, dict(frame=22)),
+                ("missing effect", 11, dict(type="extra"))]:
+            with self.subTest(name=name):
+                bad = deepcopy(log)
+                bad["events"][pos].update(changes)
+                self.assertIn("invalid Unity trace", issues(bad))
+        for boundary in ("capture-begin", "fixture", "back"):
+            bad = deepcopy(log)
+            bad["events"].insert(9, dict(seq=10, frame=20, type=boundary, detail="other", group="menu"))
+            for event in bad["events"][10:]:
+                event["seq"] += 1
+            with self.subTest(boundary=boundary):
+                self.assertIn("invalid Unity trace", issues(bad))
+        intent["phase"] = "before"
+        self.assertIn("before capture", issues(log))
+        intent["phase"] = "after"
+        step.update(type="swipe", to=[1, 1])
+        log["events"][10].update(type="swipe", detail="1,0 -> 1,1")
+        self.assertEqual(issues(log), "")
+        step["to"] = [2, 0]
+        self.assertIn("expected swipe", issues(log))
+
+    def test_interaction_requires_the_next_capture_in_the_same_visit(self):
+        log, geometry = self.interaction_evidence(self.entry)
+        del geometry["session"], log["profile"]
+        log["events"][7]["utc"] = "2026-01-01T10:00:00.0123456Z"
+        geometry["utc"] = "2026-01-01T10:00:00.1Z"
+        log["events"][8]["utc"] = "2026-01-01T10:00:00.1000001Z"
+        inputs = [dict(type="tap", handler="/Board/A", cell=[1, 0]),
+                  dict(type="back", detail="return"), dict(type="click", handler="/Menu/Bag")]
+        self.plan["states"][0]["interaction"] = dict(group="menu", phase="after", inputs=inputs,
+                                                     result=dict(type="capture", state="bag", screen="inventory"))
+        log["events"].pop()  # Extend the route before its end.
+        for i, (kind, detail) in enumerate([
+                ("back", "return"), ("ray", "/Menu/Bag @(50, 60) top=/Menu/Bag"), ("click", "/Menu/Bag"),
+                ("capture-begin", "bag"), ("capture", "bag root=inventory active=True predicate=True"),
+                ("route-end", "menu")], 13):
+            log["events"].append(dict(seq=i, group="menu", frame=23, type=kind, detail=detail))
+
+        def issues(data, frame=geometry):
+            self.write_interaction(self.entry, data, frame)
+            return " ".join(ui["audit"](self.plan, self.folder)[0]["issues"])
+
+        self.assertEqual(issues(log), "")
+        self.assertIn("capture time mismatch", issues(log, dict(geometry, utc="2026-01-01T10:00:00.2Z")))
+        for index, kind, detail in [(11, "fixture", "reset"), (12, "fixture", "fresh"),
+                                    (16, "capture", "other root=inventory active=True predicate=True")]:
+            with self.subTest(index=index):
+                bad = deepcopy(log)
+                bad["events"][index].update(type=kind, detail=detail)
+                self.assertIn("invalid Unity trace", issues(bad))
+        del log["events"][9:11]  # The later navigation click still opens the expected screen.
+        self.assertIn("missing planned input", issues(log))
+
+    def test_interaction_result_must_match_the_planned_peer_and_its_geometry(self):
+        source, geometry = self.interaction_evidence(self.entry)
+        source["events"].pop()
+        for seq, kind, frame, detail in [(13, "capture-begin", 24, "bag"),
+                                         (14, "capture", 24, "bag root=inventory active=True predicate=True"),
+                                         (17, "route-end", 26, "menu")]:
+            source["events"].append(dict(seq=seq, group="menu", type=kind, frame=frame, detail=detail))
+        interaction = dict(group="menu", phase="after", inputs=[dict(type="tap", handler="/Board/A", cell=[1, 0])],
+                           result=dict(type="capture", state="bag", screen="inventory"))
+        self.plan["states"][0]["interaction"] = interaction
+        with self.assertRaisesRegex(ValueError, "include result capture bag"):
+            ui["audit"](self.plan, self.folder, require_interactions=True)
+        # Reverse plan order so checking the link cannot depend on insertion order.
+        self.plan["states"].insert(0, dict(id="bag", action="Select item", destination="bag",
+                                           interaction=dict(interaction, phase="before")))
+        peer = dict(self.entry, state="bag", observed="bag", frame=24, image="bag.png",
+                    trace="bag.trace.json", measurements="bag.json")
+        with Image.open(self.frame) as image:
+            image.putpixel((10, 10), (200, 0, 100))
+            image.save(self.folder / peer["image"])
+        self.plan["captures"].append(peer)
+        peer_frame = dict(geometry, state="bag", screen="inventory", frame=24, seq=13)
+        peer_log = dict(source, geometry="bag.json", actual="inventory", frame=24)
+
+        def issues(data):
+            self.write_interaction(self.entry, data, geometry)
+            self.write_interaction(peer, peer_log, peer_frame)
+            rows = ui["audit"](self.plan, self.folder, require_interactions=True)
+            self.assertEqual(rows[0]["issues"], [])
+            return " ".join(rows[1]["issues"])
+
+        self.assertEqual(issues(source), "")
+        for field in ("frame", "seq"):
+            bad = deepcopy(source)
+            for marker in bad["events"][12:14]:
+                marker[field] += -1 if field == "frame" else 1
+            with self.subTest(field=field):
+                self.assertIn("differs from linked capture bag", issues(bad))
+        for kind in ("case-failure", "level-failed"):
+            bad = deepcopy(source)
+            bad["events"][11]["type"] = kind
+            self.assertIn(f"{kind} in interaction trace", issues(bad))
+        peer["session"] = peer_frame["session"] = peer_log["session"] = "visit-4"
+        self.assertIn("differs from linked capture bag", issues(source))
+        peer["session"] = peer_frame["session"] = peer_log["session"] = "visit-3"
+        # A passive destination still has to corroborate the source's outcome.
+        self.plan["states"][0] = dict(id="bag", passive="Automatic summary after selection")
+        self.assertEqual(issues(source), "")
+        peer_frame["actionGroup"] = "other"
+        peer_log["events"] = [dict(e, group="other") for e in source["events"]]
+        self.assertIn("differs from linked capture bag", issues(source))
+
+    def test_interaction_policy_requires_explicit_passive_reason_or_contract(self):
+        key = self.paired_plan()
+        self.assertEqual(self.editor("--plan-key", key, "--require-interactions").returncode, 2)
+        home, shop = self.plan["states"]
+        home.update(passive="Startup completes without user input")
+        shop["interaction"] = dict(group="menu", phase="before", inputs=[dict(type="click", handler="/HUD/Buy")],
+                                   result=dict(type="capture", state="shop", screen="store"))
+        with self.assertRaisesRegex(ValueError, "passive state cannot"):
+            ui["audit"](self.plan, self.folder, require_interactions=True)
+        del home["action"], home["destination"]
+        for row in self.plan["captures"]:
+            if row["state"] == "shop":
+                self.write_interaction(row, *self.interaction_evidence(row))
+            else:
+                row.pop("trace")
+        self.assertNotEqual(key, ui["plan_key"](self.plan))
+        result = self.editor("--plan-key", ui["plan_key"](self.plan), "--require-interactions")
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        for reason in ("", " ", True, None):
+            home["passive"] = reason
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, "passive"):
+                ui["audit"](self.plan, self.folder, require_interactions=True)
+
+    def test_interaction_rejects_unbound_or_malformed_plan_at_freeze(self):
+        self.plan["captures"] = []
+        spec = self.plan["states"][0]
+        valid = dict(group="menu", phase="before", inputs=[dict(type="click", handler="/HUD/Buy")],
+                     result=dict(type="capture", state="shop", screen="store"))
+        for invalid in [None, {}, dict(valid, phase="any"), dict(valid, inputs=[]),
+                        dict(valid, inputs=[dict(type="back", detail="simulated")]),
+                        dict(valid, inputs=[dict(type="click", handler={"tablet": "/HUD/Buy"})]),
+                        dict(valid, inputs=[dict(type="tap", handler="/Cell", cell=[True, 1])]),
+                        dict(valid, result=dict(type="click", detail="/HUD/Buy")),
+                        dict(valid, result=dict(type="capture", state="other", screen="store"))]:
+            with self.subTest(intent=invalid), self.assertRaises(ValueError):
+                spec["interaction"] = invalid
+                ui["audit"](self.plan, self.folder)
+
+    def test_interaction_cli_checks_gameview_and_final_android_pair(self):
+        original = self.paired_plan()
+        shop = self.plan["states"][1]
+        shop["interaction"] = dict(group="menu", phase="before", inputs=[dict(type="click", handler="/HUD/Buy")],
+                                   result=dict(type="capture", state="shop", screen="store"))
+        key = ui["plan_key"](self.plan)
+        self.assertNotEqual(key, original)
+        for case in list(self.plan["captures"]):
+            device = dict(case, profile=case["profile"].replace("gameview-", "android-"), target="android",
+                          image="device-" + case["image"], duplicate_reason="Same static layout")
+            (self.folder / device["image"]).write_bytes((self.folder / case["image"]).read_bytes())
+            self.plan["captures"].append(device)
+            if case["state"] == shop["id"]:
+                for row in (case, device):
+                    self.write_interaction(row, *self.interaction_evidence(row))
+
+        def run(*options):
+            (self.folder / "plan.json").write_text(json.dumps(self.plan))
+            return self.run_tool("ui-review.py", "plan.json", "--redesign", "--plan-key", key, *options)
+
+        for options, receipt in [(("--gameview-only",), "GameView-Review:"), ((), "UI-Review:")]:
+            result = run(*options)
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            self.assertIn(receipt, result.stdout)
+        rows = {r["target"]: r for r in self.plan["captures"] if r["state"] == "shop"}
+        for target, options in [("android", ()), ("gameview", ("--gameview-only",))]:
+            row = rows[target]
+            log, frame = self.interaction_evidence(row)
+            del log["events"][4:6]
+            self.write_interaction(row, log, frame)
+            result = run(*options)
+            self.assertEqual(result.returncode, 1, result.stderr + result.stdout)
+            self.assertIn("expected click /HUD/Buy", result.stdout)
+            self.assertNotIn("-Review:", result.stdout)
+            if target == "android":
+                self.assertEqual(run("--gameview-only").returncode, 0)
+        rows["gameview"]["trace"] = "tap.xml"
+        self.assertIn("invalid Unity trace", run("--gameview-only").stdout)
+        del shop["interaction"]
+        self.assertEqual(run("--gameview-only").returncode, 2)
 
     def test_motion_geometry_matches_render_and_png_before_edge_check(self):
         import hashlib
@@ -724,7 +994,7 @@ class ReviewTests(unittest.TestCase):
             return self.run_tool("ui-review.py", path.name, "--redesign", "--gameview-only",
                                  "--plan-key", identity, "--atlas-ready", "--atlas-occupied", str(used),
                                  "--atlas-pending", str(pending), *extra)
-        for used, pending in [(98, 0), (96, 2), (50, 0), (46, 2), (48, 0), (43, 3)]:
+        for used, pending in [(98, 0), (97, 1), (96, 2), (50, 0), (46, 2), (48, 0), (43, 3)]:
             self.assertEqual(check(used, pending).returncode, 0)
         self.assertEqual(check(96, 2, "--atlas-limit", "100").returncode, 0)
         self.assertEqual(check(48, 0, "--atlas-limit", "50").returncode, 0)

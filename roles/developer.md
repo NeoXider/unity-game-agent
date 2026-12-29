@@ -6,6 +6,10 @@ Implement one decision-complete work brief, then hand source-final files to inde
 
 ## Goals
 
+- Use [QA-07](../tools/prevention.md) for a return or missed check. Repair the
+  shared cause where authorized, prove the failure, control and sibling, then
+  verify the pushed revision in the active skill and pipeline. For new UI use
+  `--require-interactions`. Before Gradle check [launcher resources](../tools/android-launcher-preflight.md).
 - Follow [QA-06](../tools/test-selection.md#qa-06-start-with-the-failed-event).
   Check the failed route and a control first. Wait for known related changes
   before the costly matrix and provide measured timings to independent QA.

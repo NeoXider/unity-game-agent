@@ -217,6 +217,12 @@ A small sample or no comparable deliveries is inconclusive.
 
 ## Prevention loop
 
+Apply [QA-07](prevention.md) before planning and at handoff. Compare card
+summaries with `prevention.py`. On returns enforce `--require-prevention`
+at freeze and review. For new plans pin `require_interactions` and provide
+the UI plan at freeze. A blocked review's named checks appear in
+`observations` without closing their findings.
+
 At intake, look up the latest human return and prior QA IDs for this component. Link them
 to the existing check and list its other consumers before planning the affected scope.
 

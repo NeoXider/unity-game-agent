@@ -177,6 +177,12 @@ Track failures by stable ID with reproduction, measurements, before/after and af
 Reopen recurring IDs. When authorized, improve the versioned skill or prompt that missed the pattern,
 test the failure and fix, and push only the reviewed changes within scope. Report its remote SHA.
 For LogicAtlas prevention tickets use tools/qa-cycles.py on each full card history.
+Apply [QA-07](tools/prevention.md). Combine the summaries with prevention.py and resolve
+the earliest reproducible cause on the existing task. Add the missing check, a control
+and a sibling case. Confirm the pushed version is used. On new UI plans require measured
+inputs and outcomes with --require-interactions. Reviewers verify independently. With a
+returned issue use --require-prevention at final freeze and verification. Inspect launcher
+resources in the fresh Unity export before starting Gradle.
 For repeated Unity waits use qa-cycles.py --slot-log on the local session. Report only
 the compact totals. Separate idle observations from actual gameplay progress.
 For cost deltas use --runs with --task-id and --after-id. Enforce both the time window

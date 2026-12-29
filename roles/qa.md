@@ -6,6 +6,10 @@ Independently verify the changed player outcome and risk contracts after source-
 
 ## Goals
 
+- For [QA-07](../tools/prevention.md), validate the input, outcome and
+  independent current evidence for the original failure, control and sibling.
+  Use `--require-interactions` on new UI plans and `--require-prevention` on
+  returned work at final review. Keep blocked evidence separate. Do not edit the subject.
 - Use [QA-06](../tools/test-selection.md#qa-06-start-with-the-failed-event) to check
   event coverage before the matrix. Record timing separately from the verdict.
   Reproduce ambiguous animation frames before attributing a visual defect.

@@ -4,6 +4,13 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.79] - 2026-12-29
+
+- Trace planned UI actions to the hit, handler and destination in the same visit.
+- Check legacy and adaptive Android launcher icons before Gradle, with guarded repair of disposable exports.
+- Group QA findings across cards with reviewed mappings. Retain blocked and repeated observations.
+- Require distinct evidence for a returned failure, a control and a sibling when freezing new prevention plans.
+
 ## [3.19.78] - 2026-12-29
 
 - Stage focused queues, preflight capture variables, and retry mixed NUnit outcomes without issuing a verdict.

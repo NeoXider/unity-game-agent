@@ -11,6 +11,7 @@ import zipfile
 import zlib
 
 
+prevention = runpy.run_path(str(Path(__file__).with_name("prevention.py")))
 ui = runpy.run_path(str(Path(__file__).with_name("ui-review.py")))
 apk = runpy.run_path(str(Path(__file__).with_name("apk-check.py")))
 playmode = runpy.run_path(str(Path(__file__).with_name("playmode-scope.py")))
@@ -64,6 +65,9 @@ def freeze(plan):
     if not isinstance(levels, list) or not levels:
         raise ValueError("provide the full level inventory")
     expected = {name for name, in checks}
+    prevention["validate_plan"](plan, expected)
+    if "require_interactions" in plan and type(plan["require_interactions"]) is not bool:
+        raise ValueError("use a boolean for require_interactions")
     for level in levels:
         if not isinstance(level, str) or not level.strip() or level != level.strip() or f"level:{level}" in expected:
             raise ValueError(f"invalid or duplicate level ID {level}")
@@ -224,6 +228,11 @@ def verify_ui_scope(plan, review):
         raise ValueError("Android profile inventory differs from the frozen UI scope")
     states = ui["unique_map"](review["states"], ["id"])
     for (name,), state in states.items():
+        if plan.get("require_interactions"):
+            ui["check_input_policy"](name, state, states, True)
+            if "interaction" in state:
+                for profile in profiles:
+                    ui["interaction_contract"](state["interaction"], name, profile)
         targets = state.get("profiles", list(profiles))
         if not isinstance(targets, list) or len(targets) != len(profiles) or set(targets) != profiles.keys():
             raise ValueError(f"{name}: require every GameView and Android profile")
@@ -285,8 +294,11 @@ def verify(args, plan, key, expected):
             raise ValueError("empty supplemental overlay guards")
     cutouts = set(plan.get("cutout_profiles", ())) | set(args.cutout_profile)
     rows = ui["audit"](review, path.resolve().parent, redesign=True, overlay_guards=guards,
-                       sweep_overlays=True, cutout_profiles=cutouts)
+                       sweep_overlays=True, cutout_profiles=cutouts,
+                       require_interactions=plan.get("require_interactions", False))
     issues = list(check_results(expected, run["results"], base, revision, digest))
+    if not issues:
+        prevention["validate_evidence"](plan, run, base, revision)
     extra = ui["audit_cutout"](review, args.cutout_review, args.cutout_key, guards, digest)
     for row in extra:
         if row["issues"]:
@@ -338,6 +350,8 @@ def main(argv=None):
     ui["add_cutout_options"](parser)
     parser.add_argument("--cutout-profile", action="append", default=[],
                         help="additional cutout profile to verify across all states")
+    parser.add_argument("--require-prevention", action="store_true",
+                        help="require a frozen regression mapping and strict UI evidence on known returns")
     parser.add_argument("--ui-plan", type=Path, help="cross-check the paired UI scope during --freeze")
     parser.add_argument("--overlay-guards", type=Path, help="supplemental guards used during GameView QA")
     parser.add_argument("--overlay-sha256", help="guard SHA-256 recorded before QA")
@@ -345,6 +359,10 @@ def main(argv=None):
     try:
         plan = load(args.plan)
         key, expected = freeze(plan)
+        if args.require_prevention and not (plan.get("prevention") and plan.get("require_interactions")):
+            raise ValueError("freeze prevention and require_interactions on returned work")
+        if args.freeze and plan.get("require_interactions") and not args.ui_plan:
+            raise ValueError("provide --ui-plan to preflight the interaction scope")
         if args.size_budget and plan.get("size_budget") not in (None, args.size_budget):
             raise ValueError("size budget differs from frozen plan")
         if args.expect_revision is not None or args.origin_branch is not None:

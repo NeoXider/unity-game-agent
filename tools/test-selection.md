@@ -4,6 +4,10 @@ Use this decision before any test, screenshot queue or retry. Keep it in the
 existing task or run log. A short fix needs a short entry. Use the same rule for
 the author and the independent reviewer, preserving their separate duties.
 
+Review [QA-07](prevention.md) when a failure was missed or repeated. Add the
+smallest failing route first. Bind the control and affected sibling to the same
+source without repeating a completed route in another queue.
+
 ## QA-06. Start with the failed event
 
 Separate the time spent waiting for Unity from startup, tests, capture,
