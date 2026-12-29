@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.64] - 2026-12-29
+
+- Verify each archived GameView frame in memory against its index, log and source revision.
+- Reject mixed, incomplete or damaged recordings without discarding other actions.
+- Check sampled clips separately so they cannot qualify as continuous action captures.
+
 ## [3.19.63] - 2026-12-29
 
 - Inspect Unity launcher labels and legacy and adaptive icon assets in the delivered APK.

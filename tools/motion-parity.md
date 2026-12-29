@@ -61,6 +61,47 @@ missing state from an image or splice two attempts. Exit 2 indicates invalid
 arguments. Exit 0 confirms record and image integrity only. Check the recorder's
 completion receipts, outcome and motion separately. Requires Pillow.
 
+### Archived frames
+
+Run the same command on the action directory after archival. Keep exactly
+three regular files together in each archived folder.
+
+- `times.ndjson` holds the original, complete capture log.
+- `frames.tar.zst` contains plain, regular image files in the archive root
+  in log order, with no links, subfolders, extra members or extended headers.
+- `frames.sha256.json` records the full `revision`, the lowercase SHA-256
+  of the compressed file in `archive`, its byte length in `packed`, the sum
+  of image byte lengths in `original`, and a `files` object mapping each
+  logged filename to the lowercase SHA-256 of its image bytes.
+
+The checker verifies the compressed bytes, then streams the tar headers and
+decodes one image at a time in memory. It writes no extracted files. Each
+encoded still and the zstd window are limited to 64 MiB apiece. Prefer Python
+3.14+ with standard zstd support. An installed `zstandard` package also works.
+Raw folders need neither codec. An incomplete archive, mixed raw and packed
+files, an unavailable decoder or a failed check leaves the action out of
+`retain`. Preserve the source and resolve packaging or decoder problems before
+deciding which actions need a fresh capture.
+
+### Sampled route clips
+
+For a recorder that deliberately skips frames, request a separate integrity
+report with the expected viewport from the review plan.
+
+```powershell
+python -B tools/capture-integrity.py clips/menu clips/calendar --revision $sha --profile phone --clip-size 1080 2520
+```
+
+Each log row must contain exactly `revision`, `profile`, `name` (the folder
+name), `file`, `frame`, `t` and `game`. Image numbering stays consecutive.
+Unity frame numbers and elapsed time must increase strictly. Game time may
+pause. The checker verifies raw or archived images against the requested size.
+Exit 1 lists invalid clips in `invalid`. Exit 0 means `clip_integrity_only`.
+The report has no `retain` list. Even a cleanly truncated clip can agree with
+its own log. Verify the planned route, start and end events, expected recording
+boundaries and outcome separately. A route can finish after recording stops.
+Use the default action check for input, continuous frames and return to idle.
+
 ## Moving pairs and contact order
 
 Review reference gameplay frame by frame at matching states. Record the lift,
