@@ -564,7 +564,8 @@ def layout_issues(case, spec, profile, base):
         button = bounds.get(name)
         slot = caption.get("slot", button)
         ink = caption.get("ink")
-        if not inside(button, safe) or not inside(slot, button) or not inside(ink, slot):
+        if (not inside(button, safe) or not inside(slot, button) or not inside(ink, slot)
+                or not inside(ink, caption.get("clip_bounds", safe))):
             yield f"{name}: text or slot outside measured control"
             continue
         if not centred(ink, slot):
@@ -607,6 +608,7 @@ def layout_issues(case, spec, profile, base):
             yield f"{name}: expected visible +"
         if (not isinstance(value, str) or not value.strip() or not inside(button, safe)
                 or not inside(plate, safe, 1) or not inside(plate, button, 1) or not inside(ink, plate, 1)
+                or not inside(plate, badge.get("clip_bounds", safe))
                 or (name in boosters and not inside(plate, bounds.get(name), 1))):
             yield f"{name}: missing or clipped counter, require padding inside screen, button and plate"
         elif not centred(ink, plate):
@@ -623,7 +625,9 @@ def layout_issues(case, spec, profile, base):
         except (OSError, ValueError, Image.DecompressionBombError) as exc:
             yield f"{name}: invalid icon mask: {exc}"
             continue
-        if not inside(ink, slot) or not centred(ink, slot):
+        if not inside(ink, icon.get("clip_bounds", safe)):
+            yield f"{name}: icon silhouette cut by a parent mask"
+        elif not inside(ink, slot) or not centred(ink, slot):
             yield f"{name}: icon silhouette clipped or off centre: {ink}"
 
 

@@ -801,6 +801,28 @@ class ReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "non-uniform"):
             ui["icon_ink"](mask, [72.47, 79, 161.53, 175])
 
+    def test_scrolled_regions_check_silhouettes_at_rest(self):
+        image = Image.new("RGBA", (30, 30))
+        image.paste("gold", (3, 3, 27, 27))
+        image.save(self.folder / "lock.png")
+        clip = [10, 10, 150, 100]
+        icon = dict(mask="lock.png", slot=[20, 72, 50, 102], quad=[20, 72, 50, 102], clip_bounds=clip)
+        badge = dict(button=[55, 60, 95, 105], plate=[60, 65, 90, 99], ink=[65, 70, 85, 94],
+                     value="1", clip_bounds=clip)
+        text = dict(ink=[110, 75, 140, 99], clip_bounds=clip)
+        case = dict(bounds={"node": [105, 70, 145, 104]}, icons={"lock": icon},
+                    badges={"count": badge}, centered_text={"node": text})
+        spec = dict(id="map", controls=["node"])
+
+        def issues():
+            return list(ui["layout_issues"](case, spec, dict(size=[160, 240]), self.folder))
+
+        self.assertEqual(issues(), [])  # Only transparent icon padding is clipped.
+        clip[3] = 82.5
+        errors = issues()
+        self.assertEqual(len(errors), 3)
+        self.assertIn("lock: icon silhouette cut by a parent mask", errors)
+
     def test_measured_hud_tips_icons_and_badges(self):
         controls = ["score", "matches", "hint", "shuffle", "daily-tip"]
         spec = dict(id="ftue-2", controls=controls)

@@ -284,6 +284,14 @@ For new plans, list additional required names on a state, for example
 | `badges` | Measure every count and + in every state, including `hint` and `shuffle`. Record the entire plate before clipping and the ink inside it. Use the actual button bounds in `bounds[name]` or supply `button` for a nested indicator. Check both numeric and refill states whenever available. |
 | `icons` | Measure every visible icon, including `hint` and `shuffle`. Use a transparent PNG layer of the upright icon before masking with its padding intact, the corresponding full screen-space quad and the intended visual slot. The verifier projects the nonzero alpha bounds. Inspect the final composited image for occlusion. |
 
+On scrollable maps, lists and masked panels, capture the settled state after opening and
+auto-centering. Include `clip_bounds` in visible icons, badges and centered captions. Supply
+the intersection of the parent masks and the element bounds in screen pixels. Measure ink
+before clipping. Transparent padding may cross the mask. Verify that locks, counts and labels
+remain readable and that a clipped edge cannot activate a hidden item. Check scrolling
+separately from resting positions. For a deliberate partial preview, document the intended
+crop, test the fully revealed element and keep all actionable status indicators legible.
+
 Names ending in `tip`, `tooltip`, `toast`, `badge`, `counter`, `count`, `plus`, `+` or `icon`
 as a whole hyphen-separated word trigger their respective checks. Other visible components must
 also be measured under stable IDs. QA checks the inventory and the measurement source against the

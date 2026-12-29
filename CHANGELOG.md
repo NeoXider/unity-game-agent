@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.62] - 2026-12-29
+
+- Check parent mask clipping of status icons, counters and centered text on settled scroll views.
+
 ## [3.19.61] - 2026-12-29
 
 - Check the signed APK byte count against its budget receipt before final device review. Support existing frozen plans.
