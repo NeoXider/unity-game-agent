@@ -579,6 +579,10 @@ def action_part_issues(case, spec, profile):
     if not isinstance(plan, dict) or not plan or plan.keys() - set(spec["action_targets"]):
         yield "action_parts: declare a nonempty map of planned actions"
         return
+    gaps = spec.get("action_part_gaps", {})
+    if "action_part_gaps" in spec and (not isinstance(gaps, dict) or not gaps or gaps.keys() - plan.keys()):
+        yield "action_part_gaps: name planned composite actions"
+        return
     if not isinstance(measured, dict) or measured.keys() != plan.keys():
         yield "action_parts: missing measurements or unexpected actions"
         return
@@ -621,12 +625,41 @@ def action_part_issues(case, spec, profile):
                         yield f"{key}: hit area overlaps {other}"
                         break
                 areas.append((name, hit))
+        if name in gaps:
+            face = case["action_visuals"][name]
+            yield from part_gap_issues(name, parts, rows, gaps[name], face[3] - face[1])
+
+
+def part_gap_issues(name, parts, rows, rules, height):
+    """Measure edge-to-edge distance within a single action, in screen pixels."""
+    key = f"action_part_gaps.{name}"
+    if not isinstance(rules, list) or not rules:
+        yield f"{key}: supply pairs of visible parts"
+        return
+    for rule in rules:
+        if not isinstance(rule, list) or len(rule) != 4:
+            yield f"{key}: expected [first, left|above, second, minimum]"
+            continue
+        first, direction, second, ratio = rule
+        if (first not in parts or second not in parts or first == second
+                or direction not in ("left", "above") or type(ratio) not in (int, float)
+                or not 0 < ratio < 1):
+            yield f"{key}: invalid parts, direction or clearance"
+            continue
+        if not all(isinstance(rows[p], dict) and valid_rect(rows[p].get("ink")) for p in (first, second)):
+            continue  # action_part_issues already rejects missing or malformed ink.
+        a, b = rows[first]["ink"], rows[second]["ink"]
+        gap = b[0] - a[2] if direction == "left" else a[1] - b[3]
+        if gap + 1e-6 < ratio * height:
+            yield f"{key}: {first} {direction} {second}, gap {gap:g}px below {ratio * height:g}px"
 
 
 def action_issues(case, spec, profile):
     """Check individual actions inside grouped controls, including expanded hit areas."""
     keys = ("action_targets", "action_visuals", "action_hits")
-    check_parts = "action_parts" in spec or "action_parts" in case
+    if "action_part_gaps" in case:
+        yield "action_part_gaps: clearance rules belong only in the state plan"
+    check_parts = "action_parts" in spec or "action_parts" in case or "action_part_gaps" in spec
     if not check_parts and keys[0] not in spec and not any(k in case for k in keys[1:]):
         return
     names = spec.get("action_targets")

@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.99] - 2026-12-30
+
+- Check the gap between visible icon edges and multiline captions inside one action using existing GameView measurements.
+- Calibrate the reward counter example to catch a centred but cramped row. Preserve approved state contracts.
+
 ## [3.19.98] - 2026-12-30
 
 - Recognize Unity slot, memory, project and ownership waits in LogicAtlas.

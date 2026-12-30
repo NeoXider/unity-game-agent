@@ -112,6 +112,44 @@ class ActionPartTests(unittest.TestCase):
         self.parts["reward"]["ink"][0] = 162.5
         self.assertIn("claim.reward: invalid hit area", self.issues())
 
+    def test_action_parts_check_icon_to_multiline_caption_gap(self):
+        self.case["action_hits"]["claim"][1] = 270
+        self.spec["action_part_gaps"] = {"claim": [["reward", "above", "label", .05]]}
+        self.assertEqual(self.issues(), "")
+        self.parts["reward"]["ink"][1] = 293.5
+        self.assertIn("gap -4.5", self.issues())
+        self.parts["reward"]["ink"][1] = 301
+        self.assertIn("gap 3", self.issues())
+        self.parts["reward"]["ink"][1] = 308.225
+        self.assertEqual(self.issues(), "")
+
+    def test_action_parts_keep_visible_price_clear_of_icon_and_validate_rules(self):
+        self.case["action_hits"]["claim"][1] = 270
+        self.parts["reward"]["ink"] = [169, 321, 220, 355]
+        self.parts["label"]["ink"] = [224, 321, 297, 355]
+        self.spec["action_part_gaps"] = {"claim": [["reward", "left", "label", .05]]}
+        self.assertIn("gap 4", self.issues())
+        self.parts["label"]["ink"][0] = 232
+        self.assertEqual(self.issues(), "")
+        for bad in ({}, None, {"unknown": []}, {"claim": []}, {"claim": ["reward"]},
+                    {"claim": [["reward", "wrong", "label", .05]]},
+                    {"claim": [["reward", "left", "reward", .05]]},
+                    {"claim": [["reward", "left", "other", .05]]},
+                    {"claim": [["reward", "left", "label", True]]},
+                    {"claim": [["reward", "left", "label", 0]]}):
+            with self.subTest(bad=bad):
+                self.spec["action_part_gaps"] = bad
+                self.assertIn("action_part_gaps", self.issues())
+
+    def test_capture_cannot_supply_or_override_action_part_gaps(self):
+        self.case["action_hits"]["claim"][1] = 270
+        self.case["action_part_gaps"] = {"claim": [["reward", "above", "label", .05]]}
+        self.parts["reward"]["ink"][1] = 283
+        self.assertIn("action_part_gaps", self.issues())
+        self.spec["action_part_gaps"] = self.case["action_part_gaps"]
+        self.assertIn("state plan", self.issues())
+        self.assertIn("gap -15", self.issues())
+
     def test_action_parts_reject_copied_reward_bounds_for_claim_label(self):
         self.parts["label"]["ink"] = self.parts["reward"]["ink"].copy()
         self.assertIn("claim.label: identical ink bounds to reward", self.issues())

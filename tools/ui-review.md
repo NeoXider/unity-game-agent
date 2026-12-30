@@ -200,6 +200,27 @@ other actions. The primary area still needs to cover the control center.
 The audit checks the supplied measurements. Use the runtime trace to verify
 which handler ran and that each successful claim granted the reward once.
 
+### Gaps inside one action
+
+For new icon and label buttons, plan the clearance inside the action as well
+as between actions. Use the existing `action_parts` measurements. For example,
+
+```json
+{"action_targets":["shop"],
+ "action_parts":{"shop":["medallion","caption"]},
+ "action_part_gaps":{"shop":[["medallion","above","caption",0.05]]}}
+```
+
+Each rule specifies the first visible part, its position (`above` or `left`),
+the second part and the minimum gap as a fraction of the action's visible
+height. Measure the facing edges, including the full solid icon rim and every
+line of the caption. The fraction must be positive and below 1. A negative
+distance indicates overlap. Recheck the glow separately at its peak.
+For prices place the icon left of the first digit or reverse the IDs for a
+right-hand icon. Keep deliberate decoration out of the comparison. Record
+locked and unlocked tabs, active tabs, long labels and the narrowest profile.
+A shared hit area alone cannot detect contact between an icon and text.
+
 ## Plan and capture log
 
 [ui-review.py](ui-review.py) takes a JSON plan with a separate capture log. It writes a local,
@@ -556,7 +577,7 @@ with the optional chest hidden can use this state fragment.
 {
   "controls": ["collected"],
   "counter_groups": {
-    "collected": {"order":["ticket"], "insets":[0.06,0.10], "gap":0.05}
+    "collected": {"order":["ticket"], "insets":[0.06,0.10], "gap":0.18}
   }
 }
 ```
@@ -573,12 +594,14 @@ is not a glyph measurement. On masked controls also record `clip_bounds`.
   "counter_groups": {
     "collected": {
       "inner":[849,1258,1020,1312],
-      "items":{"ticket":{"value":"0","icon_ink":[908,1273,939,1297],"ink":[944,1275,961,1294]}}
+      "items":{"ticket":{"value":"0","icon_ink":[905,1273,936,1297],"ink":[947,1275,964,1294]}}
     }
   }
 }
 ```
 
+In this example the 54 px interior requires 9.72 px of air. A centered row
+with only 5 px of separation fails. The 11 px gap passes on this frame.
 For a second reward add its ID to the planned order and its icon and number
 to the matching capture. Never include a placeholder for a hidden reward.
 Check zero, one, digit transitions, the largest supported count and the
