@@ -1,4 +1,5 @@
 """Offline checks for LogicAtlas concept handoff."""
+import hashlib
 from pathlib import Path
 import runpy
 import tempfile
@@ -24,8 +25,83 @@ class DeliveryTests(unittest.TestCase):
         items = [dict(info, url=f"/api/task-files/f_{i:032x}", image=True)
                  for i, info in enumerate(self.files.values())]
         self.receipt = dict(task="T", attachments=items)
-        self.card = dict(id="T", rev="r2", attachments=[
-            dict(name=r["name"], url=r["url"], image=True) for r in items])
+        self.card = dict(id="T", rev="r2", attachments=[dict(item) for item in items])
+        self.index_card()
+
+    def index_card(self):
+        rows = self.card["attachments"]
+        self.card.update(ok=True, attachment_count=len(rows), attachment_limit=100,
+                         attachment_remaining=100-len(rows), next_offset=None)
+        for index, row in enumerate(rows):
+            row["index"] = index
+
+    def bundle(self, schema="files", change=None):
+        import json
+        rows = [dict(r, width=16, height=32) for r in self.receipt["attachments"]]
+        doc = {"task" if schema == "files" else "task_id": "T", schema: rows}
+        if schema == "files":
+            for row in rows:
+                del row["image"]
+        if change:
+            change(doc, rows)
+        raw = json.dumps(doc).encode()
+        self.card["attachments"] = [a for a in self.card["attachments"] if a["name"] != "asset-manifest.json"]
+        self.card["attachments"].append(dict(name="asset-manifest.json", image=False, size=len(raw),
+                                             sha256=hashlib.sha256(raw).hexdigest(),
+                                             url="/api/task-files/f_"+"f"*32))
+        self.index_card()
+        return raw
+
+    def test_current_bytes_and_visible_slot_win_over_prior_receipt(self):
+        first = self.card["attachments"][0]
+        for change in (dict(sha256="f"*64), dict(size=0), dict(sha256=None), dict(image=False)):
+            self.card["attachments"][0] = dict(first, **change)
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "changed uploaded"):
+                self.check()
+        self.card["attachments"][0] = first
+        latest = dict(first, name=first["name"].upper().replace(".PNG", ".WEBP"),
+                      url="/api/task-files/f_"+"a"*32)
+        self.card["attachments"].append(latest)
+        self.index_card()
+        with self.assertRaisesRegex(ValueError, "changed uploaded"):
+            self.check()
+        self.card["attachments"].insert(0, self.card["attachments"].pop())
+        self.index_card()
+        self.check()
+        self.card["attachments"].append(dict(latest, url="https://example.org/design.png"))
+        self.index_card()
+        self.check()
+
+    def test_manifest_size_is_an_integer_byte_count(self):
+        data = self.bundle()
+        self.card["attachments"][-1]["size"] = float(len(data))
+        with self.assertRaisesRegex(ValueError, "current asset"):
+            tool["recheck_manifest"](data, "T", self.card)
+
+    def test_manifest_is_bound_to_stored_bytes_and_all_task_pages(self):
+        recheck = tool["recheck_manifest"]
+        for schema in ("files", "frames"):
+            data = self.bundle(schema)
+            n = sum(f["size"] for f in self.files.values())
+            self.assertEqual(recheck(data, "T", self.card), n)
+            rows = self.card["attachments"]
+            first = dict(self.card, attachments=rows[:5], next_offset=5)
+            second = dict(self.card, attachments=rows[5:])
+            self.assertEqual(recheck(data, "T", [first, second]), n)
+            for bad in (first, [first, dict(second, rev="stale")]):
+                with self.assertRaises(ValueError):
+                    recheck(data, "T", bad)
+            with self.assertRaisesRegex(ValueError, "current asset"):
+                recheck(data+b" ", "T", self.card)
+        for change in (lambda doc, rows: doc.update(task_id="other"),
+                       lambda doc, rows: doc.update(frames=rows),
+                       lambda doc, rows: rows.pop(),
+                       lambda doc, rows: rows[0].update(width=17),
+                       lambda doc, rows: rows[0].update(sha256=rows[1]["sha256"]),
+                       lambda doc, rows: rows[0].update(url=rows[1]["url"])):
+            data = self.bundle(change=change)
+            with self.assertRaises(ValueError):
+                recheck(data, "T", self.card)
 
     def check(self):
         tool["delivery"](self.files, "T", self.receipt, self.card)
@@ -42,6 +118,7 @@ class DeliveryTests(unittest.TestCase):
     def test_complete_pairs_and_earlier_versions(self):
         self.card["attachments"].append(dict(name="concept-1-menu.png", url="old"))
         self.card["attachments"].reverse()
+        self.index_card()
         self.check()
 
     def test_missing_and_duplicate_slot(self):
@@ -85,6 +162,7 @@ class DeliveryTests(unittest.TestCase):
             self.check()
         self.card["id"] = "T"
         self.card["attachments"].pop()
+        self.index_card()
         with self.assertRaisesRegex(ValueError, "changed uploaded"):
             self.check()
 

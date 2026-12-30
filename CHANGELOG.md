@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.95] - 2026-12-30
+
+- Compare concept receipts to the current visible pair, including attachment hashes and byte counts.
+- Recheck existing five-pair manifests against complete card pages without generating or downloading the images again.
+
 ## [3.19.94] - 2026-12-30
 
 - Estimate attachment space before recording and retain the complete visual report when a prior audit used an extra slot.

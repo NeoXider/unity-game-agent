@@ -91,6 +91,9 @@ the pinned file before resuming. Independent reviewers must never modify the del
 Use the assigned design job on [card]. Read tools/ui-redesign.md, Five-pair LogicAtlas selection.
 Generate original art in this job. Inspect and correct all ten screens. Before uploading run
 tools/concept-delivery.py [exports]. Rerun with --task [id] --receipt [receipt] --card [snapshot].
+Read every attachment page at a single revision. Check the visible pair after all uploads.
+For a later metadata audit use --manifest [original asset-manifest.json] --task [id] --card [snapshot].
+Keep human selection separate. Do not regenerate a handed-off set during an audit.
 Keep the evidence and report on this card, then hand off for human selection. No implementation.
 ```
 

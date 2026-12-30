@@ -24,7 +24,9 @@ if ($LASTEXITCODE) { throw "Fix the concept images" }
 
 Upload using LogicAtlas `tasks deliver <id> concepts <exports>`. Save the JSON
 object with `task` and `attachments` as receipt.json. Read a fresh `task_work_get`
-items object with id, rev and attachments into card.json. Verify before handoff:
+items response into card.json, including the task ID, revision, counters, hashes,
+sizes and offsets. If paged, save all original responses in order as one JSON
+array through `next_offset=null`. Keep the same board revision. Verify before handoff:
 
 ```powershell
 python -B tools/concept-delivery.py $exports --task $id --receipt receipt.json --card card.json
@@ -33,11 +35,33 @@ if ($LASTEXITCODE) { throw "Check this delivery on the current card" }
 
 A re-encoded duplicate can have a different file hash and still fail the pixel
 comparison. Older attachments may remain alongside the current delivery.
+The last stored image in each numbered menu or gameplay slot must match the
+receipt by URL, name, bytes and SHA-256. A later replacement in a different
+supported image format still supersedes the older upload. An earlier matching
+attachment cannot satisfy the current slot.
 Validate current URLs and names, then confirm generator provenance and inspect
 all states visually. The receipt check does not verify who generated the pictures,
 game rules, legibility, server-side freshness or human approval. On a return,
 revise the requested items and follow the board's fresh delivery policy.
 Early exploration stays separate from implementation until the required product decisions.
+
+### Recheck a stored concept set
+
+When only checking an existing handoff, download the current
+`asset-manifest.json` from this card with its original bytes. Use the current
+complete attachment snapshot. For supported manifests the task ID is in
+`task` or `task_id`, and the ten rows are in `files` or `frames`. Each row must
+identify the file name, URL, SHA-256, byte count and dimensions.
+
+```powershell
+python -B tools/concept-delivery.py --manifest asset-manifest.json --task $id --card card.json
+if ($LASTEXITCODE) { throw "Check the current card, source manifest and selected uploads" }
+```
+
+This read-only metadata check can find broken bindings without downloading
+the ten pictures again. It cannot verify the rendered pixels, generator,
+visual quality or the owner's choice. Retain the designer's original pixel
+review and actual job evidence. Review changed images at full resolution.
 
 ## Visual correction loop
 

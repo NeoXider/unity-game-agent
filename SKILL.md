@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.94
+  version: 3.19.95
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -198,6 +198,9 @@ design decision can justify a restrained rendition, but record the reason.
 
 When LogicAtlas enables early game work, follow [parallel production](tools/parallel-production.md).
 Prepare concepts and audio during GDD review. Split UI and mechanics at the approved interface.
+Before a [five-pair handoff](tools/ui-redesign.md#five-pair-logicatlas-selection),
+match each visible slot to the current upload. Reconcile a stored manifest
+without regenerating art or claiming visual approval.
 Keep one integration owner and preserve the independent Unity gate.
 
 For recurrent LogicAtlas findings [compare QA cycles](tools/final-review.md#comparing-repeated-qa-cycles-in-logicatlas)
