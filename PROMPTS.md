@@ -186,7 +186,8 @@ frame and visible shadow probe for moving occlusion checks.
 For a mixed edge compare [three frozen frames](tools/shadow-control.md)
 and keep the original finding for independent QA. For user previews use
 [paired GameView evidence](tools/ui-review.md#player-facing-gameview)
-with --player-revision. Keep Debug captures in the technical report.
+from --player-index and check the selection with --player-revision.
+Keep Debug captures in the technical report.
 Apply [QA-07](tools/prevention.md). Combine the summaries with prevention.py and resolve
 the earliest reproducible cause on the existing task. Add the missing check, a control
 and a sibling case. Confirm the pushed version is used. On new UI plans require measured

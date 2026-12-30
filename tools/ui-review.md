@@ -31,6 +31,35 @@ ordinary shipping state. After a test enables debug controls, restore the
 ordinary session and recheck the affected screens before sharing. Preserve
 the failed samples. Never crop, hide, retouch or relabel their contents.
 
+Generate a paired index in the producer's review, alongside a new full HTML
+report. The paths are relative to the original manifest directory. Put any
+supplemental cutout package under that directory. Choose fresh output names
+for both files. Set `exclude_paths` on the state or capture for project-specific
+control names. Freeze state rules with the plan.
+
+```powershell
+python -B tools/ui-review.py $manifest --redesign --gameview-only --plan-key $uiKey --out $newHtml --player-index $newJson
+if ($LASTEXITCODE) { throw "Preserve evidence and inspect the failed review" }
+```
+
+Record the printed index SHA-256 in the delivery manifest following a successful
+exit. If publication failed, an output file can remain. Treat it as unverified.
+The index includes every checked pair, including internal QA captures. Inspect
+the entire package once before selecting images for a user report.
+
+```powershell
+$frames = Split-Path -Parent $manifest
+$playerIndex = $newJson
+python -B tools/verified-preview.py $playerIndex $frames --index-sha256 $indexHash --player-revision $sha --classify
+if ($LASTEXITCODE -gt 1) { throw "Invalid preview evidence" }
+```
+
+The diagnostic returns 0 for an all-candidate index or 1 with a list of
+technical captures to keep in QA. Code 2 rejects the inventory without a
+partial selection. Inspect actual images and run the explicit selection
+check below before sharing. No command here publishes files or issues a
+game verdict.
+
 Use the producer's final paired index for player previews. Map the PNG name
 to an object containing `sha256` of the original PNG, `measurements_sha256`
 of its adjacent JSON, `state` and `profile`. Add `frame` for synchronized
@@ -41,7 +70,7 @@ at capture or package verification. An index recreated later is diagnostic
 only. For corrections supply both files together in the replacement tree.
 
 ```powershell
-python -B tools/verified-preview.py $playerIndex $frames --index-sha256 $indexHash --player-revision $sha --frames home-1080x1920.png
+python -B tools/verified-preview.py $playerIndex $frames --index-sha256 $indexHash --player-revision $sha --frames frames/home-1080x1920.png
 if ($LASTEXITCODE) { throw "Recheck the player capture before sharing" }
 ```
 

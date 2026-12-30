@@ -8,7 +8,9 @@ import unittest
 from PIL import Image
 
 
-verify = runpy.run_path(str(Path(__file__).with_name("verified-preview.py")))["verify"]
+api = runpy.run_path(str(Path(__file__).with_name("verified-preview.py")))
+verify = api["verify"]
+classify = api["classify"]
 SHA = "a" * 40
 
 
@@ -70,6 +72,28 @@ class PlayerPreviews(unittest.TestCase):
         self.item["frame"] = self.frame["frame"] = 25
         with self.assertRaisesRegex(ValueError, "render frame"):
             self.check()
+
+    def test_classify_all_preserves_evidence_and_separates_internal(self):
+        self.prepare()
+        entries = {self.pic.name:self.item}
+        for name in ("debug", "menu"):
+            frame = dict(self.frame, state=name)
+            if name == "menu":
+                frame["Root/Debug/Tools"] = dict(ink=[1, 1, 3, 3])
+            raw = json.dumps(frame).encode()
+            (self.root / (name + ".json")).write_bytes(raw)
+            (self.root / (name + ".png")).write_bytes(self.pic.read_bytes())
+            entries[name + ".png"] = dict(self.item, state=name, measurements_sha256=hashlib.sha256(raw).hexdigest())
+        self.index.write_text(json.dumps(entries))
+        digest = hashlib.sha256(self.index.read_bytes()).hexdigest()
+        result = classify(self.index,digest,self.root,SHA)
+        self.assertEqual(result,dict(count=3,technical=["debug.png","menu.png"],candidates=["home.png"],
+                                     diagnostic_only=True,revision=SHA))
+        with self.assertRaisesRegex(ValueError,"internal QA"):
+            verify(self.index,digest,self.root,["menu.png"],player_revision=SHA)
+        (self.root / "debug.json").write_text("{}")
+        with self.assertRaisesRegex(ValueError,"stale measurement"):
+            classify(self.index,digest,self.root,SHA)
 
     def test_no_fallback_or_unmeasured_capture(self):
         digest = self.prepare()

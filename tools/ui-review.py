@@ -11,7 +11,9 @@ from statistics import median
 import os
 from pathlib import Path
 import re
+import runpy
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 from urllib.parse import quote
 
@@ -240,7 +242,14 @@ def shadow_probe_issues(data, name, probe, sample):
                "Capture an unobstructed view in the same phase")
 
 
-def edge_issues(rgb, case, spec, viewport, base, *, image_bytes=None):
+def geometry(path, measured):
+    """An indexed capture supplies one parsed snapshot to all geometry checks."""
+    if measured is not None:
+        return measured
+    return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=distinct_keys)
+
+
+def edge_issues(rgb, case, spec, viewport, base, *, image_bytes=None, measured=None):
     """Report a flat gutter at an inset or a sharply truncated soft shadow."""
     w, h = rgb.size
     if [w, h] != viewport["size"]:
@@ -275,7 +284,7 @@ def edge_issues(rgb, case, spec, viewport, base, *, image_bytes=None):
     path = (base / required(case, "measurements")).resolve()
     if path != (base / required(case, "image")).with_suffix(".json").resolve():
         raise ValueError("measurements must accompany the same captured image")
-    data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=distinct_keys)
+    data = geometry(path, measured)
     if not isinstance(data, dict):
         raise ValueError("invalid geometry for edge inspection")
     if sync or "pngSha256" in data:
@@ -416,7 +425,7 @@ def chest_issues(samples):
     return issues
 
 
-def reveal_frames(case, spec, profile, base):
+def reveal_frames(case, spec, profile, base, *, image_bytes=None):
     """Check that the subject visibly changes before the result becomes visible."""
     steps = spec["reveal_steps"]
     if (not isinstance(steps, list) or len(steps) < 4
@@ -454,7 +463,7 @@ def reveal_frames(case, spec, profile, base):
         path = (base / required(item, "image")).resolve()
         if final and path != (base / required(case, "image")).resolve():
             raise ValueError("result must be the reviewed capture")
-        with Image.open(path) as im:
+        with Image.open(io.BytesIO(image_bytes) if final and image_bytes is not None else path) as im:
             if list(im.size) != profile["size"]:
                 raise ValueError(f"wrong reveal frame size at {stage}")
             full = im.convert("RGBA")
@@ -935,16 +944,16 @@ def verify_pairs(profiles):
         raise ValueError("require at least four paired GameView and Android profiles")
 
 
-def measured_cutout(case, profile, base):
-    return measured_viewport(case, profile, base, cutout=True)
+def measured_cutout(case, profile, base, *, measured=None):
+    return measured_viewport(case, profile, base, cutout=True, measured=measured)
 
 
-def measured_viewport(case, profile, base, *, cutout):
+def measured_viewport(case, profile, base, *, cutout, measured=None):
     """Match the live platform inset and the laid-out safe root to this exact frame."""
     path = (base / required(case, "measurements")).resolve()
     if path != (base / required(case, "image")).with_suffix(".json").resolve():
         raise ValueError("cutout measurements must accompany the same captured image")
-    data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=distinct_keys)
+    data = geometry(path, measured)
     if not isinstance(data, dict):
         raise ValueError("invalid cutout geometry")
     width, height = profile["size"]
@@ -966,7 +975,7 @@ def measured_viewport(case, profile, base, *, cutout):
     return area
 
 
-def overlay_issues(case, rules, profile, base, *, sweep=()):
+def overlay_issues(case, rules, profile, base, *, sweep=(), measured=None):
     """Check specified visible layers even when the background cannot receive input."""
     def regions(patterns, mandatory):
         if not isinstance(patterns, list) or not patterns:
@@ -989,7 +998,7 @@ def overlay_issues(case, rules, profile, base, *, sweep=()):
     path = (base / required(case, "measurements")).resolve()
     if path != (base / required(case, "image")).with_suffix(".json").resolve():
         raise ValueError("measurements must accompany the same captured image")
-    data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=distinct_keys)
+    data = geometry(path, measured)
     if not isinstance(data, dict) or data.get("size") != profile["size"]:
         raise ValueError("wrong measurement size")
     for field in ("revision", "state", "profile"):
@@ -1174,7 +1183,7 @@ def check_interaction(log, capture, contract, receivers):
     raise ValueError(f"missing interaction result {result[0]} after planned input in this fixture")
 
 
-def validate_unity_trace(case, trace, base, profile, contract=None, *, linked=False):
+def validate_unity_trace(case, trace, base, profile, contract=None, *, linked=False, measured=None):
     """Check the frame-bound Unity event export, including the actual UI raycast target."""
     def read(path):
         return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=distinct_keys)
@@ -1183,7 +1192,7 @@ def validate_unity_trace(case, trace, base, profile, contract=None, *, linked=Fa
     measurement = (base / required(case, "measurements")).resolve()
     if trace != image.with_suffix(".trace.json") or measurement != image.with_suffix(".json"):
         raise ValueError("use the screenshot's own trace and geometry")
-    log, frame = read(trace), read(measurement)
+    log, frame = read(trace), geometry(measurement, measured)
     number = case["frame"]
     if (type(number) is not int or number < 0 or log["frame"] != number or frame["frame"] != number
             or log["geometry"] != measurement.name or log["source"] != case["revision"]
@@ -1258,8 +1267,140 @@ def check_input_policy(state, item, states, strict):
                 raise ValueError(f"{state}: include result capture {target} in the strict plan")
 
 
+class PlayerIndex:
+    """Pin the bytes used by this audit. Eligibility for display is a separate check."""
+
+    def __init__(self, manifest):
+        self.root = manifest.absolute().parent
+        self.entries, self.sources, self.errors = {}, {}, []
+        # Reuse the offline path check for links, junctions and Windows stream names.
+        self.safe = runpy.run_path(str(Path(__file__).with_name("android-launcher-preflight.py")))["safe"]
+
+    @staticmethod
+    def stamp(info):
+        return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_nlink
+
+    def read(self, path, *, recheck=False):
+        path = path.absolute()
+        if self.root not in path.parents or (not recheck and path in self.sources):
+            raise ValueError(f"expected a unique file under {self.root}: {path}")
+        self.safe(path)
+        initial = self.stamp(path.lstat())
+        with path.open("rb") as stream:
+            if self.stamp(os.fstat(stream.fileno())) != initial:
+                raise ValueError(f"file changed before reading: {path}")
+            payload = stream.read()
+            if self.stamp(os.fstat(stream.fileno())) != initial or len(payload) != initial[2]:
+                raise ValueError(f"file changed during reading: {path}")
+        identity = initial, hashlib.sha256(payload).hexdigest()
+        if recheck:
+            if self.sources[path] != identity:
+                raise ValueError(f"file changed during audit: {path}")
+        else:
+            self.sources[path] = identity
+        return payload
+
+    def capture(self, base, case, spec, size):
+        path = base / required(case, "image")
+        if not case.get("measurements"):
+            self.errors.append(f"{path}: missing adjacent measurements")
+            return None, None
+        side = base / required(case, "measurements")
+        if path.suffix.lower() != ".png" or side != path.with_suffix(".json"):
+            raise ValueError(f"{path}: require original PNG and adjacent measurements")
+        encoded, raw = self.read(path), self.read(side)
+        measured = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=distinct_keys)
+        try:
+            self.record(path, case, spec, size, encoded, measured)
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+            # A packaging problem must not hide other findings from the sheet.
+            self.errors.append(f"{path}: {exc}")
+        return encoded, measured
+
+    def record(self, path, case, spec, size, encoded, measured):
+        item = dict(sha256=self.sources[path][1], measurements_sha256=self.sources[path.with_suffix(".json")][1],
+                    state=case["state"], profile=case["profile"], revision=case["revision"], size=size)
+        if (not isinstance(measured, dict) or measured.get("size") != size
+                or any(type(v) is not int for v in measured["size"])
+                or any(measured.get(k) != item[k] or item[k] != required(case, k)
+                       for k in ("revision", "state", "profile"))):
+            raise ValueError("wrong measurement state, profile, revision or size")
+        if spec.get("frame_sync") or "frame" in case or "frame" in measured or "pngSha256" in measured:
+            number = measured.get("frame")
+            if (type(number) is not int or number < 0 or measured.get("pngSha256") != item["sha256"]
+                    or type(case.get("frame", number)) is not int or case.get("frame", number) != number):
+                raise ValueError("inconsistent frame or PNG hash")
+            item["frame"] = number
+        if not any("/" in k and isinstance(v, dict) and valid_rect(v.get("ink")) for k, v in measured.items()):
+            raise ValueError("missing measured visual tree")
+        if any(k != "shadowLayers" and isinstance(v, dict) and "path" in v and not isinstance(v["path"], str)
+               for k, v in measured.items()):
+            raise ValueError("invalid measured node path")
+        for source in (spec, case):
+            if "exclude_paths" in source:
+                paths = source["exclude_paths"]
+                if not isinstance(paths, list) or any(not isinstance(p, str) or not p.strip() for p in paths):
+                    raise ValueError("invalid exclude_paths")
+                item.setdefault("exclude_paths", []).extend(paths)
+        with Image.open(io.BytesIO(encoded)) as im:
+            if im.format != "PNG" or list(im.size) != size:
+                raise ValueError("wrong PNG format or dimensions")
+            im.verify()
+        self.entries[path.relative_to(self.root).as_posix()] = item
+
+    def create(self, path, payload):
+        path = path.absolute()
+        self.safe(path, missing=True)
+        with path.open("xb") as stream:
+            self.safe(path)
+            created = os.fstat(stream.fileno())
+            if not os.path.samestat(path.lstat(), created):
+                raise ValueError(f"output path changed: {path}")
+            stream.write(payload)
+        return created
+
+    def owns_index(self, path, created, payload):
+        self.safe(path)
+        with path.open("rb") as stream:
+            return (os.path.samestat(created, os.fstat(stream.fileno()))
+                    and stream.read(len(payload)+1) == payload and os.path.samestat(created, path.lstat()))
+
+    def check_sources(self):
+        for source, (stamp, _) in self.sources.items():
+            self.safe(source)
+            if self.stamp(source.lstat()) != stamp:
+                raise ValueError(f"file changed during audit: {source}")
+
+    def write(self, path, count):
+        if not count or len(self.entries) != count:
+            raise ValueError("incomplete player index")
+        payload = json.dumps(self.entries, sort_keys=True, indent=2, allow_nan=False).encode("utf-8")
+        path = path.absolute()
+        self.safe(path.parent, folder=True)
+        # Only remove private staging. No check can make unlinking a public name safe.
+        with tempfile.TemporaryDirectory(dir=path.parent, prefix=".player-index-") as folder:
+            staged = Path(folder) / path.name
+            created = self.create(staged, payload)
+            # Recheck original bytes even if a writer restored both mtime and length.
+            for source in self.sources:
+                self.read(source, recheck=True)
+            self.check_sources()
+            if not self.owns_index(staged, created, payload):
+                raise ValueError(f"index changed during staging: {path}")
+            self.safe(path, missing=True)
+            # Both operations fail atomically if a competing writer took the name.
+            if os.name == "nt":
+                os.rename(staged, path)
+            else:
+                os.link(staged, path)
+        self.check_sources()
+        if not self.owns_index(path, created, payload):
+            raise ValueError(f"index changed during publication: {path}")
+        print(f"Player index: {count} pairs sha256={hashlib.sha256(payload).hexdigest()} - {path}")
+
+
 def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=None, sweep_overlays=False,
-          cutout_profiles=(), require_interactions=False):
+          cutout_profiles=(), require_interactions=False, player_index=None):
     plan = restore_icon_paths(plan)
     revision = required(plan, "revision")
     profiles = plan["profiles"]
@@ -1368,15 +1509,18 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
             issues.append("capture missing")
             continue
         viewport = profiles[profile]
+        encoded = measured = None
+        if player_index is not None:
+            encoded, measured = player_index.capture(base, case, spec, viewport["size"])
         if profile in cutout_profiles:
             try:
-                viewport = dict(viewport, safeArea=measured_cutout(case, viewport, base))
+                viewport = dict(viewport, safeArea=measured_cutout(case, viewport, base, measured=measured))
             except (OSError, ValueError, UnicodeError) as exc:
                 issues.append(f"invalid cutout evidence: {exc}")
         if sweep or "overlay_guards" in spec:
             try:
                 issues.extend(overlay_issues(case, spec.get("overlay_guards", {}), profiles[profile], base,
-                                             sweep=sweep))
+                                             sweep=sweep, measured=measured))
             except (OSError, ValueError, UnicodeError) as exc:
                 issues.append(f"invalid overlay evidence: {exc}")
         issues.extend(action_issues(case, spec, viewport))
@@ -1386,7 +1530,7 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
             issues.append("chest_fx requires ordered reveal_steps")
         if "reveal_steps" in spec:
             try:
-                row["reveal"] = reveal_frames(case, spec, profiles[profile], base)
+                row["reveal"] = reveal_frames(case, spec, profiles[profile], base, image_bytes=encoded)
             except (OSError, ValueError, Image.DecompressionBombError) as exc:
                 issues.append(f"invalid reveal: {exc}")
         if redesign:
@@ -1401,10 +1545,11 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
             issues.append("stale or unknown revision")
         try:
             path = (base / required(case, "image")).resolve()
-            encoded = path.read_bytes() if redesign and spec.get("frame_sync") else None
+            if encoded is None and redesign and spec.get("frame_sync"):
+                encoded = path.read_bytes()
             def check_edges(rgb):
                 if redesign:
-                    issues.extend(edge_issues(rgb, case, spec, viewport, base, image_bytes=encoded))
+                    issues.extend(edge_issues(rgb, case, spec, viewport, base, image_bytes=encoded, measured=measured))
             size, digest = inspect(io.BytesIO(encoded) if encoded is not None else path, check_edges)
             row.update(image=path, size=size, digest=digest)
             if size != profiles[profile]["size"]:
@@ -1441,7 +1586,7 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
                             or trace.name.endswith(".trace.json") and ("frame" in case or "measurements" in case)):
                         try:
                             markers[key] = validate_unity_trace(case, trace, base, viewport, contracts.get(key),
-                                                                linked=key in linked)
+                                                                linked=key in linked, measured=measured)
                         except (OSError, KeyError, TypeError, AttributeError, ValueError, UnicodeError) as exc:
                             issues.append(f"invalid Unity trace: {exc}")
                     if "test" in spec:
@@ -1516,13 +1661,14 @@ def add_cutout_options(parser):
     parser.add_argument("--cutout-key", help="previously frozen scope key for the additional inset run")
 
 
-def audit_cutout(plan, path, key, guards=None, apk_sha256=None):
+def audit_cutout(plan, path, key, guards=None, apk_sha256=None, *, player_index=None):
     """Reuse the frozen states on a real simulator size absent from the paired scope."""
     if path is None and key is None:
         return []
     if not path or not key:
         raise ValueError("provide --cutout-review and --cutout-key together")
-    extra = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=distinct_keys)
+    raw = path.read_bytes() if player_index is None else player_index.read(path)
+    extra = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=distinct_keys)
     if plan_key(extra) != key or extra["states"] != plan["states"]:
         raise ValueError("cutout plan changed or states differ from the main plan")
     if extra["revision"] != plan["revision"] or not re.fullmatch("[0-9a-f]{40}", extra["revision"]):
@@ -1539,7 +1685,7 @@ def audit_cutout(plan, path, key, guards=None, apk_sha256=None):
         if apk_sha256 and case.get("apk_sha256") != apk_sha256:
             raise ValueError("cutout capture is not paired with the tested APK")
     return audit(extra, path.resolve().parent, redesign=True, overlay_guards=guards,
-                 sweep_overlays=True, cutout_profiles=set(profiles))
+                 sweep_overlays=True, cutout_profiles=set(profiles), player_index=player_index)
 
 
 def print_failures(rows, compact):
@@ -1589,12 +1735,24 @@ def main():
     parser.add_argument("--atlas-occupied", type=int, help="current attachment count from task_work_get")
     parser.add_argument("--atlas-pending", type=int, help="remaining developer uploads before QA")
     parser.add_argument("--plan-key", help="reject changes to the previously reviewed plan SHA-256")
+    parser.add_argument("--player-index", type=Path,
+                        help="write a new paired PNG/JSON inventory for verified-preview.py after a full GameView audit")
     parser.add_argument("--out", type=Path, help="local .html file, defaults to manifest stem")
     args = parser.parse_args()
     output = args.out or args.manifest.with_suffix(".gameview.html" if args.gameview_only else ".html")
     try:
         if output.suffix.lower() != ".html" or output.resolve() == args.manifest.resolve():
             raise ValueError("choose a separate .html output")
+        player_index = None
+        if args.player_index:
+            if not (args.redesign and args.gameview_only and args.plan_key):
+                raise ValueError("--player-index requires --redesign --gameview-only and --plan-key")
+            if args.player_index.suffix.lower() != ".json":
+                raise ValueError("choose a new .json file for --player-index")
+            player_index = PlayerIndex(args.manifest)
+            for target in (args.player_index, output):
+                if player_index.safe(target.absolute(), missing=True):
+                    raise ValueError(f"choose new --player-index and --out paths, file exists: {target}")
         handoff_block = None
         if any(value is not None for value in (args.atlas_occupied, args.atlas_pending, args.atlas_limit)):
             limit = ATLAS_TASK_LIMIT if args.atlas_limit is None else args.atlas_limit
@@ -1610,7 +1768,7 @@ def main():
         elif args.atlas_ready:
             handoff_block = ("LogicAtlas handoff blocked. Supply --atlas-occupied and --atlas-pending "
                              "to check attachment capacity.")
-        data = args.manifest.read_bytes()
+        data = args.manifest.read_bytes() if player_index is None else player_index.read(args.manifest)
         if args.atlas_ready:
             if not (args.redesign and args.gameview_only and args.plan_key):
                 raise ValueError("--atlas-ready requires --redesign --gameview-only and --plan-key")
@@ -1632,10 +1790,11 @@ def main():
             if not guards:
                 raise ValueError("empty supplemental overlay guards")
         rows = audit(plan, base, redesign=args.redesign, gameview_only=args.gameview_only, overlay_guards=guards,
-                     cutout_profiles=args.cutout_profile, require_interactions=args.require_interactions)
+                     cutout_profiles=args.cutout_profile, require_interactions=args.require_interactions,
+                     player_index=player_index)
         if (args.cutout_review or args.cutout_key is not None) and not (args.gameview_only and args.plan_key):
             raise ValueError("supplemental cutout review requires a frozen GameView plan")
-        extra = audit_cutout(plan, args.cutout_review, args.cutout_key, guards)
+        extra = audit_cutout(plan, args.cutout_review, args.cutout_key, guards, player_index=player_index)
         evidence = {row.get(field) for row in rows + extra for field in ("reference", "trace", "image")}
         if args.cutout_review:
             evidence.add(args.cutout_review.resolve())
@@ -1659,8 +1818,16 @@ def main():
             raise ValueError("output must not replace evidence")
         html = render(rows + extra, plan["revision"], output.resolve().parent,
                       gameview_only=args.gameview_only, handoff_block=handoff_block)
-        output.write_text(html, encoding="utf-8")
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError) as exc:
+        if player_index is None:
+            output.write_text(html, encoding="utf-8")
+        else:
+            player_index.create(output, html.encode("utf-8"))
+            if player_index.errors:
+                raise ValueError("incomplete player index: " + " | ".join(player_index.errors))
+            if not handoff_block and not any(row["issues"] for row in rows + extra):
+                player_index.write(args.player_index, len(rows) + len(extra))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, SyntaxError,
+            Image.DecompressionBombError) as exc:
         print(f"Invalid review input: {exc}", file=sys.stderr)
         return 2
     failed = [r for r in rows if r["issues"]]

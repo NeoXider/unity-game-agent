@@ -9,6 +9,10 @@ import re
 import sys
 
 
+class InternalCapture(ValueError):
+    """Verified capture that contains QA-only controls."""
+
+
 def distinct(entries):
     result = {}
     for key, value in entries:
@@ -88,13 +92,13 @@ def check_player(path, item, revision, raw_image):
                 and all(type(v) in (int, float) and math.isfinite(v) for v in rect)
                 and rect[2] > rect[0] and rect[3] > rect[1]):
             measured = True
-    if matched or internal(frame["state"]):
-        raise ValueError(f"{path.name}: internal QA state or controls in player preview {matched[:3]}")
     if not measured:
         raise ValueError(f"{path.name}: missing measured visual tree")
+    if matched or internal(frame["state"]):
+        raise InternalCapture(f"{path.name}: internal QA state or controls in player preview {matched[:3]}")
 
 
-def verify(index, digest, folder, requested, corrections=None, *, player_revision=None):
+def selection(index, digest, folder, requested, corrections):
     data = index.read_bytes()
     if hashlib.sha256(data).hexdigest() != digest:
         raise ValueError("frame index differs from delivery manifest")
@@ -108,45 +112,68 @@ def verify(index, digest, folder, requested, corrections=None, *, player_revisio
     names = list(frames) if requested is None else requested
     if not names or len(set(names)) != len(names):
         raise ValueError("empty or duplicated selection")
-    verified = []
-    for name in names:
-        if not isinstance(name, str) or name not in frames:
-            raise ValueError(f"unlisted frame: {name}")
-        item = frames[name]
-        expected = item.get("sha256") if isinstance(item, dict) and player_revision is not None else item
-        if not isinstance(expected, str):
-            raise ValueError(f"{name}: paired index requires --player-revision")
-        relative = Path(name)
-        if (relative.drive or relative.is_absolute() or ".." in relative.parts
-                or relative.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp")
-                or not re.fullmatch("[0-9a-f]{64}", expected)):
-            raise ValueError(f"invalid preview entry: {name}")
-        # Select the explicitly supplied replacement before verifying. Never
-        # fall back to an older matching frame when a replacement is corrupt.
-        root = base
-        if overlay is not None:
-            candidates = [overlay / relative]
-            if player_revision is not None:
-                candidates.append(candidates[0].with_suffix(".json"))
-            for candidate in candidates:
-                try:
-                    candidate.lstat()
-                except FileNotFoundError:
-                    continue
-                root = overlay
-                break
-        path = (root / relative).resolve(strict=True)
-        if root not in path.parents or not path.is_file() or path.stat().st_size == 0:
-            raise ValueError(f"invalid preview path: {name}")
-        payload = path.read_bytes()
-        if hashlib.sha256(payload).hexdigest() != expected:
-            raise ValueError(f"stale or changed preview: {name}")
+    return frames, names, base, overlay
+
+
+def verified_file(frames, name, base, overlay, player_revision):
+    if not isinstance(name, str) or name not in frames:
+        raise ValueError(f"unlisted frame: {name}")
+    item = frames[name]
+    expected = item.get("sha256") if isinstance(item, dict) and player_revision is not None else item
+    if not isinstance(expected, str):
+        raise ValueError(f"{name}: paired index requires --player-revision")
+    relative = Path(name)
+    if (relative.drive or relative.is_absolute() or ".." in relative.parts
+            or relative.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp")
+            or not re.fullmatch("[0-9a-f]{64}", expected)):
+        raise ValueError(f"invalid preview entry: {name}")
+    # Select the explicitly supplied replacement before verifying. Never
+    # fall back to an older matching frame when a replacement is corrupt.
+    root = base
+    if overlay is not None:
+        candidates = [overlay / relative]
         if player_revision is not None:
-            if path != root / relative:
-                raise ValueError("player frames must reside in the selected run")
-            check_player(path, item, player_revision, payload)
-        verified.append(path)
-    return verified
+            candidates.append(candidates[0].with_suffix(".json"))
+        for candidate in candidates:
+            try:
+                candidate.lstat()
+            except FileNotFoundError:
+                continue
+            root = overlay
+            break
+    path = (root / relative).resolve(strict=True)
+    if root not in path.parents or not path.is_file() or path.stat().st_size == 0:
+        raise ValueError(f"invalid preview path: {name}")
+    payload = path.read_bytes()
+    if hashlib.sha256(payload).hexdigest() != expected:
+        raise ValueError(f"stale or changed preview: {name}")
+    if player_revision is not None:
+        if path != root / relative:
+            raise ValueError("player frames must reside in the selected run")
+        check_player(path, item, player_revision, payload)
+    return path
+
+
+def verify(index, digest, folder, requested, corrections=None, *, player_revision=None):
+    frames, names, base, overlay = selection(index, digest, folder, requested, corrections)
+    return [verified_file(frames, name, base, overlay, player_revision) for name in names]
+
+
+def classify(index, digest, folder, revision, corrections=None):
+    """Inventory only. Publication still requires an explicit checked selection."""
+    frames, names, base, overlay = selection(index, digest, folder, None, corrections)
+    if not isinstance(revision, str) or not re.fullmatch("[0-9a-f]{40}", revision):
+        raise ValueError("classification requires the full player revision")
+    technical, candidates = [], []
+    for name in names:
+        try:
+            verified_file(frames, name, base, overlay, revision)
+        except InternalCapture:
+            technical.append(name)
+        else:
+            candidates.append(name)
+    return dict(diagnostic_only=True, revision=revision, count=len(names),
+                technical=technical, candidates=candidates)
 
 
 def main():
@@ -157,13 +184,20 @@ def main():
     parser.add_argument("--frames", nargs="+")
     parser.add_argument("--corrections", type=Path, help="directory of reviewed replacements by exact name")
     parser.add_argument("--player-revision", help="verify indexed GameView measurements and screen internal controls")
+    parser.add_argument("--classify", action="store_true", help="diagnose the entire player index without issuing a selection")
     args = parser.parse_args()
+    if args.classify and (args.frames or not args.player_revision):
+        parser.error("--classify requires --player-revision and the complete index without --frames")
     try:
+        if args.classify:
+            result = classify(args.index, args.index_sha256, args.folder, args.player_revision, args.corrections)
+            print(json.dumps(result))
+            return 1 if result["technical"] else 0
         paths = verify(args.index, args.index_sha256, args.folder, args.frames, args.corrections,
                        player_revision=args.player_revision)
     except (OSError, ValueError, TypeError, OverflowError, ImportError) as error:
         print(error, file=sys.stderr)
-        return 1
+        return 2 if args.classify else 1
     print(json.dumps({"count": len(paths), "selected": [str(p) for p in paths] if args.frames else []}))
     return 0
 

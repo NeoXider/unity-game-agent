@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.86] - 2026-12-30
+
+- Create the player preview index inside the GameView review and verify the actual pairs again at publication.
+- Classify full packages in one call. Keep technical captures available to QA and verify player selections separately.
+
 ## [3.19.85] - 2026-12-30
 
 - Read the current computer's editor limit at launch, count all identified projects and keep memory and lease checks.
