@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.97] - 2026-12-30
+
+- Check visible numeric reward groups inside the HUD frame. Reject missing or overlapping items, edge contact and off-centre rows.
+- Cover the ticket-only and ticket-plus-chest states separately without changing prior frozen reviews.
+
 ## [3.19.96] - 2026-12-30
 
 - Use the current project attachment limit from LogicAtlas, including preserved files after a reduction.

@@ -807,6 +807,67 @@ def icon_ink(path, quad):
                 top - sy * box[1]]
 
 
+def counter_group_issues(case, spec, profile):
+    """Check visible icon/number rows as one group inside the actual rim."""
+    rules = spec.get("counter_groups", {})
+    measured = case.get("counter_groups", {})
+    if not isinstance(rules, dict) or not isinstance(measured, dict):
+        raise ValueError("counter_groups must map controls to rows")
+    if set(measured) - set(rules):
+        yield "counter_groups: unplanned counter measurement"
+    safe = profile.get("safeArea", [0, 0, *profile["size"]])
+    for name, rule in rules.items():
+        if (name not in spec["controls"] or not isinstance(rule, dict)
+                or set(rule) != {"order", "insets", "gap"}):
+            raise ValueError(f"{name}: invalid counter group contract")
+        order, ratios, gap = rule["order"], rule["insets"], rule["gap"]
+        if (not isinstance(order, list) or not order or not all(isinstance(k, str) and k.strip() for k in order)
+                or len(set(order)) != len(order) or not isinstance(ratios, list) or len(ratios) != 2
+                or not all(type(v) in (float, int) and 0 < v < .5 for v in (*ratios, gap))):
+            raise ValueError(f"{name}: invalid counter order, insets or gap")
+        group = measured.get(name)
+        if not isinstance(group, dict) or not isinstance(group.get("items"), dict):
+            yield f"{name}: missing counter group"
+            continue
+        items, inner = group["items"], group.get("inner")
+        if set(items) != set(order):
+            yield f"{name}: visible rewards differ from planned row"
+            continue
+        plate = (case.get("bounds") or {}).get(name)
+        clip = group.get("clip_bounds", safe)
+        if (not inside(plate, safe) or not inside(inner, plate) or not centred(inner, plate)
+                or not inside(inner, clip)):
+            yield f"{name}: clipped or off-centre counter interior"
+            continue
+        width, height = inner[2] - inner[0], inner[3] - inner[1]
+        pad_x, pad_y = ratios[0] * width, ratios[1] * height
+        previous = first = None
+        for key in order:
+            part = items[key]
+            value = part.get("value") if isinstance(part, dict) else None
+            if (not isinstance(value, str) or not re.search(r"\d", value) or "<" in value or ">" in value
+                    or not valid_rect(part.get("icon_ink")) or not valid_rect(part.get("ink"))):
+                yield f"{name}.{key}: missing visible icon or value"
+                break
+            for tag in ("icon_ink", "ink"):
+                rect = part[tag]
+                left, bottom, right, top = rect
+                if first is None:
+                    first = left
+                if (min(left - inner[0], inner[2] - right) + 1e-6 < pad_x
+                        or min(bottom - inner[1], inner[3] - top) + 1e-6 < pad_y):
+                    yield f"{name}.{key}.{tag}: counter too close to the inner rim"
+                if not centred(rect, inner, (1,)):
+                    yield f"{name}.{key}.{tag}: counter off the vertical centre"
+                if previous is not None and left - previous + 1e-6 < gap * height:
+                    yield f"{name}.{key}.{tag}: insufficient counter gap or overlap"
+                previous = right
+        else:
+            offset = (first + previous - inner[0] - inner[2]) / 2
+            if abs(offset) > 1:
+                yield f"{name}: visible counter group off centre by {offset:.2f} px"
+
+
 def layout_issues(case, spec, profile, base):
     """Measure nested visual elements separately from the non-overlapping controls."""
     safe = profile.get("safeArea", [0, 0, *profile["size"]])
@@ -821,6 +882,12 @@ def layout_issues(case, spec, profile, base):
         "badges": boosters | {n for n in controls if n.split("-")[-1] in ("badge", "counter", "count", "plus", "+")},
         "icons": boosters | {n for n in controls if n.split("-")[-1] == "icon"},
     }
+    # A row with optional rewards replaces a single automatically inferred
+    # numeric badge. Explicit badge measurements still apply to the same ID.
+    if isinstance(spec.get("counter_groups"), dict):
+        for name in spec["counter_groups"]:
+            if name.split("-")[-1] in ("count", "counter"):
+                expected["badges"].discard(name)
     if spec["id"] == "ftue-2" and boosters == {"hint", "shuffle"}:
         expected["tips"].add("hint-tip")
     insets = spec.get("label_insets", {})
@@ -1537,6 +1604,10 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
             issues.extend(design_issues(case, spec, profiles[profile]["locale"]))
             issues.extend(review_bounds(case, spec, viewport))
             issues.extend(backdrop_issues(case, spec, profiles[profile]))
+        if "counter_groups" in spec or "counter_groups" in case:
+            if not redesign:
+                issues.extend(review_bounds(case, spec, viewport))
+            issues.extend(counter_group_issues(case, spec, viewport))
         if gameview_only or (profile in cutout_profiles and profile.startswith("gameview-")):
             if case.get("target") != "gameview":
                 issues.append("expected target gameview")

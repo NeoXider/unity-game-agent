@@ -1237,6 +1237,93 @@ class ReviewTests(unittest.TestCase):
         self.plan["captures"][-1]["profile"] = "gameview-typo"
         self.assertEqual(self.editor().returncode, 2)
 
+    def test_battle_counter_centres_icon_and_amount_without_a_hidden_reward(self):
+        profile = {"size": [1080, 1920]}
+        name = "collected"
+        rule = dict(order=["ticket"], insets=[.06, .10], gap=.05)
+        spec = dict(id="ability", controls=[name], counter_groups={name: rule})
+        # Visible extents relative to the original 1080-wide turn banner.
+        part = dict(value="0", icon_ink=[851, 1273, 882, 1297], ink=[887, 1275, 904, 1294])
+        group = dict(inner=[849, 1258, 1020, 1312], items={"ticket": part})
+        case = dict(bounds={name: [847, 1256, 1022, 1314]}, counter_groups={name: group})
+
+        def check():
+            return list(ui["counter_group_issues"](case, spec, profile))
+
+        failed = " ".join(check())
+        self.assertIn("inner rim", failed)
+        self.assertIn("-57.00 px", failed)
+        part.update(icon_ink=[908, 1273, 939, 1297], ink=[944, 1275, 961, 1294])
+        self.assertEqual(check(), [])
+        part.update(value="1000", icon_ink=[887, 1273, 918, 1297], ink=[923, 1275, 982, 1295])
+        self.assertEqual(check(), [])
+        group["clip_bounds"] = [850, 1256, 1022, 1314]
+        self.assertIn("clipped", str(check()))
+        del group["clip_bounds"]
+        part["ink"][1] -= 4
+        self.assertIn("vertical centre", str(check()))
+        group["items"]["chest"] = dict(value="0", icon_ink=[985, 1272, 1002, 1298], ink=[1006, 1275, 1016, 1295])
+        self.assertIn("visible rewards", str(check()))
+
+    def test_two_reward_counter_gaps_and_long_values(self):
+        rule = dict(order=["tickets", "chests"], insets=[.05, .1], gap=.05)
+        plan = dict(id="double", controls=["rewards"], counter_groups={"rewards": rule})
+        row = dict(inner=[12, 12, 188, 68], items={
+            "tickets": dict(icon_ink=[24, 26, 52, 54], value="1000", ink=[57, 30, 110, 50]),
+            "chests": dict(icon_ink=[120, 26, 148, 54], value="12", ink=[153, 30, 176, 50])})
+        case = dict(bounds={"rewards": [10, 10, 190, 70]}, counter_groups={"rewards": row})
+
+        def check():
+            return list(ui["counter_group_issues"](case, plan, dict(size=[200, 100])))
+
+        self.assertEqual(check(), [])
+        row["items"]["tickets"]["ink"][2] = 119
+        self.assertIn("gap", str(check()))
+        row["items"]["tickets"]["ink"][2] = 121
+        self.assertIn("overlap", str(check()))
+        row["items"]["tickets"]["ink"][2] = 110
+        row["items"]["chests"]["value"] = ""
+        self.assertIn("missing visible", str(check()))
+        for invalid in (dict(order=[]), dict(order=["x", "x"]), dict(insets=[.05, 0]),
+                        dict(gap=True), dict(gap=float("nan"))):
+            plan["counter_groups"]["rewards"] = dict(rule, **invalid)
+            with self.assertRaises(ValueError):
+                check()
+
+    def test_group_substitutes_only_an_inferred_counter_and_requires_digits(self):
+        rule = dict(order=["ticket"], insets=[.05, .1], gap=.05)
+        profile = dict(size=[200, 100])
+        spec = dict(id="hud", controls=["points-counter"], counter_groups={"points-counter": rule})
+        entry = dict(value="12", icon_ink=[75, 26, 97, 54], ink=[103, 30, 125, 50])
+        row = dict(inner=[12, 12, 188, 68], items={"ticket": entry})
+        case = dict(bounds={"points-counter": [10, 10, 190, 70]}, counter_groups={"points-counter": row})
+        self.assertEqual(list(ui["layout_issues"](case, spec, profile, self.folder)), [])
+        self.assertEqual(list(ui["counter_group_issues"](case, spec, profile)), [])
+        spec["measure"] = {"badges": ["points-counter"]}
+        self.assertIn("missing measurement", str(list(ui["layout_issues"](case, spec, profile, self.folder))))
+        for bad in ("", "NaN", "<b></b>", "\u200b", "<size=14></size>"):
+            entry["value"] = bad
+            self.assertIn("missing visible", str(list(ui["counter_group_issues"](case, spec, profile))))
+
+    def test_counter_rows_do_not_overlap_even_in_a_focused_audit(self):
+        controls = ["tickets", "chests"]
+        rule = dict(order=["reward"], insets=[.05, .1], gap=.05)
+        self.plan["states"][0].update(controls=controls, counter_groups={k: rule for k in controls})
+        self.entry["bounds"] = {k: [5, 10, 75, 50] for k in controls}
+        part = dict(value="0", icon_ink=[24, 22, 38, 38], ink=[42, 23, 56, 37])
+        self.entry["counter_groups"] = {
+            k: dict(inner=[7, 12, 73, 48], items={"reward": part}) for k in controls}
+        self.assertIn("chests overlaps tickets", ui["audit"](self.plan, self.folder)[0]["issues"])
+
+    def test_missing_group_with_frozen_plan_cannot_pass_editor_audit(self):
+        key = self.paired_plan()
+        first = self.plan["states"][0]
+        first["counter_groups"] = {first["controls"][0]: dict(order=["ticket"], insets=[.06, .1], gap=.06)}
+        self.assertNotEqual(key, ui["plan_key"](self.plan))
+        result = self.editor()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing counter group", result.stdout + result.stderr)
+
     def test_caption_uses_visible_glyphs_not_just_the_button_bounds(self):
         profile = dict(size=[320, 640])
         spec = dict(id="home", controls=["play"], measure={"centered_text": ["play"]})

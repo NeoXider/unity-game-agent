@@ -536,6 +536,56 @@ change the plan, clamp the evidence or interrupt another operator. If the comple
 suite runs in one command, probe its first available frame for the next retry.
 The probe cannot substitute for any state, profile, Test Runner result or full audit.
 
+### Numbers with icons inside a shared frame
+
+The visible content of a reward counter is one row. Centre the icon and
+digits together against the inner edge of the frame. When an optional
+reward disappears, collapse its space. When it appears, measure both pairs
+together. Recheck after a localised value changes, after the animation
+settles, and at the widest visible moment. Preserve real counts, input and
+readability. Avoid stretching a sprite or shrinking text to hide a collision.
+
+Use a separate state for each visible combination. Freeze the ordered item
+IDs, horizontal and vertical clearance as fractions of the inner width
+and height, and the minimum gap between neighbours as a fraction of inner
+height. Choose positive values below 0.5 from the approved design. Each
+group name must identify a control. For example, an empty ticket counter
+with the optional chest hidden can use this state fragment.
+
+```json
+{
+  "controls": ["collected"],
+  "counter_groups": {
+    "collected": {"order":["ticket"], "insets":[0.06,0.10], "gap":0.05}
+  }
+}
+```
+
+For the matching capture, measure the frame interior before reading the content.
+Use screen pixels from the same frame, with the origin at the bottom left.
+Measure actual visible sprite alpha in `icon_ink` and rendered glyphs in `ink`.
+Exclude transparent padding and inactive rewards. A text container or hit area
+is not a glyph measurement. On masked controls also record `clip_bounds`.
+
+```json
+{
+  "bounds": {"collected":[847,1256,1022,1314]},
+  "counter_groups": {
+    "collected": {
+      "inner":[849,1258,1020,1312],
+      "items":{"ticket":{"value":"0","icon_ink":[908,1273,939,1297],"ink":[944,1275,961,1294]}}
+    }
+  }
+}
+```
+
+For a second reward add its ID to the planned order and its icon and number
+to the matching capture. Never include a placeholder for a hidden reward.
+Check zero, one, digit transitions, the largest supported count and the
+interrupted or completed award. Compare every affected aspect ratio and
+the visible glow against neighbouring HUD elements. The geometry check
+does not certify the screenshot, animation or actual balance.
+
 ## GameView before an Android build
 
 For full Android acceptance freeze the **complete** plan above, including both targets. Use four

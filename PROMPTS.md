@@ -115,6 +115,8 @@ Work page by page in Unity. Measure both the centred tip panel and its text, HUD
 and baselines, visible icon silhouettes and padding for each counter or + inside its button.
 Correct layout, readability, input, overlays and background scaling. Reopen each affected screen,
 including other consumers of shared controls. Iterate until every state passes on the final revision.
+For a framed HUD counter use counter_groups. Check visible icon and digit bounds, group centring,
+gaps and padding for one and multiple rewards. Hidden items must reserve no width.
 Wait for independent QA to pass all Unity profiles before any build, install or APK test.
 Provide the before/after, issue IDs, interaction traces and independent QA result. Identify any blocked
 route and what will unblock it. Do not count unverified cases as complete.
