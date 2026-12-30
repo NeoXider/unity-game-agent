@@ -109,6 +109,27 @@ Run the queue check in the actual launcher environment. It checks nonempty value
 only for the current batch and prints no values. Validate writable paths and
 visible GameView requirements separately. Record any material context change.
 
+### Observe active GameView work
+
+```powershell
+python -B "$tools/qa-timing.py" $main --observe-queue $routeList --revision $sha
+```
+
+For one active batch, supply the matching full Git SHA and a JSON array
+of exact `gameview-profile/route` names. Use `started.json` and the
+per-profile `events.ndjson` with ordered sequence numbers, UTC timestamps
+and group names. The snapshot reports groups with an end event, open
+routes, new starts for previously ended routes, unseen names, error events
+and the five largest totals across profiles. An unfinished log line in
+a live batch stays out until the writer terminates it. The time union
+includes only complete route intervals. Individual totals can overlap.
+
+A queue can span multiple batches. Unseen names in this folder can be in a
+separate cutout or focused run. Check the planned batch boundary, worker
+status and output before any retry. End events do not prove successful input
+or visual coverage. Use the normal completed-batch command below for timings
+and never use an observation to close QA.
+
 ### Measure and estimate
 
 ```powershell

@@ -4,7 +4,94 @@ import runpy
 import tempfile
 import unittest
 
-measure = runpy.run_path(str(Path(__file__).with_name("qa-timing.py")))["measure"]
+tools = runpy.run_path(str(Path(__file__).with_name("qa-timing.py")))
+measure, progress = tools["measure"], tools["progress"]
+
+
+class ProgressTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.queue = self.folder / "queue.json"
+        self.queue.write_text(json.dumps(["gameview-a/reward", "gameview-a/home", "gameview-b/reward"]))
+        self.start = self.folder / "started.json"
+        self.start.write_text(json.dumps(dict(revision="a"*40,utc=self.utc(0))))
+        self.log = self.folder / "gameview-a/events.ndjson"
+        self.log.parent.mkdir()
+        self.base = self.line(1,1,"route-begin") + self.line(3,2,"route-end")
+
+    @staticmethod
+    def utc(t):
+        return f"2026-03-01T10:00:{t:02}Z"
+
+    def line(self,t,n,kind,group="reward",**fields):
+        return json.dumps(dict(utc=self.utc(t),seq=n,type=kind,group=group,**fields)) + "\n"
+
+    def read(self):
+        return progress(self.folder,self.queue,"a"*40)
+
+    def test_partial_tail_repeats_and_inflight_do_not_count_as_verdicts(self):
+        self.log.write_text(self.base+self.line(4,3,"route-begin")+self.line(5,4,"route-end")+
+                            self.line(6,5,"route-begin","home")+self.line(7,6,"console-error","home")+'{"seq":')
+        result=self.read()
+        self.assertTrue(result["observation_only"])
+        self.assertNotIn("timings",result)
+        self.assertEqual((result["batch"],result["routes_with_end"],result["repeats"]),("open",1,1))
+        self.assertEqual(result["open_routes"],["gameview-a/home"])
+        self.assertEqual((result["partial_logs"],result["unseen"],result["fault_events"]),(1,1,1))
+        self.assertEqual(result["route_union_s"],3)
+        with self.assertRaises(OSError):
+            measure([self.folder])
+
+    def test_ambiguous_metadata_is_rejected(self):
+        for name, bad in [
+                ("started.json", '{"revision":"'+'b'*40+'","revision":"'+'a'*40+'","utc":"'+self.utc(0)+'"}'),
+                ("ended.json", '{"revision":"'+'a'*40+'","error":"cancelled","error":null,"utc":"'+self.utc(4)+'"}'),
+                ("gameview-a/events.ndjson", self.base.replace('"seq": 1','"seq": 0, "seq": 1'))]:
+            p = self.folder / name
+            before = p.read_bytes() if p.exists() else None
+            p.write_text(bad)
+            try:
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError,"duplicate timing field"):
+                    self.read()
+            finally:
+                if before is None:
+                    p.unlink()
+                else:
+                    p.write_bytes(before)
+
+    def test_incomplete_repeat_counts_as_a_restart_and_stays_open(self):
+        self.log.write_text(self.base+self.line(5,3,"route-begin"))
+        result=self.read()
+        self.assertEqual((result["routes_with_end"],result["repeats"],result["route_union_s"]),(1,1,2))
+        self.assertEqual(result["open_routes"],["gameview-a/reward"])
+
+    def test_overlapping_profiles_and_interruption(self):
+        other=self.folder/"gameview-b/events.ndjson"
+        other.parent.mkdir()
+        self.log.write_text(self.base)
+        other.write_text(self.line(2,1,"route-begin")+self.line(4,2,"route-end"))
+        (self.folder/"ended.json").write_text(json.dumps(dict(revision="a"*40,utc=self.utc(4),error="stopped")))
+        result=self.read()
+        self.assertEqual(result["batch"],"interrupted")
+        self.assertEqual(result["longest_routes_s"],{"reward":4})
+        self.assertEqual(result["route_union_s"],3)
+
+    def test_mixed_logs_unknown_groups_and_bad_boundaries(self):
+        for bad in (self.line(3,3,"route-end"), self.line(1,4,"route-begin"),
+                    self.line(3,2,"route-begin"), self.line(3,4,"route-begin","missing"),
+                    self.line(3,4,"capture",revision="b"*40), self.line(4,4,"capture",profile="gameview-b"),
+                    self.line(3,5,"route-begin") + self.line(4,6,"route-begin")):
+            self.log.write_text(self.base+bad)
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.read()
+        self.log.write_text(self.base)
+        with self.assertRaises(ValueError):
+            progress(self.folder,self.queue,"b"*40)
+        self.queue.write_text(json.dumps(["gameview-a/home"]*2))
+        with self.assertRaises(ValueError):
+            self.read()
 
 
 class TimingTests(unittest.TestCase):

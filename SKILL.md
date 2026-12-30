@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.86
+  version: 3.19.87
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -31,6 +31,8 @@ For a focused iteration use `first` for the failed event and control.
 Use `--check-queue` to catch accidental fan-out and missing capture settings.
 Retry mixed NUnit cases with `--retry` only in the same diagnostic context.
 Use [qa-timing.py](tools/qa-timing.py) for real durations and `--timings` for estimates.
+Observe an active GameView batch once with `--observe-queue` and its revision
+before considering a retry. Route events never authorize a new run or a verdict.
 Keep developer work, independent review and release approval distinct.
 
 ## Bound local QA storage
@@ -447,7 +449,8 @@ For mixed shadow edges use [frozen controls](tools/shadow-control.md).
 Keep technical captures in QA. Before sharing GameView with a player, check
 the [paired preview index](tools/ui-review.md#player-facing-gameview).
 Use `ui-review.py --player-index` at source and `verified-preview.py --classify`
-for diagnostics. Verify the exact player selection separately.
+for diagnostics. For pinned node and action exports use `--source-index`.
+Verify the exact player selection separately.
 
 Apply [QA-07](tools/prevention.md) at intake and handoff. Group repeated failures by
 confirmed cause, fix the shared check and verify a control plus an affected sibling.

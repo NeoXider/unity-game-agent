@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.87] - 2026-12-30
+
+- Check source inventories with node and action exports while preserving the original GameView evidence.
+- Show a compact snapshot of in-flight GameView routes without granting coverage or adding unfinished intervals to duration estimates.
+
 ## [3.19.86] - 2026-12-30
 
 - Create the player preview index inside the GameView review and verify the actual pairs again at publication.

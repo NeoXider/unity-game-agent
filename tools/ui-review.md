@@ -83,6 +83,34 @@ drawn into textures or establish release settings. Keep SHIP-01 checks,
 startup tests and motion evidence separate. For designer renders keep the
 existing filename-to-hash index.
 
+### Existing GameView source packages
+
+For a producer with a complete `source-index.json` and adjacent node and
+action exports, verify the existing inventory directly. Do not rewrite or
+backfill missing fields. Pin the original producer index digest. Use
+`--source-index` with `--player-revision` for both diagnosis and selection.
+
+```powershell
+python -B tools/verified-preview.py $producerIndex $paired --source-index --index-sha256 $indexHash --player-revision $sha --classify
+if ($LASTEXITCODE -gt 1) { throw "Incomplete or stale source inventory" }
+python -B tools/verified-preview.py $producerIndex $paired --source-index --index-sha256 $indexHash --player-revision $sha --frames gameview-1080x1920-en/home.png
+if ($LASTEXITCODE) { throw "Check the selected source frame" }
+```
+
+The root `revision` is the candidate SHA. Every `frames` key has the form
+`gameview-<profile>/<state>` without an extension. Each entry supplies
+`session`, `frame`, `probes` and the SHA-256 values `sha256`, `measurements`,
+`actions` for the PNG, JSON and actions.json files. Hard links are readable
+only under the same verification. Corrections require a new checked package.
+Both JSON files must agree on identity and dimensions. Older JSON without
+a session field still requires the source hashes and render frame. Explicit
+session values must agree. Add any internal labels to `exclude_paths`.
+
+The tool bounds the claimed probe count by rays inside enabled controls.
+It cannot attest to successful input or the producer's specific layer rules.
+Keep input and visibility tests in the original review. Check coverage against
+the frozen plan separately. Neither command makes a QA decision.
+
 ## Button families and corner shape
 
 Check every action with the same intended silhouette together. Group by style,
