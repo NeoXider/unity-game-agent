@@ -34,14 +34,18 @@ def source(root, item):
     return data
 
 
-ATLAS_TASK_LIMIT = 100
+# Manual callers from earlier installations used 100. Live cards always supply
+# their project setting. Reducing a setting preserves all existing attachments.
+LEGACY_ATLAS_TASK_LIMIT = 100
+MAX_ATLAS_TASK_LIMIT = 1000
 QA_SLOTS = 2
 
 
 def capacity(occupied, limit, pending):
     """The extra reserved audit attachment counts as used, never as ordinary capacity."""
     if (any(type(x) is not int for x in (occupied, limit, pending))
-            or not 1 <= limit <= ATLAS_TASK_LIMIT or not 0 <= occupied <= limit + 1 or pending < 0):
+            or not 1 <= limit <= MAX_ATLAS_TASK_LIMIT
+            or not 0 <= occupied <= MAX_ATLAS_TASK_LIMIT + 1 or pending < 0):
         raise ValueError("use valid attachment limit, occupied and pending counts")
     free = max(0, limit - occupied)
     over = max(0, occupied - limit)
@@ -52,7 +56,10 @@ def capacity(occupied, limit, pending):
         message = (f"LogicAtlas handoff blocked. {free} attachment slots available, "
                    f"need {pending} for delivery and {QA_SLOTS} for independent QA. "
                    f"Occupied {occupied}/{limit}. Short by {missing} ordinary slots.")
+        if needed > limit:
+            message += " Even an empty card cannot fit this handoff. Review the delivery plan or project limit."
     return dict(occupied=occupied, limit=limit, available=free, over_limit=over, pending=pending,
+                fits_empty=needed <= limit,
                 for_qa=QA_SLOTS, short_by=missing, handoff_block=message)
 
 

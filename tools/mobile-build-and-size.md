@@ -75,7 +75,12 @@ if ($LASTEXITCODE) { throw "Reconcile the receipt before resuming delivery" }
 
 Re-read the card by ID after a timeout. Compare the attachment digest
 and size before retrying. Resume the same upload from its confirmed offset.
-Keep one uploader. Never change transport midway, overwrite another version,
+Keep one uploader. LogicAtlas may retire earlier APK attachments during a new
+upload even when the card has free slots. If an earlier version must remain
+available, confirm the administrator's keep-on-replacement setting for that
+exact file before transfer. An approval to build does not resolve an open
+question about removing prior evidence. Reconcile stored candidates by hash
+after the upload. Never change transport midway, overwrite another version,
 insert a marker into an existing signed APK or rebuild to get a progress
 update. If the original workflow requires MCP, keep the explicit chunked
 transfer and verify every returned offset and revision. When the handoff

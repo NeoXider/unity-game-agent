@@ -1031,7 +1031,10 @@ class ReviewTests(unittest.TestCase):
             self.assertEqual(check(used, pending).returncode, 0)
         self.assertEqual(check(96, 2, "--atlas-limit", "100").returncode, 0)
         self.assertEqual(check(48, 0, "--atlas-limit", "50").returncode, 0)
-        for limit, used in [(50, 49), (50, 51), (100, 99), (0, 0), (-1, 0), (101, 99)]:
+        self.assertEqual(check(99, 0, "--atlas-limit", "101").returncode, 0)
+        self.assertEqual(check(196, 2, "--atlas-limit", "200").returncode, 0)
+        self.assertEqual(check(998, 0, "--atlas-limit", "1000").returncode, 0)
+        for limit, used in [(50, 49), (50, 51), (100, 99), (0, 0), (-1, 0), (1001, 99)]:
             result = check(used, 0, "--atlas-limit", str(limit))
             self.assertEqual(result.returncode, 2)
             self.assertNotIn("GameView-Review:", result.stdout)

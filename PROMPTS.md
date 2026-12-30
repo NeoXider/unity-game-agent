@@ -151,7 +151,9 @@ For large GameView exports, use tools/pack-review.py on the completed manifest b
 Retain the source and verify the full output under the same plan key.
 For LogicAtlas rerun with --atlas-ready on the exact gameview-review.json before upload.
 Pass --atlas-card [one fresh page] --atlas-task-id [ID] --atlas-pending [remaining developer uploads].
-Recheck after uploads with a fresh page and zero pending.
+Recheck after uploads with a fresh page and zero pending. Use the live attachment limit,
+including after project settings change. Before replacing a protected or requested build
+confirm the saved version and the administrator's retention decision.
 Keep two places for the independent reviewer's XML and report. When blocked, inspect the full
 HTML and correct outstanding defects. Refresh capacity before handoff. Preserve linked evidence.
 Attach GameView-Review. Before any Android work confirm an independent stage=unity PASS with

@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.96] - 2026-12-30
+
+- Use the current project attachment limit from LogicAtlas, including preserved files after a reduction.
+- Distinguish free slots from APK replacement policy and flag handoffs too large for an empty card.
+
 ## [3.19.95] - 2026-12-30
 
 - Compare concept receipts to the current visible pair, including attachment hashes and byte counts.

@@ -469,8 +469,12 @@ Manual counts remain supported. Check them before uploading optional screenshots
 Read `attachment_limit` and `attachment_count` from the same fresh `task_work_get`
 response. Use the total across all pages. For a card with 96 attachments and two
 outstanding uploads, use `--atlas-ready --atlas-limit 100 --atlas-occupied 96 --atlas-pending 2`.
-The default matches the current server's 100 regular attachments. Pass the lower
-reported limit on earlier installations. Never count the extra audit-only slot.
+Use the project's actual limit. LogicAtlas 2.0.17 defaults to 200 and supports
+1–1000. A reduction can leave older cards above the new limit. Keep the true
+count including earlier audit files. Never use the extra audit slot as free
+developer space. If the plan cannot fit an empty card, adjust the handoff with
+the project administrator before retiring any files. Paired manual checks need
+an explicit limit. Older offline scripts retain their 100-place fallback.
 Count every incoming file, including the report and frozen plan if still needed. After uploading,
 refresh the count and use `--atlas-pending 0`. The two independent QA slots are reserved separately.
 When the card is full or both counts are absent, a valid input still produces the complete

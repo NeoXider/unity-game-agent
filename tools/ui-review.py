@@ -1728,7 +1728,7 @@ def main():
     parser.add_argument("--atlas-ready", action="store_true",
                         help="check developer handoff format, byte limit and attachment capacity")
     parser.add_argument("--atlas-limit", type=int,
-                        help="attachment_limit from task_work_get (default 100, excluding audit-only capacity)")
+                        help="reported project attachment_limit, excluding the audit slot (legacy offline fallback 100)")
     parser.add_argument("--atlas-card", type=Path, help="one current task_work_get items response with counters")
     parser.add_argument("--atlas-task-id", help="expected task ID for --atlas-card")
     parser.add_argument("--atlas-occupied", type=int, help="current attachment count from task_work_get")
@@ -1764,7 +1764,9 @@ def main():
                 page = budget["read_snapshot"](args.atlas_card)
                 status = budget["page_capacity"](page, args.atlas_task_id, args.atlas_pending)
             else:
-                limit = budget["ATLAS_TASK_LIMIT"] if args.atlas_limit is None else args.atlas_limit
+                if args.atlas_limit is None and any(k in os.environ for k in ("LA_GAMEVIEW_REVISION", "LA_GAMEVIEW_REVIEW")):
+                    raise ValueError("paired handoff needs --atlas-card or the actual --atlas-limit for this project")
+                limit = budget["LEGACY_ATLAS_TASK_LIMIT"] if args.atlas_limit is None else args.atlas_limit
                 status = budget["capacity"](args.atlas_occupied, limit, args.atlas_pending)
             handoff_block = status["handoff_block"]
         elif args.atlas_ready:

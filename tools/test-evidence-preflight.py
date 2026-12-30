@@ -80,8 +80,8 @@ class TransferTests(unittest.TestCase):
         self.assertEqual(budget(dict(overflow, attachment_count=100), "card", 4)["short_by"], 6)
         self.assertIsNone(budget(dict(overflow, attachment_count=94, attachment_remaining=6),
                                  "card", 4)["handoff_block"])
-        for update in (dict(attachment_count=102), dict(attachment_remaining=1), dict(attachment_count=True),
-                       dict(attachment_limit=101), dict(attachment_remaining=False), dict(rev=" "), dict(ok=False)):
+        for update in (dict(attachment_count=1002), dict(attachment_remaining=1), dict(attachment_count=True),
+                       dict(attachment_limit=1001), dict(attachment_remaining=False), dict(rev=" "), dict(ok=False)):
             with self.subTest(update=update), self.assertRaises(ValueError):
                 budget(dict(overflow, **update), "card", 4)
         with self.assertRaises(ValueError):
@@ -92,6 +92,21 @@ class TransferTests(unittest.TestCase):
                     dict(attachments=[dict(index=0), dict(index=2)], next_offset=3)):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 budget(dict(ready, **bad), "card", 4)
+
+    def test_configurable_project_limit_and_preserved_files_on_reduction(self):
+        page = dict(self.card(), attachment_count=94, attachment_limit=200, attachment_remaining=106, next_offset=4)
+        calculate = tool["page_capacity"]
+        self.assertEqual(calculate(page, "card", 4)["available"], 106)
+        self.assertIsNone(calculate(page, "card", 104)["handoff_block"])
+        self.assertEqual(calculate(page, "card", 105)["short_by"], 1)
+        low = dict(page, attachment_limit=50, attachment_remaining=0)
+        self.assertEqual(calculate(low, "card", 4)["short_by"], 50)
+        tiny = calculate(dict(low, attachment_limit=1), "card", 0)
+        self.assertFalse(tiny["fits_empty"])
+        self.assertIn("empty card", tiny["handoff_block"])
+        maximum = calculate(dict(low, attachment_limit=1000, attachment_count=1001), "card", 0)
+        self.assertEqual(maximum["short_by"], 3)
+        self.assertEqual(maximum["available"], 0)
 
     def test_first_page_is_enough_for_planning_but_not_for_retirement(self):
         card = self.card()

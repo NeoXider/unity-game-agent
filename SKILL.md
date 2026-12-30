@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.95
+  version: 3.19.96
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -56,7 +56,9 @@ before considering a retry. Route events never authorize a new run or a verdict.
 Keep developer work, independent review and release approval distinct.
 
 Before a long LogicAtlas handoff, [check attachment capacity](tools/ui-review.md#plan-room-for-the-next-handoff)
-with `evidence-preflight.py --capacity-only`. Plan from the card counters and
+with `evidence-preflight.py --capacity-only`. Read the current project limit.
+Free places do not prevent automatic APK replacement. Confirm retention of
+any required prior build before upload. Plan from the card counters and
 use complete, matching pages for any approved transfer. Resolve storage issues
 without repeating gameplay tests.
 
