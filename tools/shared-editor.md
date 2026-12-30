@@ -15,10 +15,10 @@ project. Even `process-observed` alone does not establish active work. A PID mis
 an unknown result requires investigation. Never release a lease, terminate a process or
 restart a task on the basis of this diagnostic alone.
 
-## Exclusive runner preflight
+## Runner preflight
 
-For a machine with one Unity operator at a time, before opening the editor use
-`python -B tools/unity-slot.py --wait 120 --min-mib 4096` on the assigned Windows runner.
+Before opening an editor on the assigned computer use
+`python -B tools/unity-slot.py --wait 120 --min-mib 4096` on Windows.
 After a memory exhaustion or repeated short-lived availability, add `--stable 30` to the
 120-second probe. The clear period restarts after each blocked observation. A final free
 sample without enough history returns `stability_pending`. This is a sampled preflight,
@@ -31,30 +31,36 @@ observation blocked without launching PowerShell. The counters `samples` and
 memory and the final observation always require fresh full probes. Missing psutil
 falls back to the original checks without installing anything.
 
-### Two slots on an approved Windows computer
+### Use the computer's instruction and current editor limit
 
-With explicit owner approval, the operator can place a local
-`%LOCALAPPDATA%/LogicAtlas/unity-slots.json` outside the repository. Example:
+Read the instruction for the actual computer after placement and on each
+move or resume. Use its resource settings. Keep computer names, counts and
+local paths out of game repositories, team prompts and profiles.
 
-```json
-{"computer":"BUILD-PC","limit":2,"targets":["D:/Games/Example"]}
-```
+A supporting runner supplies `UNITY_EDITOR_LIMIT` to the current process
+when the operator configured an editor limit. The accepted range is 1–32.
+It limits editor instances. Project concurrency and agent capacity are
+separate. Never set the variable yourself to change a limit. If the value
+is malformed, diagnose the dispatch before launching.
 
-If a parallel launch exhausts system commit despite free RAM, measure the drop
-from before launch to peak load. Set the optional integer `second_slot_commit_mib`
-in the machine policy to that peak increase plus headroom. It raises only the
-second editor's commit floor. It cannot lower the CLI minimum, change the system
-page file or reserve memory. Check the reported values again before starting.
+When that setting is absent, use the existing computer policy at
+`%LOCALAPPDATA%/LogicAtlas/unity-slots.json`. It binds `computer` to the
+current Windows computer name and `limit` to an integer. For older
+installations with `targets`, local sharing stays restricted to listed
+absolute Unity project roots. With neither setting, use exclusive mode.
+An explicit runner limit takes precedence over the local count. The local
+`second_slot_commit_mib` minimum still applies to every additional editor.
+It can only raise the memory threshold. Measure peak commit usage before
+changing this minimum. Do not change the page file from a job.
 
-Run the preflight from the exact game root. Only a listed target on the named
-computer can share with one identifiable Unity process for a different project.
-Import workers count with their live parent only if the project path also matches.
-Unknown processes, detached workers, the same project and two existing editors
-block the second start. All other machines default to exclusive mode. Remove
-the local settings file to revert. The observation does not grant a lease.
-Recheck the board reservation and process count before launch. Never share an
-editor between operators or start a second copy of the same project. Keep the
-existing minimum memory and stability windows. Do not stop unrelated builds.
+Run from the selected project root. Inspect `limit_source`, `editor_limit`,
+`editors_open` and `editor_wait_reason`. Count all live batch and interactive
+editors, including builds outside the current installation. Import workers
+must match a live parent and project. A duplicate project, unknown process
+or detached worker blocks another start. Check leases separately. Reuse the
+same editor for the same project under its operator. A reduced limit delays
+new jobs while current jobs finish. A free slot grants no authority to cancel
+work or ignore memory, disk, permissions and maintenance.
 
 A 280-second silent wait can exhaust a five-minute runner budget with process startup and
 scheduler latency. Use at most 120 seconds per observation and reduce this further under

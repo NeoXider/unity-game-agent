@@ -1,4 +1,4 @@
-"""Read-only Windows preflight for an exclusive Unity Editor slot. No launch or lease changes."""
+"""Read-only Windows preflight for the assigned computer's Unity capacity. No launch or lease changes."""
 import argparse
 import json
 import os
@@ -20,7 +20,8 @@ $editors=@(Get-CimInstance Win32_Process -Filter "Name='Unity.exe'" | ForEach-Ob
   if ($line -match '(?:^|\s)"?-projectPath"?\s+(?:"([^"]+)"|(\S+))') {
     $project=if ($Matches[1]) {$Matches[1]} else {$Matches[2]}
   }
-  [pscustomobject]@{pid=$_.ProcessId;kind=$kind;parent=$_.ParentProcessId;project=$project}
+  $born=if ($_.CreationDate) {$_.CreationDate.ToUniversalTime().Ticks} else {$null}
+  [pscustomobject]@{pid=$_.ProcessId;kind=$kind;parent=$_.ParentProcessId;project=$project;started=$born}
 })
 $m=Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory
 if(!$m -or $null -eq $m.AvailableMBytes -or !$m.CommitLimit -or !$m.CommittedBytes){throw 'memory data unavailable'}
@@ -28,54 +29,146 @@ if(!$m -or $null -eq $m.AvailableMBytes -or !$m.CommitLimit -or !$m.CommittedByt
 """
 
 
-def local_policy(*, include_budget=False):
-    """Only explicit machine and target matches can opt into a second editor."""
-    local = os.environ.get("LOCALAPPDATA")
-    if not local or not os.environ.get("COMPUTERNAME"):
-        return None
-    path = Path(local) / "LogicAtlas" / "unity-slots.json"
-    if not path.is_file():
-        return None
-    policy = json.loads(path.read_text(encoding="utf-8-sig"))
+def unique_settings(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate key in machine settings")
+        result[key] = value
+    return result
+
+
+def editor_policy():
+    """Read the assigned machine's limit. A launch hint never grants a lease."""
+    raw = os.environ.get("UNITY_EDITOR_LIMIT")
+    if raw is not None and (not raw.isascii() or not raw.isdecimal()
+                            or len(raw) > 2 or not 1 <= int(raw) <= 32 or str(int(raw)) != raw):
+        raise ValueError("invalid runner Unity editor limit")
+    local, machine = os.environ.get("LOCALAPPDATA"), os.environ.get("COMPUTERNAME")
+    host = {}
+    if local and machine:
+        path = Path(local) / "LogicAtlas" / "unity-slots.json"
+        try:
+            policy = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_settings)
+        except FileNotFoundError:
+            policy = {}
+        if not isinstance(policy, dict):
+            raise ValueError("invalid machine policy")
+        if str(policy.get("computer", "")).casefold() == machine.casefold():
+            host = policy
+    ceiling = host.get("second_slot_commit_mib", 0)
+    if type(ceiling) is not int or ceiling < 0:
+        raise ValueError("invalid shared editor memory reserve")
     target = Path.cwd().resolve()
-    if (policy.get("computer") != os.environ["COMPUTERNAME"]
-            or policy.get("limit") != 2 or not isinstance(policy.get("targets"), list)
-            or not (target / "ProjectSettings" / "ProjectVersion.txt").is_file()):
+    if not (target / "ProjectSettings" / "ProjectVersion.txt").is_file():
+        target = None
+    if raw is not None:
+        # The runner selects the computer at dispatch. A local file cannot
+        # increase that limit, including after a move to a smaller machine.
+        return int(raw), target, ceiling, "runner"
+    if not host:
+        return 1, None, 0, "default"
+    limit = host.get("limit")
+    if type(limit) is not int or not 1 <= limit <= 32:
+        raise ValueError("invalid local Unity editor limit")
+    # Preserve existing installations that opted in for specific projects.
+    if "targets" in host:
+        targets = host["targets"]
+        if not isinstance(targets, list) or any(not isinstance(p, str) or not Path(p).is_absolute()
+                                                for p in targets):
+            raise ValueError("invalid local Unity project list")
+        if target is None or not any(Path(p).resolve() == target for p in targets):
+            return 1, None, 0, "default"
+    return limit, target, ceiling, "computer"
+
+
+def local_policy(*, include_budget=False):
+    """Compatibility for callers checking whether multi-editor observation is needed."""
+    limit, target, reserve, _ = editor_policy()
+    if limit <= 1 or target is None:
         return None
-    for allowed in policy["targets"]:
-        if isinstance(allowed, str) and Path(allowed).is_absolute() and Path(allowed).resolve() == target:
-            budget = policy.get("second_slot_commit_mib", 0)
-            if type(budget) is not int or budget < 0:
-                raise ValueError("invalid second editor commit reserve")
-            return (target, budget) if include_budget else target
-    return None
+    return (target, reserve) if include_budget else target
+
+
+def editor_wait(entries, target, limit, *, identities=None):
+    """Validate every root and import worker, regardless of listing order."""
+    if type(limit) is not int or not 1 <= limit <= 32:
+        raise ValueError("invalid editor limit")
+    if not entries:
+        return None
+    if target is None:
+        return "exclusive_or_unknown_target"
+    roots, workers, pids, projects = {}, [], set(), set()
+    try:
+        if not (Path(target) / "ProjectSettings" / "ProjectVersion.txt").is_file():
+            return "unknown_target"
+        selected = Path(target).stat()
+        for row in entries:
+            pid, kind = row["pid"], row["kind"]
+            if type(pid) is not int or pid <= 0 or pid in pids:
+                return "unknown_editor"
+            if "started" in row and (type(row["started"]) is not int or row["started"] <= 0):
+                return "unknown_editor"
+            pids.add(pid)
+            path = Path(row["project"])
+            if not path.is_absolute() or not (path / "ProjectSettings" / "ProjectVersion.txt").is_file():
+                return "unknown_project"
+            stat = path.stat()
+            if not stat.st_ino:
+                return "unknown_project"
+            project = (stat.st_dev, stat.st_ino)
+            if kind == "import":
+                workers.append((row["parent"], project))
+            elif kind in ("batch", "interactive"):
+                if project == (selected.st_dev, selected.st_ino):
+                    return "project_busy"
+                if project in projects:
+                    return "duplicate_project"
+                projects.add(project)
+                roots[pid] = project
+                if identities is not None:
+                    identities.append((pid, kind, row.get("started"), project))
+            else:
+                return "unknown_editor"
+        if any(type(parent) is not int or roots.get(parent) != p for parent, p in workers):
+            return "unmatched_worker"
+    except (OSError, KeyError, TypeError, ValueError):
+        return "unknown_project"
+    if not roots:
+        return "unknown_editor"
+    return "editor_limit" if len(roots) >= limit else None
 
 
 def second_slot(entries, target):
-    if target is None or not entries:
-        return False
-    roots = [r for r in entries if r.get("kind") in ("batch", "interactive")]
-    if len(roots) != 1:
-        return False
-    root = roots[0]
-    pid = root.get("pid")
-    if type(pid) is not int or pid <= 0:
-        return False
-    try:
-        for entry in entries:
-            if entry is not root and (entry.get("kind") != "import" or entry.get("parent") != pid):
-                return False
-            project = entry.get("project")
-            if not project or not Path(project).is_absolute():
-                return False
-            if entry is root:
-                continue
-            if not os.path.samefile(project, root["project"]):
-                return False
-        return (Path(root["project"], "ProjectSettings", "ProjectVersion.txt").is_file()
-                and not os.path.samefile(root["project"], target))
-    except (OSError, KeyError, TypeError, ValueError):
-        return False
+    """Legacy two-editor diagnostic. New launch checks use editor_policy()."""
+    return bool(entries) and editor_wait(entries, target, 2) is None
+
+
+def apply_policy(data, policy):
+    limit, target, reserve, source = policy
+    entries = data["unity"]
+    if not isinstance(entries, list) or any(not isinstance(row, dict) for row in entries):
+        raise ValueError("invalid Unity inventory")
+    identities = []
+    reason = editor_wait(entries, target, limit, identities=identities)
+    data["_observation"] = sorted(identities)
+    data.update(editor_limit=limit, limit_source=source,
+                editors_open=sum(r.get("kind") in ("batch", "interactive") for r in entries),
+                editor_wait_reason=reason)
+    if entries and not reason:
+        data["additional_slot"] = True
+        data["shared_commit_mib"] = reserve
+        if data["editors_open"] == 1:
+            data["second_slot"] = True
+            data["second_slot_commit_mib"] = reserve
+    for row in entries:
+        row.pop("project", None)
+        row.pop("started", None)
+    return data
+
+
+def shared_slot(data):
+    return data.get("additional_slot") is True or data.get("second_slot") is True
 
 
 def storage_budget(outputs=(), reserve=4096, disk_usage=shutil.disk_usage):
@@ -108,13 +201,7 @@ def snapshot():
     if result.returncode:
         raise RuntimeError("Windows could not verify Unity processes and memory")
     data = json.loads(result.stdout)
-    policy = local_policy(include_budget=True)
-    if policy and second_slot(data["unity"], policy[0]):
-        data["second_slot"] = True
-        data["second_slot_commit_mib"] = policy[1]
-    for row in data["unity"]:
-        row.pop("project", None)
-    return data
+    return apply_policy(data, editor_policy())
 
 
 def blockers(data, minimum):
@@ -123,12 +210,13 @@ def blockers(data, minimum):
     reasons = []
     if any(v["free_mib"] < v["planned_mib"] + v["reserve_mib"] for v in data.get("volumes", [])):
         reasons.append("low_disk_mib")
-    if data["unity"] and data.get("second_slot") is not True:
+    if data["unity"] and (not shared_slot(data) or data.get("editor_wait_reason")
+                          or ("editor_limit" in data and data.get("editors_open", 0) >= data["editor_limit"])):
         reasons.append("unity_present")
     for field in ("ram_mib", "commit_mib"):
         floor = minimum
-        if field == "commit_mib" and data.get("second_slot") is True:
-            floor = max(floor, data.get("second_slot_commit_mib", 0))
+        if field == "commit_mib" and shared_slot(data):
+            floor = max(floor, data.get("shared_commit_mib", 0), data.get("second_slot_commit_mib", 0))
         if data[field] < floor:
             reasons.append("low_" + field)
     return reasons
@@ -162,6 +250,7 @@ def observe(seconds, minimum, read=snapshot, clock=time.monotonic, sleep=time.sl
     clear_since = None
     samples = busy_rechecks = 0
     previous = []
+    observation = None
     if still_busy is None and read is snapshot and local_policy() is None:
         still_busy = unity_still_present
     while True:
@@ -176,7 +265,14 @@ def observe(seconds, minimum, read=snapshot, clock=time.monotonic, sleep=time.sl
         reasons = blockers(data, minimum)
         elapsed = clock() - start
         samples += 1
-        previous = [] if data.get("second_slot") else data["unity"]
+        previous = [] if shared_slot(data) else data["unity"]
+        current = (data.get("editor_limit"), data.get("shared_commit_mib"), data.get("limit_source"),
+                   data.get("_observation"), sorted((row["pid"], row["kind"], row.get("started"))
+                   for row in data["unity"] if isinstance(row, dict) and type(row.get("pid")) is int
+                   and row.get("kind") in ("batch", "interactive")))
+        if observation != current:
+            clear_since = None
+        observation = current
         if reasons:
             clear_since = None
         elif clear_since is None:
@@ -185,7 +281,9 @@ def observe(seconds, minimum, read=snapshot, clock=time.monotonic, sleep=time.sl
         if not reasons and stable < stable_seconds:
             reasons.append("stability_pending")
         if not reasons or elapsed >= seconds:
-            return dict(data, status="waiting" if reasons else "recheck_lease", reasons=reasons,
+            result = data.copy()
+            result.pop("_observation", None)
+            return dict(result, status="waiting" if reasons else "recheck_lease", reasons=reasons,
                         elapsed_s=round(elapsed, 2), stable_s=round(stable, 2), samples=samples, busy_rechecks=busy_rechecks)
         pause = min(15, seconds - elapsed)
         if clear_since is not None:

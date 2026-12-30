@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.85] - 2026-12-30
+
+- Read the current computer's editor limit at launch, count all identified projects and keep memory and lease checks.
+- Restart the stability window when an editor changes even if a process ID is reused.
+
 ## [3.19.84] - 2026-12-30
 
 - Measure a shadow beneath moving effects using three frozen GameView frames. Preserve mixed observations for independent review.

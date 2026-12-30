@@ -10,6 +10,126 @@ idle = dict(unity=[], ram_mib=8192, commit_mib=4096)
 busy = dict(idle, unity=[{"pid": 42, "kind": "interactive"}])
 
 
+class MachineSlotTests(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        import os
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        folder = self.root / "LogicAtlas"
+        folder.mkdir()
+        self.settings = folder / "unity-slots.json"
+        self.projects = []
+        for i in range(7):
+            project = self.root / ("Project-%s" % i)
+            (project / "ProjectSettings").mkdir(parents=True)
+            (project / "ProjectSettings" / "ProjectVersion.txt").touch()
+            self.projects.append(project)
+        pc = patch.dict(os.environ, LOCALAPPDATA=tmp.name, COMPUTERNAME="BOX")
+        pc.start()
+        self.addCleanup(pc.stop)
+        os.environ.pop("UNITY_EDITOR_LIMIT", None)
+        proj = patch.object(Path, "cwd", return_value=self.projects[-1])
+        proj.start()
+        self.addCleanup(proj.stop)
+
+    def settings_file(self, **extra):
+        import json
+        self.settings.write_text(json.dumps(dict(computer="BOX", **extra)))
+
+    def entries(self, count):
+        roots = [dict(pid=100+i, kind="batch" if i == 0 else "interactive",
+                      project=str(self.projects[i])) for i in range(count)]
+        workers = [dict(pid=200+i, parent=100+i, kind="import",
+                        project=str(self.projects[i])) for i in range(count)]
+        return workers + roots
+
+    def read(self, count):
+        return probe["apply_policy"](dict(idle, unity=self.entries(count)), probe["editor_policy"]())
+
+    def test_limit_uses_actual_machine_and_per_job_value(self):
+        import os
+        self.assertEqual(self.read(1)["limit_source"], "default")
+        self.settings_file(limit=2, second_slot_commit_mib=8192)
+        self.assertTrue(self.read(1)["additional_slot"])
+        self.assertEqual(self.read(2)["editor_wait_reason"], "editor_limit")
+        os.environ["COMPUTERNAME"] = "OTHER"
+        self.assertEqual(self.read(1)["editor_limit"], 1)
+        os.environ["UNITY_EDITOR_LIMIT"] = "5"
+        data = self.read(4)
+        self.assertEqual((data["limit_source"], data["editors_open"], data["editor_limit"]), ("runner",4,5))
+        self.assertEqual(probe["blockers"](data, 4096), [])
+        self.assertFalse(any("project" in r for r in data["unity"]))
+        self.assertIn("unity_present", probe["blockers"](self.read(5),4096))
+        os.environ["COMPUTERNAME"] = "BOX"
+        self.assertEqual(probe["blockers"](self.read(4),4096), ["low_commit_mib"])
+        os.environ["UNITY_EDITOR_LIMIT"] = "1"
+        self.assertEqual(self.read(4)["editor_wait_reason"], "editor_limit")
+        self.assertEqual(probe["blockers"](self.read(0),4096), [])
+
+    def test_ambiguous_computer_settings(self):
+        self.settings.write_text('{"computer":"BOX","limit":1,"limit":5}')
+        with self.assertRaisesRegex(ValueError, "duplicate key"):
+            probe["editor_policy"]()
+
+    def test_stable_window_distinguishes_reused_pid(self):
+        self.settings_file(limit=5)
+        editor = dict(pid=101, project=str(self.projects[0]), kind="batch", started=10)
+        for change in (dict(kind="interactive"), dict(started=11), dict(project=str(self.projects[3]))):
+            def sample(root):
+                return probe["apply_policy"](dict(idle, unity=[root.copy()]),probe["editor_policy"]())
+            later = sample(dict(editor, **change))
+            seq = iter([sample(editor), later, later, later])
+            waits = []
+            result = probe["observe"](60,4096,lambda:next(seq),lambda:sum(waits),waits.append,stable_seconds=30)
+            self.assertEqual(result["elapsed_s"],45)
+            self.assertNotIn("_observation", result)
+            self.assertNotIn(str(self.projects[0]), str(result))
+
+    def test_unknown_editor_project_and_worker(self):
+        entries = self.entries(4)
+        target = self.projects[-1]
+        wait = probe["editor_wait"]
+        self.assertIsNone(wait(entries,target,5))
+        self.assertEqual(wait(entries, self.projects[2],5), "project_busy")
+        self.assertEqual(wait(entries+[dict(entries[-1], pid=301)],target,6), "duplicate_project")
+        self.assertEqual(wait(entries+[dict(entries[-1], pid=301,kind="unseen")],target,6), "unknown_editor")
+        self.assertEqual(wait(entries+[dict(entries[0],pid=301,parent=103)],target,6), "unmatched_worker")
+        self.assertEqual(wait(entries+[dict(entries[0],pid=301,parent=999)],target,6), "unmatched_worker")
+        self.assertEqual(wait(entries+[entries[0]],target,6), "unknown_editor")
+        self.assertTrue(wait(entries,None,5))
+        entries[3]["project"] = "relative"
+        self.assertTrue(wait(entries,target,5))
+
+    def test_reject_invalid_limits_and_keep_project_policy(self):
+        import os
+        self.settings_file(limit=5, targets=[str(self.projects[0])])
+        self.assertEqual(self.read(1)["editor_limit"], 1)
+        self.settings_file(limit=5)
+        self.assertTrue(self.read(4)["additional_slot"])
+        for bad in [True, 0, -1, 33, 1.5, "2", None]:
+            self.settings_file(limit=bad)
+            with self.assertRaises(ValueError):
+                probe["editor_policy"]()
+        self.settings_file(limit=2)
+        for bad in ("", "0", "33", "-3", "two", " 2", "02", "1.2"):
+            os.environ["UNITY_EDITOR_LIMIT"] = bad
+            with self.assertRaises(ValueError):
+                probe["editor_policy"]()
+
+    def test_stable_window_tracks_editor_turnover_and_changed_limit(self):
+        self.settings_file(limit=5)
+        four = self.read(4)
+        three = self.read(3)
+        lower = dict(three,editor_limit=4)
+        seq = iter([four, three, lower, lower, lower])
+        waits = []
+        result = probe["observe"](90,4096,lambda:next(seq),lambda:sum(waits),waits.append,
+                                  stable_seconds=30)
+        self.assertEqual((result["status"],result["elapsed_s"]),("recheck_lease",60))
+
+
 class SlotTests(unittest.TestCase):
     def test_disk_reserve_aggregates_same_volume_and_blocks_insufficient_space(self):
         import tempfile
@@ -42,6 +162,7 @@ class SlotTests(unittest.TestCase):
             folder.mkdir()
             settings = folder / "unity-slots.json"
             with patch.dict(os.environ, LOCALAPPDATA=tmp, COMPUTERNAME="DESK"), patch.object(Path, "cwd", return_value=game):
+                os.environ.pop("UNITY_EDITOR_LIMIT", None)
                 self.assertIsNone(probe["local_policy"]())
                 for machine, target in [("OTHER", game), ("DESK", build), ("DESK", game)]:
                     settings.write_text(json.dumps(dict(computer=machine, limit=2, targets=[str(target)])))

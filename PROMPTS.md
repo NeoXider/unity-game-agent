@@ -126,7 +126,9 @@ Only when a full release review is requested, run the complete GameView
 stage with tools/ui-review.py review.json --redesign --gameview-only --plan-key [UI digest].
 On Windows, verify launcher identity against the owner timestamp and runner process.
 Use tools/launcher-observation.ps1 for the paired PowerShell runner. A PID alone is insufficient.
-On an exclusive Windows runner use tools/unity-slot.py --wait 120 before editor launch.
+Check the computer instruction and its resource limits on assignment, transfer and resume.
+On Windows use tools/unity-slot.py --wait 120 before editor launch.
+Keep limits out of project prompts. Respect leases and one operator per project.
 After memory exhaustion add --stable 30 to the 120-second probe. Keep the checkpoint and recheck ownership before opening Unity.
 On full cards use tools/evidence-preflight.py for a read-only link and checksum preview.
 Bind the preview to a fresh task_work_get with --card and --task-id. Check attached Markdown and managed documents separately. Preserve linked evidence.
