@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.100] - 2026-12-30
+
+- Check that the paired delivery plan verifies the absence of Debug. Exercise the diagnostic panel in a separate Editor test.
+
 ## [3.19.99] - 2026-12-30
 
 - Check the gap between visible icon edges and multiline captions inside one action using existing GameView measurements.

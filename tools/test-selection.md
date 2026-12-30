@@ -86,6 +86,8 @@ listing the exact NUnit full names covering normal startup, former triggers,
 saved settings, and relaunch. Use the names from discovery. A single case can
 cover several of these checks. Keep this operational queue separate from the
 approved UI matrix. Do not change an accepted UI key or reuse another role's run.
+Before freezing the paired matrix, check the [diagnostic states](final-review.md#customer-delivery)
+with the delivery defaults. Keep the Editor-only positive check separate.
 
 1. Plan before launch. Without proof, the result is `needs-ship-proof`,
    with a `scope_key` and no executable routes.

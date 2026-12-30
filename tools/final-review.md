@@ -8,6 +8,16 @@ Add `--handoff` to the APK inspection. Keep runtime evidence with the candidate.
 An internal QA build may expose test controls. Record that distinction when
 reporting results. A passed internal test never substitutes for the delivery check.
 
+Use the delivery defaults for both platforms in the paired UI plan.
+Check that Debug is absent on normal startup. Try the former trigger with
+a fresh profile and with saved settings from an earlier version. Record
+whether the normal UI stays active and the diagnostic panel stays closed.
+Exercise the panel in a separate Editor test with the test-only switch enabled.
+
+Check these cases before freezing the plan. If an approved plan expects
+Debug to open in the delivered APK, record the conflict and get the corrected
+plan approved before running it. Preserve earlier results and receipts.
+
 ## Focused retesting
 
 Apply [test selection](test-selection.md) first. Instructions for release-wide
