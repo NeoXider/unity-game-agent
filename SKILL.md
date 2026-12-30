@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.82
+  version: 3.19.83
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -431,6 +431,9 @@ outgoing commits. Commit and push only your own changes to the confirmed remote 
 within owner authorization. Verify the remote SHA and report it separately from game QA. Without
 authorization, record the proposed correction and reproduction. Never weaken a gate to clear an ID.
 
+[Preserve each Play Mode attempt](tools/test-selection.md#preserve-an-attempt-before-any-rerun)
+before rerunning. Use [measured package sizes](tools/mobile-build-and-size.md#measure-the-bytes-in-a-shipped-package)
+to prioritize optimization for equivalent APKs.
 Before collecting a delivery matrix apply [SHIP-01 to the GameView queue](tools/test-selection.md#check-release-defaults-before-a-long-gameview-run).
 Reuse the candidate's verified Play Mode XML with `ship_checks` and `--ship-proof`.
 Apply [QA-08](tools/dispatch-check.md) before waiting for an assignment.

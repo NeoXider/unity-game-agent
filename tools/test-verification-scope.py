@@ -34,6 +34,85 @@ class VerificationPlan(unittest.TestCase):
                                            sha256=hashlib.sha256(data).hexdigest())))
         return receipt
 
+    def test_archive_survives_unity_reusing_its_callback_path(self):
+        selected = prepare(self.plan, self.tests, queue=self.tests[:2])
+        xml = self.root / "callback.xml"
+        target = self.root / "saved"
+        evidence = self.xml.replace(b'total="2"', b'total="2" passed="2" failed="0" skipped="0" inconclusive="0"')
+        xml.write_bytes(evidence)
+        archive = tool["archive_playmode"]
+        result = archive(xml, selected, target)
+        self.assertEqual(archive(xml, selected, target), result)
+        receipt = Path(result["receipt"])
+        self.assertEqual(result["outcome"], "passed")
+        xml.write_text('<test-run result="Passed" total="0"/>')
+        with self.assertRaisesRegex(ValueError, "no Play Mode"):
+            archive(xml, selected, target)
+        self.assertEqual(tool["receipt_data"](receipt, selected["scope_key"]), evidence)
+        self.assertEqual(prepare(self.plan, self.tests, [receipt])["status"], "nothing-to-launch")
+        xml.write_bytes(evidence)
+        receipt.write_text("{}")
+        with self.assertRaisesRegex(ValueError, "archive collision"):
+            archive(xml, selected, target)
+        self.assertEqual(receipt.read_text(), "{}")
+
+    def test_archive_does_not_rebind_or_allow_hardlinks(self):
+        import os
+        archive = tool["archive_playmode"]
+        prod = prepare(self.plan, self.tests)
+        dest = self.root / "stable"
+        raw = self.root / ("PlayMode-" + self.plan["revision"] + ".xml")
+        raw.write_bytes(self.xml.replace(b'total="2"', b'total="2" passed="2" failed="0" skipped="0" inconclusive="0"'))
+        report = archive(raw, prod, dest)
+        target = Path(report["receipt"]).parent / report["evidence"]
+        for different in [dict(self.plan, role="independent"), dict(self.plan, revision="b"*40)]:
+            changed = prepare(different, self.tests)
+            with self.assertRaises(ValueError):
+                archive(target, changed, dest)
+        with self.assertRaisesRegex(ValueError, "different revision"):
+            archive(raw, changed, dest)
+        raw.unlink()
+        os.link(target, raw)
+        with self.assertRaisesRegex(ValueError, "independent of the live"):
+            archive(raw, prod, dest)
+        alias = self.root / "callback.xml"
+        os.link(target, alias)
+        with self.assertRaisesRegex(ValueError, "independent of the live"):
+            archive(alias, prepare(dict(self.plan, role="independent"), self.tests), dest)
+
+    def test_wrong_platform_mixed_xml_does_not_count(self):
+        mixed = self.xml.replace(b'Passed', b'Failed', 2).replace(b'total="2"',
+            b'total="2" passed="1" failed="1" skipped="0" inconclusive="0"')
+        mixed = mixed.replace(b'run result="Failed"', b'run result="Failed(Child)"')
+        mixed = mixed.replace(b'</test-run>', b'<property name="platform" value="EditMode"/></test-run>')
+        selection = prepare(self.plan, self.tests)
+        path = self.root / "editor.xml"
+        path.write_bytes(mixed)
+        with self.assertRaisesRegex(ValueError, "wrong test platform"):
+            tool["archive_playmode"](path, selection, self.root / "saved")
+        receipt = self.make_receipt(selection["scope_key"], mixed)
+        with self.assertRaisesRegex(ValueError, "wrong test platform"):
+            prepare(self.plan, self.tests, retry=receipt)
+
+    def test_archive_preserves_only_exact_diagnostic_input(self):
+        selected = prepare(self.plan, self.tests, queue=self.tests[:2])
+        xml = self.root / "callback.xml"
+        target = self.root / "saved"
+        mixed = self.xml.replace(b'Passed', b'Failed', 2).replace(b'total="2"',
+            b'total="2" passed="1" failed="1" skipped="0" inconclusive="0"')
+        xml.write_bytes(mixed.replace(b'run result="Failed"', b'run result="Failed(Child)"'))
+        result = tool["archive_playmode"](xml, selected, target)
+        self.assertEqual(result["outcome"], "diagnostic")
+        xml.write_text("incomplete")
+        receipt = Path(result["receipt"])
+        self.assertEqual(prepare(self.plan, self.tests, retry=receipt)["playmode_cases"], self.tests[:1])
+        with self.assertRaises(ValueError):
+            prepare(self.plan, self.tests, [receipt])
+        for value in (b"broken", self.xml.replace(b"Tests.Open(2)", b"Tests.Shop"), self.xml):
+            xml.write_bytes(value)
+            with self.assertRaises(ValueError):
+                tool["archive_playmode"](xml, selected, target)
+
     def test_candidate_checks_gate_gameview_without_crediting_routes(self):
         routes = ["gameview-phone/intro", "gameview-tab/intro"]
         plan = dict(self.plan, lane="gameview", select={routes[0]: "shipping candidate"},

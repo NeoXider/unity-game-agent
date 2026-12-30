@@ -70,6 +70,40 @@ screens and verify the resulting format. Pair batch edits with `StopAssetEditing
 This is a size/memory task the owner asked for; unrequested normalisation of import settings a human
 tuned is still forbidden (see SKILL.md guardrails).
 
+## Measure the bytes in a shipped package
+
+Use [apk-footprint.py](apk-footprint.py) with an existing passing
+`apk-check.py` receipt. The tool runs locally without launching Unity,
+unpacking the APK, installing it or changing the checkout.
+
+```powershell
+python -B tools/apk-footprint.py $apk --receipt $verified --repo $root --revision $sha --top 20
+python -B tools/apk-footprint.py $apk --receipt $verified --repo $root --revision $sha --baseline $priorApk $priorReceipt $priorSha
+```
+
+Inspect the ZIP contribution per native ABI, Unity data, other resources,
+code and container overhead. The sum must equal the signed file size.
+Compare only a common Android package and identical ABI set. Check SDK,
+signer, build configuration and quality independently. A negative delta
+means fewer bytes. Record the whole-build change, not the sum of just the
+largest decreases. An unchanged GUID can refer to changed content.
+
+Unity GUID entries and companion streams are grouped by their names.
+The report looks up the biggest groups in the chosen Git commit's tracked
+`Assets/**/*.meta` and requires an actual non-Editor file. It reports
+unmapped entries rather than guessing from filenames. Treat inferred
+mappings as leads. Check the build provenance separately and confirm
+attribution with Unity BuildReport, including bundles and atlases. A
+receipt with a revision must match, but a receipt alone cannot establish
+which code built the file. One serialized container can serve many assets.
+
+Protect runtime loads, sprites cut by coordinates, gradients, transparent
+edges and audio quality. Try target-specific compression on a measured
+bottleneck. Verify the visible outcome before the full matrix, then check
+the resulting package. Never remove an ABI, reduce approved coverage, or
+delete a source file solely because it appears near the top of this list.
+The report is diagnostic and cannot clear the size or signing gates.
+
 ## 3. Sprite atlases
 
 Group small and medium UI sprites **per screen** (one atlas per sprite folder: Common, Gameplay,

@@ -16,8 +16,18 @@ super-size.** Capture exactly what the player gets.
 
 ## Capture method
 
-Use the **Device Simulator**, not the plain Game view — only the simulator applies a real
-`Screen.safeArea`, and safe-area bugs are invisible without it.
+Read the intended view from each profile. Use **Device Simulator** for a
+simulated notch and safe area. Use **GameView** for profiles that explicitly
+require the ordinary game view. Do not assume a previous QA attempt restored
+the right window. A simulator capture does not establish physical device behavior.
+
+Before starting Test Runner, verify `UnityEditor.PlayModeWindow.GetViewType()`
+against the intended profile in the owned, visible editor. Switch deliberately
+and wait for a repaint, then check the actual view, GameView dimensions and
+safe-area insets. Reacquire the view after a switch rather than reusing the old
+window object. Record a wrong view as a setup failure and retry only affected
+cases. Restore the prior view and zoom when done. Never take focus from an
+unrelated project.
 
 - `UnityEditor.PlayModeWindow.SetViewType(PlayModeWindow.PlayModeViewTypes.SimulatorView)` is public
   API and switches the view.

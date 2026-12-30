@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.83] - 2026-12-30
+
+- Inspect verified APK containers, link their GUIDs to Git and compare bytes across matching ABI sets.
+- Archive exact Play Mode selections before another callback can replace the XML.
+- Verify the required Play Mode view before running an ordinary or simulated device profile.
+
 ## [3.19.82] - 2026-12-30
 
 - Check release-default Play Mode evidence before launching a delivery GameView queue.

@@ -146,6 +146,36 @@ error. The result is a diagnostic filter. Never merge XML, infer a complete
 verdict or submit a partial result as final evidence. A failed stage remains
 open until each required result has been checked.
 
+### Preserve an attempt before any rerun
+
+An Editor callback can write to an earlier output again after domain reload.
+Use a fresh directory per attempt, unregister only the callback owned by this
+fixture and copy the completed XML before scheduling another attempt.
+Confirm the active [view and render target](ui-screenshot-truth.md#capture-method)
+first. Reread the view after each switch.
+
+Repeat the exact planner arguments for that launch, including the same
+`--check-queue`, role, prior receipts and retry inputs. Add the archive flags.
+This does not launch tests.
+
+```powershell
+python -B tools/verification-scope.py plan.json inventory.json --check-queue resolved.json --archive-xml $result --archive-dir $evidence
+```
+
+Use a separate evidence directory outside Assets and outside the callback's
+output. The command writes a content-addressed XML and receipt. An identical
+attempt reuses the existing files. A collision blocks the operation. Exit 0
+means a valid passing test selection was preserved. Exit 1 keeps diagnostic
+output only. Exit 2 rejects invalid evidence, including empty, partial or
+unrequested cases. Verify the role, exact source SHA, fresh timestamps and
+run ID against the original launcher records. Do not archive a previous
+profile's XML under a new scope. A receipt is not a QA verdict.
+
+Use the archived receipt as `--prior` only for the same role and context.
+Use `--retry` for a valid mixed focused result. Never join a partial run
+to manufacture a full one. If a callback has already overwritten evidence,
+restore a verified copy or repeat only the missing coverage.
+
 ### Record the handoff
 
 Write one compact line in the existing card or report per attempt. Include

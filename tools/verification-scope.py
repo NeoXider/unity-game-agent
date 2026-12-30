@@ -66,12 +66,19 @@ def receipt_data(path, key):
     return raw
 
 
-def mixed_attempt(path, key, expected):
+def require_platform(root, lane):
+    if any(p.get("value", "").casefold() != lane
+           for p in root.findall(".//property[@name='platform']")):
+        raise ValueError(f"wrong test platform for {lane}")
+
+
+def mixed_attempt(path, key, expected, lane="playmode"):
     """Select a diagnostic retry. Never manufacture a passing XML from a mixed result."""
     try:
         root = ET.fromstring(receipt_data(path, key))
     except (ET.ParseError, LookupError) as exc:
         raise ValueError("unreadable retry XML") from exc
+    require_platform(root, lane)
     cases = root.findall(".//test-case")
     if root.tag != "test-run" or names([c.get("fullname") for c in cases]) != expected:
         raise ValueError("retry XML does not match the previous exact selection")
@@ -132,10 +139,99 @@ def completed(files, key, lane, catalog):
             passed = names(report["verified_routes"])
         else:
             passed = set(scope["passed"](raw, named=True))
+            require_platform(ET.fromstring(raw), lane)
         if not passed <= catalog:
             raise ValueError("receipt contains checks outside the inventory")
         done.update(passed)
     return done
+
+
+def archive_playmode(xml, selection, destination):
+    """Copy a settled NUnit result out of the Unity callback's reusable output path."""
+    if (selection.get("lane") != "playmode" or selection.get("status") != "ready"
+            or selection.get("role") not in {"author", "independent"}
+            or not re.fullmatch("[0-9a-f]{40}", selection["revision"])
+            or not re.fullmatch("[0-9a-f]{64}", selection["scope_key"])):
+        raise ValueError("use the verified Play Mode selection for this attempt")
+    expected = names(selection["playmode_cases"])
+    if set(selection["reasons"]) != expected:
+        raise ValueError("planned names and reasons differ")
+    xml = xml.resolve(strict=True)
+    declared = re.fullmatch(r"PlayMode-([a-f0-9]{40})(?:-.+)?\.xml", xml.name, re.I)
+    if declared and declared[1].lower() != selection["revision"]:
+        raise ValueError("XML names a different revision")
+    path = xml.parent / "receipt.json"
+    prior = read(path) if path.exists() else None
+    if ((isinstance(prior, dict) and "scope_key" in prior and prior.get("evidence") == xml.name)
+            or (re.fullmatch("[a-f0-9]{64}", xml.parent.name)
+                and re.fullmatch("[a-f0-9]{64}", xml.parent.parent.name))):
+        raise ValueError("an existing archived run cannot be relabeled as a new selection")
+    before = xml.stat()
+    if before.st_nlink != 1 or not xml.is_file():
+        raise ValueError("a single unlinked callback file is required, independent of the live archive")
+    raw = xml.read_bytes()
+    try:
+        root = ET.fromstring(raw)
+    except (ET.ParseError, LookupError) as e:
+        raise ValueError("unfinished Play Mode XML") from e
+    cases = root.findall(".//test-case")
+    if not cases or root.tag != "test-run":
+        raise ValueError("no Play Mode tests discovered")
+    require_platform(root, "playmode")
+    if names([c.get("fullname") for c in cases]) != expected:
+        raise ValueError("observed test names differ from this attempt's selection")
+    if root.get("result") == "Passed":
+        scope["focused"](raw, selection)
+        require_suite_success(root)
+        outcome = "passed"
+    else:
+        # Keep failed evidence as diagnostic only. The existing --retry
+        # policy independently validates all counters and suite outcomes.
+        outcome = "diagnostic"
+    digest = hashlib.sha256(raw).hexdigest()
+    directory = destination.resolve() / selection["scope_key"] / digest
+    target = directory / ("PlayMode-" + selection["revision"] + ".xml")
+    receipt = directory / "receipt.json"
+    if target == xml.resolve():
+        raise ValueError("use a separate destination from the Unity callback")
+    after = xml.stat()
+    if (before.st_mtime_ns != after.st_mtime_ns or not os.path.samestat(before, after)
+            or after.st_nlink != 1 or raw != xml.read_bytes()):
+        raise ValueError("callback changed the result during capture")
+    directory.mkdir(parents=True, exist_ok=True)
+    if directory.resolve() != directory:
+        raise ValueError("use an ordinary evidence directory")
+    record = {k: selection[k] for k in ("scope_key", "revision", "role", "lane")}
+    record.update(evidence=target.name, sha256=digest, outcome=outcome, cases=len(cases))
+    for path, data in ((target, raw), (receipt, json.dumps(record, sort_keys=True).encode("utf-8"))):
+        if path.is_symlink() or path.resolve() != path:
+            raise ValueError("linked archive path")
+        try:
+            with path.open("xb") as stream:
+                stream.write(data)
+        except FileExistsError:
+            pass
+        if path.samefile(xml) or path.stat().st_nlink != 1:
+            raise ValueError("archive must be independent of the live XML and other files")
+        if path.read_bytes() != data:
+            raise ValueError("archive collision, retain existing evidence")
+    return dict(receipt=str(receipt), **record)
+
+
+def require_suite_success(root):
+    counters = ("total", "passed", "failed", "skipped", "inconclusive")
+    if not all(k in root.attrib for k in counters):
+        raise ValueError("missing SHIP-01 NUnit counters")
+    for group in [root, *root.iter("test-suite")]:
+        count = str(len(group.findall(".//test-case")))
+        if (group.get("result") != "Passed" or group.find("failure") is not None or group.get("label")
+                or any(group.get(k) != count for k in ("total", "passed"))
+                or any(group.get(k, "0") != "0" for k in ("failed", "skipped", "inconclusive"))):
+            raise ValueError("inconsistent SHIP-01 suite status or counts")
+    require_platform(root, "playmode")
+    for case in root.iter("test-case"):
+        if case.find("failure") is not None or case.get("label"):
+            raise ValueError("unresolved Play Mode result in SHIP-01 evidence")
 
 
 def shipping_preflight(plan, key, receipt):
@@ -150,21 +246,7 @@ def shipping_preflight(plan, key, receipt):
     raw = receipt_data(receipt, key)
     scope["passed"](raw, plan["ship_checks"])
     root = ET.fromstring(raw)
-    counters = ("total", "passed", "failed", "skipped", "inconclusive")
-    if not all(k in root.attrib for k in counters):
-        raise ValueError("missing SHIP-01 NUnit counters")
-    for group in [root, *root.iter("test-suite")]:
-        count = str(len(group.findall(".//test-case")))
-        if (group.get("result") != "Passed" or group.find("failure") is not None or group.get("label")
-                or any(group.get(k) != count for k in ("total", "passed"))
-                or any(group.get(k, "0") != "0" for k in ("failed", "skipped", "inconclusive"))):
-            raise ValueError("inconsistent SHIP-01 suite status or counts")
-    if any(p.get("value", "").casefold() != "playmode"
-           for p in root.findall(".//property[@name='platform']")):
-        raise ValueError("SHIP-01 needs a Play Mode result")
-    for case in root.iter("test-case"):
-        if case.find("failure") is not None or case.get("label"):
-            raise ValueError("unresolved Play Mode result in SHIP-01 evidence")
+    require_suite_success(root)
     return dict(sha256=hashlib.sha256(raw).hexdigest(), cases=sorted(plan["ship_checks"]))
 
 
@@ -202,7 +284,7 @@ def prepare(plan, catalog, receipts=(), queue=None, *, retry=None, timings=None,
     if retry is not None:
         if "full" in plan or lane == "gameview":
             raise ValueError("mixed XML retries are for focused NUnit diagnostics only")
-        done.update(mixed_attempt(retry, key, set(pending)))
+        done.update(mixed_attempt(retry, key, set(pending), lane))
         pending = [s for s in pending if s not in done]
     requirements = plan.get("requires_env", {})
     if not isinstance(requirements, dict) or not set(requirements) <= set(chosen):
@@ -259,6 +341,8 @@ def main():
     parser.add_argument("--prior", type=Path, action="append", default=[], help="same-context evidence receipt")
     parser.add_argument("--check-queue", type=Path, help="JSON list of resolved names from the adapter before execution")
     parser.add_argument("--retry", type=Path, help="same-context receipt for a mixed focused NUnit XML")
+    parser.add_argument("--archive-xml", type=Path, help="copy the settled Play Mode result before a retry")
+    parser.add_argument("--archive-dir", type=Path, help="independent evidence directory for --archive-xml")
     parser.add_argument("--ship-proof", type=Path, help="Play Mode receipt covering the planned release-default tests")
     parser.add_argument("--timings", type=Path, help="qa-timing.py JSON for estimates only, never coverage")
     args = parser.parse_args()
@@ -277,6 +361,12 @@ def main():
             raise ValueError("empty resolved queue")
         result = prepare(plan, catalog, args.prior, queue, retry=args.retry, timings=args.timings,
                          ship_proof=args.ship_proof)
+        if args.archive_xml or args.archive_dir:
+            if not args.archive_xml or not args.archive_dir or not args.check_queue:
+                parser.error("archive with the exact --check-queue, --archive-xml and --archive-dir")
+            archived = archive_playmode(args.archive_xml, result, args.archive_dir)
+            print(json.dumps(archived, sort_keys=True))
+            return 0 if archived["outcome"] == "passed" else 1
         print(json.dumps(result, sort_keys=True))
         return 0 if result["status"] == "ready" else 3
     except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError, OSError) as exc:
