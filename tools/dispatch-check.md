@@ -65,6 +65,26 @@ Keep tokens, prompts and conversation content out of snapshots.
   reserved verdict. No fresh run, expired heartbeat or missing evidence is
   sufficient reason by itself to retry.
 
+## Review after a return
+
+Compare the previous review queue, submitted revision, open finding IDs,
+current reservation and proposed verdict destinations before a long run.
+Use the server's review preflight when available. In the normal MCP context
+compare `card.column`, `qa_review.column`, and `card.qa_loop.queue` with
+`previous_id` and `previous_status`. A reservation can be issued even when a
+previous failure belongs to a different stage. Confirm that the submitted
+correction is linked to that failure. Verify the exact required set of IDs,
+frozen plan keys, independent reviewer, and the next human gate. Preserve
+additional changes in the report. Never omit an unresolved issue.
+
+If the server rejects a completed submission, keep the original reservation
+ID, SHA, XML, GameView results, report ID and hashes. Record the response
+and reread the task before retrying. Do not change the workflow, omit a
+human approval, rewrite evidence or impersonate the reviewer. On supported
+servers let the same independent reviewer recover the undelivered decision
+only when the original evidence still matches. Do not recover a pass by
+inference. A changed source or invalid artifact needs a separate assessment.
+
 Exit 0 means a clean routing preflight or a live observed lease. Exit 1 signals
 a flag, wait or unconfirmed execution. Exit 2 means invalid or unavailable
 inputs. None of these grants permission to build or release.

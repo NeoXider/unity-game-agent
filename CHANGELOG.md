@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.89] - 2026-12-30
+
+- Recognize quoted Unity import worker names, including HW workers, and check parent process order.
+- Verify the review route before a long run and preserve completed evidence after a failed submission.
+
 ## [3.19.88] - 2026-12-30
 
 - Find trusted same-context Play Mode receipts automatically. Reopen named failures and reject changed evidence.

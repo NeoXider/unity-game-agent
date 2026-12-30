@@ -56,7 +56,11 @@ changing this minimum. Do not change the page file from a job.
 Run from the selected project root. Inspect `limit_source`, `editor_limit`,
 `editors_open` and `editor_wait_reason`. Count all live batch and interactive
 editors, including builds outside the current installation. Import workers
-must match a live parent and project. A duplicate project, unknown process
+must match a live parent and project. Windows can quote the `-name` flag.
+Accept a verified Unity import worker, including `AssetImportWorkerHW0`,
+only with the correct parent, path and start order. A worker stays distinct
+from a second editor. Never classify by a project name substring.
+A duplicate project, unknown process
 or detached worker blocks another start. Check leases separately. Reuse the
 same editor for the same project under its operator. A reduced limit delays
 new jobs while current jobs finish. A free slot grants no authority to cancel

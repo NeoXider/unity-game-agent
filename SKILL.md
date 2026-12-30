@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.88
+  version: 3.19.89
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -457,6 +457,9 @@ to prioritize optimization for equivalent APKs.
 Before collecting a delivery matrix apply [SHIP-01 to the GameView queue](tools/test-selection.md#check-release-defaults-before-a-long-gameview-run).
 Reuse the candidate's verified Play Mode XML with `ship_checks` and `--ship-proof`.
 Apply [QA-08](tools/dispatch-check.md) before waiting for an assignment.
+For a resubmission check [verdict routing](tools/dispatch-check.md#review-after-a-return)
+before spending an editor slot. A rejected report delivery calls for a
+delivery check. Do not repeat the recorded gameplay to repair a queue.
 Confirm the actual route and lease, stage returned work under the correct
 process and retain completed material groups for reuse. For moving shadow
 checks use the [frame recorder](tools/end-of-frame-capture.md) and a frozen

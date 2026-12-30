@@ -68,6 +68,54 @@ class MachineSlotTests(unittest.TestCase):
         self.assertEqual(self.read(4)["editor_wait_reason"], "editor_limit")
         self.assertEqual(probe["blockers"](self.read(0),4096), [])
 
+    def test_worker_command_line_matches_a_name_argument_only(self):
+        parse = probe["editor_fields"]
+        root = ["Unity.exe", "-projectPath", str(self.projects[0])]
+        for name in ("AssetImportWorkerHW0","AssetImportWorkerHW1","AssetImportWorker0","AssetImportWorker12"):
+            self.assertEqual(parse(root+["-name",name,"-batchmode"]),("import",root[2]))
+        for args in (["-name","AssetImportWorkerHW"], ["-name","AssetImportWorker77fake"], ["-name"],
+                     ["-name","actual","-name","AssetImportWorker0"],["-projectPath","foo"]):
+            self.assertEqual(parse(root+args)[0],"unknown")
+        self.assertEqual(parse(root+["-batchmode", "-logFile","C:/tmp/foo -name AssetImportWorkerHW0 copy.log"])[0],
+                         "batch")
+        self.assertEqual(parse(["Unity.exe","-projectPath","C:/Games/AssetImportWorker0"])[0],"interactive")
+
+    def test_windows_quoted_arguments_keep_the_log_separate(self):
+        import os
+        if os.name != "nt":
+            self.skipTest("requires native Windows argument parsing")
+        project = str(self.projects[0])
+        base = f'"C:/Program Files/Unity.exe" "-projectPath" "{project}"'
+        parent = dict(pid=1,parent=0,started=1,command=base)
+        for suffix, expected in [
+            (' "-name" "AssetImportWorkerHW0"',None),
+            (' -name "AssetImportWorker7"',None),
+            (' -batchmode -logFile "D:/temp/Foo -name AssetImportWorkerHW0 copy.log"',"duplicate_project")]:
+            child=dict(pid=2,parent=1,started=2,command=base+suffix)
+            rows=probe["parse_processes"]([child,parent])
+            self.assertEqual(probe["editor_wait"](rows,self.projects[-1],3),expected)
+            self.assertTrue(all("command" not in row for row in rows))
+
+    def test_unity_6_child_with_trailing_import_name(self):
+        parse = probe["editor_fields"]
+        root = ["Unity.exe", "-batchMode", "-noUpm", "-name", "AssetImportWorkerHW0",
+                "-projectPath", str(self.projects[0])]
+        tail = ["-parentPid", "71", "-nographics", "-name", "AssetImport"]
+        self.assertEqual(parse(root+tail, parent=71), ("import",str(self.projects[0])))
+        for cmd in (root+tail[:-1]+["Other"], root+tail[2:], root+tail+["-name", "AssetImport"],
+                    root+[a for a in tail if a != "-nographics"],
+                    root+tail+["-parentPid","71"], root[2:]+tail):
+            self.assertEqual(parse(cmd,parent=71)[0],"unknown")
+        self.assertEqual(parse(root+tail,parent=84)[0],"unknown")
+
+    def test_reused_parent_pid_cannot_own_an_older_importer(self):
+        worker, root = self.entries(1)
+        worker["started"],root["started"]=2,3
+        wait = probe["editor_wait"]
+        self.assertEqual(wait([worker,root],self.projects[-1],2),"unmatched_worker")
+        root["started"]=1
+        self.assertIsNone(wait([worker,root],self.projects[-1],2))
+
     def test_ambiguous_computer_settings(self):
         self.settings.write_text('{"computer":"BOX","limit":1,"limit":5}')
         with self.assertRaisesRegex(ValueError, "duplicate key"):

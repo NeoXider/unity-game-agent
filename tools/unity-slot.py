@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -13,20 +14,80 @@ import time
 # verifiable role is a blocker. A lone import worker can outlive a crashing editor.
 PROBE = r"""
 $ErrorActionPreference='Stop'
+[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false)
 $editors=@(Get-CimInstance Win32_Process -Filter "Name='Unity.exe'" | ForEach-Object {
-  $line=$_.CommandLine
-  $kind=if(-not $line){'unknown'}elseif($line -match 'AssetImportWorker'){'import'}elseif($line -match '-batchmode'){'batch'}else{'interactive'}
-  $project=$null
-  if ($line -match '(?:^|\s)"?-projectPath"?\s+(?:"([^"]+)"|(\S+))') {
-    $project=if ($Matches[1]) {$Matches[1]} else {$Matches[2]}
-  }
   $born=if ($_.CreationDate) {$_.CreationDate.ToUniversalTime().Ticks} else {$null}
-  [pscustomobject]@{pid=$_.ProcessId;kind=$kind;parent=$_.ParentProcessId;project=$project;started=$born}
+  [pscustomobject]@{pid=$_.ProcessId;parent=$_.ParentProcessId;started=$born;command=$_.CommandLine}
 })
 $m=Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory
 if(!$m -or $null -eq $m.AvailableMBytes -or !$m.CommitLimit -or !$m.CommittedBytes){throw 'memory data unavailable'}
 [pscustomobject]@{unity=$editors;ram_mib=[int]$m.AvailableMBytes;commit_mib=[int][Math]::Floor(($m.CommitLimit-$m.CommittedBytes)/1MB)} | ConvertTo-Json -Compress
 """
+
+
+def windows_args(line):
+    """Use Windows argument quoting, including empty strings and escaped quotes."""
+    import ctypes
+    from ctypes import wintypes
+    shell = ctypes.WinDLL("shell32")
+    kernel = ctypes.WinDLL("kernel32")
+    split = shell.CommandLineToArgvW
+    split.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_int)]
+    split.restype = ctypes.POINTER(wintypes.LPWSTR)
+    release = kernel.LocalFree
+    release.argtypes = [ctypes.c_void_p]
+    release.restype = ctypes.c_void_p
+    count = ctypes.c_int()
+    values = split(line, ctypes.byref(count))
+    if not values:
+        raise RuntimeError("cannot identify Unity arguments")
+    try:
+        return list(values[:count.value])
+    finally:
+        release(values)
+
+
+def editor_fields(args, *, parent=None):
+    """Only a name argument can identify a worker. A log path cannot."""
+    if not args:
+        return "unknown", None
+    tokens = [str(v).casefold() for v in args[1:]]
+    projects = [i for i, v in enumerate(tokens, 1) if v == "-projectpath"]
+    names = [i for i, v in enumerate(tokens, 1) if v == "-name"]
+    if (len(projects) != 1 or projects[0] + 1 >= len(args)
+            or len(names) > 2 or (names and names[-1] + 1 >= len(args))):
+        return "unknown", None
+    parents = [i for i, v in enumerate(tokens, 1) if v == "-parentpid"]
+    if parents and (len(parents) != 1 or parents[0] + 1 >= len(args)
+                    or type(parent) is not int or parent <= 0 or args[parents[0] + 1] != str(parent)):
+        return "unknown", None
+    # Unity 6000.6 may append a second, generic process name after
+    # the numbered worker name. Require corroborating child arguments.
+    if len(names) == 2 and (not parents or "-batchmode" not in tokens or "-nographics" not in tokens
+                            or args[names[1] + 1] != "AssetImport"
+                            or not re.fullmatch(r"AssetImportWorker(?:HW)?[0-9]+", args[names[0] + 1])):
+        return "unknown", None
+    project = args[projects[0] + 1]
+    if names:
+        name = args[names[0] + 1]
+        if re.fullmatch(r"AssetImportWorker(?:HW[0-9]+|[0-9]*)", name, re.I):
+            return "import", project
+        if not name or "assetimportworker" in name.casefold():
+            return "unknown", None
+    return "batch" if "-batchmode" in tokens else "interactive", project
+
+
+def parse_processes(rows):
+    if not isinstance(rows, list):
+        raise ValueError("expected Unity process list")
+    result = []
+    for row in rows:
+        line = row.get("command")
+        kind, project = editor_fields(windows_args(line) if isinstance(line, str) and line.strip() else [],
+                                      parent=row.get("parent"))
+        result.append(dict(pid=row.get("pid"), parent=row.get("parent"), started=row.get("started"),
+                           kind=kind, project=project))
+    return result
 
 
 def unique_settings(pairs):
@@ -99,6 +160,7 @@ def editor_wait(entries, target, limit, *, identities=None):
     if target is None:
         return "exclusive_or_unknown_target"
     roots, workers, pids, projects = {}, [], set(), set()
+    starts = {}
     try:
         if not (Path(target) / "ProjectSettings" / "ProjectVersion.txt").is_file():
             return "unknown_target"
@@ -110,6 +172,7 @@ def editor_wait(entries, target, limit, *, identities=None):
             if "started" in row and (type(row["started"]) is not int or row["started"] <= 0):
                 return "unknown_editor"
             pids.add(pid)
+            starts[pid] = row.get("started")
             path = Path(row["project"])
             if not path.is_absolute() or not (path / "ProjectSettings" / "ProjectVersion.txt").is_file():
                 return "unknown_project"
@@ -118,7 +181,7 @@ def editor_wait(entries, target, limit, *, identities=None):
                 return "unknown_project"
             project = (stat.st_dev, stat.st_ino)
             if kind == "import":
-                workers.append((row["parent"], project))
+                workers.append((row["parent"], project, pid))
             elif kind in ("batch", "interactive"):
                 if project == (selected.st_dev, selected.st_ino):
                     return "project_busy"
@@ -130,8 +193,11 @@ def editor_wait(entries, target, limit, *, identities=None):
                     identities.append((pid, kind, row.get("started"), project))
             else:
                 return "unknown_editor"
-        if any(type(parent) is not int or roots.get(parent) != p for parent, p in workers):
-            return "unmatched_worker"
+        for parent, project, pid in workers:
+            if type(parent) is not int or roots.get(parent) != project:
+                return "unmatched_worker"
+            if starts[parent] is not None and starts[pid] is not None and starts[parent] > starts[pid]:
+                return "unmatched_worker"
     except (OSError, KeyError, TypeError, ValueError):
         return "unknown_project"
     if not roots:
@@ -201,6 +267,7 @@ def snapshot():
     if result.returncode:
         raise RuntimeError("Windows could not verify Unity processes and memory")
     data = json.loads(result.stdout)
+    data['unity'] = parse_processes(data.get('unity'))
     return apply_policy(data, editor_policy())
 
 
