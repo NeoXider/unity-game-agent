@@ -1712,9 +1712,6 @@ def print_failures(rows, compact):
 
 # la_store.MAX_TASK_ATTACHMENTS. The optional audit-only slot never counts
 # as room for a regular upload. Use the live card's limit on older servers.
-ATLAS_TASK_LIMIT = 100
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
@@ -1732,6 +1729,8 @@ def main():
                         help="check developer handoff format, byte limit and attachment capacity")
     parser.add_argument("--atlas-limit", type=int,
                         help="attachment_limit from task_work_get (default 100, excluding audit-only capacity)")
+    parser.add_argument("--atlas-card", type=Path, help="one current task_work_get items response with counters")
+    parser.add_argument("--atlas-task-id", help="expected task ID for --atlas-card")
     parser.add_argument("--atlas-occupied", type=int, help="current attachment count from task_work_get")
     parser.add_argument("--atlas-pending", type=int, help="remaining developer uploads before QA")
     parser.add_argument("--plan-key", help="reject changes to the previously reviewed plan SHA-256")
@@ -1754,20 +1753,23 @@ def main():
                 if player_index.safe(target.absolute(), missing=True):
                     raise ValueError(f"choose new --player-index and --out paths, file exists: {target}")
         handoff_block = None
-        if any(value is not None for value in (args.atlas_occupied, args.atlas_pending, args.atlas_limit)):
-            limit = ATLAS_TASK_LIMIT if args.atlas_limit is None else args.atlas_limit
-            if (not args.atlas_ready or args.atlas_occupied is None or args.atlas_pending is None
-                    or not 1 <= limit <= ATLAS_TASK_LIMIT
-                    or not 0 <= args.atlas_occupied <= limit or args.atlas_pending < 0):
-                raise ValueError("use --atlas-ready with valid attachment limit, occupied and pending counts")
-            # A reserved reviewer can only append the fresh Play Mode XML and Markdown audit.
-            free = limit - args.atlas_occupied
-            if free < args.atlas_pending + 2:
-                handoff_block = (f"LogicAtlas handoff blocked. {free} attachment slots available, "
-                                 f"need {args.atlas_pending} for delivery and 2 for independent QA.")
+        counts = (args.atlas_occupied, args.atlas_limit)
+        if any(v is not None for v in (*counts, args.atlas_pending, args.atlas_card, args.atlas_task_id)):
+            if not args.atlas_ready or args.atlas_pending is None:
+                raise ValueError("use --atlas-ready and --atlas-pending for attachment planning")
+            budget = runpy.run_path(str(Path(__file__).with_name("evidence-preflight.py")))
+            if args.atlas_card is not None or args.atlas_task_id is not None:
+                if not args.atlas_card or not args.atlas_task_id or any(v is not None for v in counts):
+                    raise ValueError("use --atlas-card and --atlas-task-id without manual attachment counts")
+                page = budget["read_snapshot"](args.atlas_card)
+                status = budget["page_capacity"](page, args.atlas_task_id, args.atlas_pending)
+            else:
+                limit = budget["ATLAS_TASK_LIMIT"] if args.atlas_limit is None else args.atlas_limit
+                status = budget["capacity"](args.atlas_occupied, limit, args.atlas_pending)
+            handoff_block = status["handoff_block"]
         elif args.atlas_ready:
-            handoff_block = ("LogicAtlas handoff blocked. Supply --atlas-occupied and --atlas-pending "
-                             "to check attachment capacity.")
+            handoff_block = ("LogicAtlas handoff blocked. Supply --atlas-card and --atlas-task-id "
+                             "or --atlas-occupied, plus --atlas-pending to check attachment capacity.")
         data = args.manifest.read_bytes() if player_index is None else player_index.read(args.manifest)
         if args.atlas_ready:
             if not (args.redesign and args.gameview_only and args.plan_key):

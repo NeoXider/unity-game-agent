@@ -139,15 +139,16 @@ Use verification-scope.py --check-queue [resolved.json] --gameview-pid [interact
 from the Unity root. Verify the first planned viewport before continuing. Preserve prior NUnit results.
 Keep limits out of project prompts. Respect leases and one operator per project.
 After memory exhaustion add --stable 30 to the 120-second probe. Keep the checkpoint and recheck ownership before opening Unity.
-On full cards use tools/evidence-preflight.py for a read-only link and checksum preview.
+Before recording, run tools/evidence-preflight.py --capacity-only [pending uploads] --card [one fresh task_work_get items page] --task-id [ID].
+On full cards collect every original page through next_offset=null at one revision for a read-only link and checksum preview.
 Bind the preview to a fresh task_work_get with --card and --task-id. Check attached Markdown and managed documents separately. Preserve linked evidence.
 Before retiring old attachments, verify downloaded replacements with --copies, the current
 --card and --task-id. See tools/ui-review.md. Keep the originals on any discrepancy.
 For large GameView exports, use tools/pack-review.py on the completed manifest before upload.
 Retain the source and verify the full output under the same plan key.
 For LogicAtlas rerun with --atlas-ready on the exact gameview-review.json before upload.
-Read task_work_get before delivery. Pass --atlas-occupied [attachment count] --atlas-pending
-[remaining developer uploads]. Recheck after uploads with the refreshed count and zero pending.
+Pass --atlas-card [one fresh page] --atlas-task-id [ID] --atlas-pending [remaining developer uploads].
+Recheck after uploads with a fresh page and zero pending.
 Keep two places for the independent reviewer's XML and report. When blocked, inspect the full
 HTML and correct outstanding defects. Refresh capacity before handoff. Preserve linked evidence.
 Attach GameView-Review. Before any Android work confirm an independent stage=unity PASS with

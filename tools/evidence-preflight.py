@@ -34,17 +34,84 @@ def source(root, item):
     return data
 
 
+ATLAS_TASK_LIMIT = 100
+QA_SLOTS = 2
+
+
+def capacity(occupied, limit, pending):
+    """The extra reserved audit attachment counts as used, never as ordinary capacity."""
+    if (any(type(x) is not int for x in (occupied, limit, pending))
+            or not 1 <= limit <= ATLAS_TASK_LIMIT or not 0 <= occupied <= limit + 1 or pending < 0):
+        raise ValueError("use valid attachment limit, occupied and pending counts")
+    free = max(0, limit - occupied)
+    over = max(0, occupied - limit)
+    needed = pending + QA_SLOTS
+    missing = max(0, needed + occupied - limit)
+    message = None
+    if missing:
+        message = (f"LogicAtlas handoff blocked. {free} attachment slots available, "
+                   f"need {pending} for delivery and {QA_SLOTS} for independent QA. "
+                   f"Occupied {occupied}/{limit}. Short by {missing} ordinary slots.")
+    return dict(occupied=occupied, limit=limit, available=free, over_limit=over, pending=pending,
+                for_qa=QA_SLOTS, short_by=missing, handoff_block=message)
+
+
+def page_capacity(page, task_id, pending):
+    if (not isinstance(page, dict) or page.get("ok") is not True
+            or not isinstance(task_id, str) or not task_id.strip() or page.get("id") != task_id
+            or not isinstance(page.get("rev"), str) or not page["rev"].strip()):
+        raise ValueError("expected a successful task_work_get page for the selected task")
+    status = capacity(page.get("attachment_count"), page.get("attachment_limit"), pending)
+    if type(page.get("attachment_remaining")) is not int or page["attachment_remaining"] != status["available"]:
+        raise ValueError("inconsistent attachment counters")
+    entries = page.get("attachments")
+    if not isinstance(entries, list) or (not entries and status["occupied"]) or "next_offset" not in page:
+        raise ValueError("missing attachment rows or page offset")
+    start = 0
+    for i, row in enumerate(entries):
+        if not isinstance(row, dict) or type(row.get("index")) is not int:
+            raise ValueError("missing attachment index")
+        if not i:
+            start = row["index"]
+        if row["index"] != start + i or not 0 <= row["index"] < status["occupied"]:
+            raise ValueError("attachment row disagrees with page counters")
+    end = start + len(entries)
+    if end < status["occupied"]:
+        if type(page["next_offset"]) is not int or page["next_offset"] != end:
+            raise ValueError("invalid attachment page offset")
+    elif page["next_offset"] is not None:
+        raise ValueError("unexpected continuation after last attachment")
+    return dict(status, id=task_id, rev=page["rev"])
+
+
+def read_snapshot(path):
+    data = sys.stdin.buffer.read() if str(path) == "-" else path.read_bytes()
+    return json.loads(data, object_pairs_hook=unique)
+
+
+def complete_card(card, task_id):
+    """Accept a single complete response or ordered pages from one board revision."""
+    pages = card if isinstance(card, list) else [card]
+    if not pages:
+        raise ValueError("empty attachment pages")
+    rows, first = [], None
+    for i, page in enumerate(pages):
+        meta = page_capacity(page, task_id, 0)
+        if first is not None and first != meta:
+            raise ValueError("attachment pages use different revisions or counters")
+        first = meta
+        entries = page.get("attachments")
+        if (entries and entries[0]["index"] != len(rows)) or (not entries and len(pages) > 1):
+            raise ValueError("attachment order is stale or incomplete")
+        rows.extend(entries)
+        if (page["next_offset"] is not None) != (i < len(pages) - 1):
+            raise ValueError("incomplete attachment snapshot, read through next_offset=null")
+    return rows, first["rev"]
+
+
 def check_card(inventory, card, task_id):
     """Match stored IDs and positions before any proposed transfer. Never authorize a write."""
-    if not task_id or not isinstance(card, dict) or card.get("id") != task_id:
-        raise ValueError("supply the expected task ID and its task_work_get result")
-    rows = card.get("attachments")
-    rev = card.get("rev")
-    if not isinstance(rev, str) or not rev.strip() or not isinstance(rows, list) or card.get("ok", True) is not True:
-        raise ValueError("incomplete card snapshot")
-    for pos, row in enumerate(rows):
-        if type(row.get("index")) is not int or row["index"] != pos:
-            raise ValueError("attachment order is stale or incomplete")
+    rows, rev = complete_card(card, task_id)
     checked = set()
     for group in ("images", "reports"):
         for item in inventory[group]:
@@ -57,6 +124,7 @@ def check_card(inventory, card, task_id):
             url = item.get("url")
             if (not isinstance(url, str) or not re.fullmatch(r"/api/task-files/f_[0-9a-f]{32}", url)
                     or row.get("url") != url or row.get("name") != item.get("name")
+                    or row.get("sha256") != item.get("sha256")
                     or row.get("cover") is not False or row.get("image") is not (group == "images")
                     or sum(other.get("url") == url for other in rows) != 1):
                 raise ValueError(f"attachment {index} changed, duplicated or protected")
@@ -150,21 +218,28 @@ def verify_copies(root, inventory, preview, copies):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("inventory", type=Path)
-    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("inventory", type=Path, nargs="?")
+    parser.add_argument("--root", type=Path)
+    parser.add_argument("--capacity-only", type=int, metavar="PENDING",
+                        help="check room for planned uploads and independent QA using one task_work_get page")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--copies", type=Path, help="inventory of downloaded report and image copies")
     parser.add_argument("--card", type=Path, help="fresh task_work_get JSON, or - for stdin")
     parser.add_argument("--task-id", help="expected LogicAtlas card ID for --card")
     args = parser.parse_args()
     try:
+        if args.capacity_only is not None:
+            if not args.card or not args.task_id or any((args.inventory, args.root, args.out, args.copies)):
+                parser.error("--capacity-only needs just --card and --task-id")
+            status = page_capacity(read_snapshot(args.card), args.task_id, args.capacity_only)
+            print(json.dumps(dict(status, preview_only=True), sort_keys=True))
+            sys.exit(2 if status["handoff_block"] else 0)
+        if not args.inventory or not args.root:
+            parser.error("provide inventory and --root for a transfer plan")
         inventory = json.loads(args.inventory.read_bytes(), object_pairs_hook=unique)
-        card = None
-        if args.card is not None:
-            data = sys.stdin.buffer.read() if str(args.card) == "-" else args.card.read_bytes()
-            card = json.loads(data, object_pairs_hook=unique)
-            if not isinstance(card, dict) or not args.task_id:
-                raise ValueError("supply --card and --task-id together")
+        card = read_snapshot(args.card) if args.card else None
+        if args.card is not None and (card is None or not args.task_id):
+            raise ValueError("supply --card and --task-id together")
         preview = plan(args.root, inventory, card=card, task_id=args.task_id)
         if args.copies:
             if card is None:

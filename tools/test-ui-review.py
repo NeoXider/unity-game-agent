@@ -986,6 +986,39 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("GameView-Review:", ready.stdout)
         self.assertNotIn("handoff blocked", path.with_suffix(".gameview.html").read_text(encoding="utf-8"))
 
+    def test_overflow_from_live_card_keeps_report_without_delivery_receipt(self):
+        identity = self.paired_plan()
+        path = self.folder / "gameview-review.json"
+        path.write_text(json.dumps(self.plan))
+        card = self.folder / "card.json"
+        snapshot = dict(id="one", rev="board", ok=True, attachment_count=101, attachment_limit=100,
+                        attachment_remaining=0, next_offset=1, attachments=[{"index": 0}])
+        card.write_text(json.dumps(snapshot))
+
+        def check(*args):
+            return self.run_tool("ui-review.py", path.name, "--redesign", "--gameview-only", "--plan-key",
+                                 identity, "--atlas-ready", "--atlas-pending", "4", *args)
+
+        args = ["--atlas-card", card.name, "--atlas-task-id", "one"]
+        for extra in (args, ["--atlas-occupied", "101"]):
+            result = check(*extra)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("Short by 7", result.stderr)
+            self.assertNotIn("GameView-Review:", result.stdout)
+            report = path.with_suffix(".gameview.html").read_text(encoding="utf-8")
+            self.assertIn("101/100", report)
+            self.assertEqual(report.count("<article "), 8)
+        for extra in (args[:-1] + ["other"], args + ["--atlas-limit", "100"], args + ["--atlas-occupied", "0"]):
+            self.assertEqual(check(*extra).returncode, 2)
+        card.write_text(json.dumps(dict(snapshot, attachment_count=94, attachment_remaining=6)))
+        for bad in (dict(attachments=[{"index": 100}]), dict(next_offset=100)):
+            card.write_text(json.dumps(dict(snapshot, attachment_count=94, attachment_remaining=6, **bad)))
+            self.assertEqual(check(*args).returncode, 2)
+        card.write_text(json.dumps(dict(snapshot, attachment_count=94, attachment_remaining=6)))
+        ready = check(*args)
+        self.assertEqual(ready.returncode, 0, ready.stderr)
+        self.assertIn("GameView-Review:", ready.stdout)
+
     def test_atlas_room_for_reviewer_after_developer_uploads(self):
         identity = self.paired_plan()
         path = self.folder / "gameview-review.json"

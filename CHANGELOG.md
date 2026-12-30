@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.94] - 2026-12-30
+
+- Estimate attachment space before recording and retain the complete visual report when a prior audit used an extra slot.
+- Require consistent task pages and matching source hashes before proposing evidence transfers.
+
 ## [3.19.93] - 2026-12-30
 
 - Compare launcher resources in the signed APK to a source-checked Unity export, including density, foreground and background.

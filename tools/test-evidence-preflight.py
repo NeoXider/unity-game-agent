@@ -66,8 +66,62 @@ class TransferTests(unittest.TestCase):
                 for i in range(4)]
         rows[3].update(name=self.img["name"], url=self.url, image=True)
         self.inventory["reports"][1].update(index=1, name="stored.md", url=rows[1]["url"])
-        rows[1]["name"] = "stored.md"
-        return dict(id="card", rev="r1", attachments=rows)
+        rows[1].update(name="stored.md", sha256=self.inventory["reports"][1]["sha256"])
+        rows[3]["sha256"] = self.img["sha256"]
+        return dict(id="card", rev="r1", ok=True, attachments=rows, attachment_count=4, attachment_limit=100,
+                    attachment_remaining=96, next_offset=None)
+
+    def test_capacity_includes_existing_audit_overflow_and_reserves_two(self):
+        budget = tool["page_capacity"]
+        overflow = dict(self.card(), attachment_count=101, attachment_remaining=0, next_offset=4, reserved_audit="review")
+        blocked = budget(overflow, "card", 4)
+        self.assertEqual((blocked["short_by"], blocked["over_limit"], blocked["available"]), (7, 1, 0))
+        self.assertIn("101/100", blocked["handoff_block"])
+        self.assertEqual(budget(dict(overflow, attachment_count=100), "card", 4)["short_by"], 6)
+        self.assertIsNone(budget(dict(overflow, attachment_count=94, attachment_remaining=6),
+                                 "card", 4)["handoff_block"])
+        for update in (dict(attachment_count=102), dict(attachment_remaining=1), dict(attachment_count=True),
+                       dict(attachment_limit=101), dict(attachment_remaining=False), dict(rev=" "), dict(ok=False)):
+            with self.subTest(update=update), self.assertRaises(ValueError):
+                budget(dict(overflow, **update), "card", 4)
+        with self.assertRaises(ValueError):
+            budget(overflow, "another", 4)
+        ready = dict(overflow, attachment_count=94, attachment_remaining=6)
+        for bad in (dict(next_offset=100), dict(next_offset=None), dict(attachments=[dict(index=100)]),
+                    dict(attachments=[]), dict(attachments=[dict(index=-1)]),
+                    dict(attachments=[dict(index=0), dict(index=2)], next_offset=3)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                budget(dict(ready, **bad), "card", 4)
+
+    def test_first_page_is_enough_for_planning_but_not_for_retirement(self):
+        card = self.card()
+        # The selected objects both fit on page one. An unseen duplicate can invalidate a transfer.
+        first = dict(card, attachment_count=5, attachment_remaining=95, next_offset=4)
+        second = dict(first, next_offset=None, attachments=[dict(index=4, url="elsewhere")])
+        self.assertIsNone(tool["page_capacity"](first, "card", 2)["handoff_block"])
+        result = plan(self.root, self.inventory, card=[first, second], task_id="card")
+        self.assertEqual(result["checked_card"]["occupied"], 5)
+        for invalid in (first, [first], dict(first, next_offset=None),
+                        [first, dict(second, rev="new")], [first, dict(second, id="other")],
+                        [dict(first, next_offset=3), second], [second, first],
+                        [first, dict(second, attachments=[dict(index=4, url=self.url)])]):
+            with self.assertRaises(ValueError):
+                plan(self.root, self.inventory, card=invalid, task_id="card")
+        card["attachments"][3]["sha256"] = "0" * 64
+        with self.assertRaises(ValueError):
+            plan(self.root, self.inventory, card=card, task_id="card")
+
+    def test_capacity_cli_reads_only_the_summary(self):
+        arg = [sys.executable, "-B", str(Path(__file__).with_name("evidence-preflight.py").resolve()),
+               "--card", "-", "--task-id", "card", "--capacity-only", "2"]
+        for n, code, short in ((96, 0, 0), (100, 2, 4), (101, 2, 5)):
+            card = dict(self.card(), attachment_count=n, attachment_remaining=max(0, 100-n), next_offset=4)
+            proc = subprocess.run(arg, input=json.dumps(card).encode(), capture_output=True)
+            self.assertEqual(proc.returncode, code, proc.stderr)
+            result = json.loads(proc.stdout)
+            self.assertEqual(result["short_by"], short)
+            self.assertTrue(result["preview_only"])
+            self.assertNotIn(self.url, proc.stdout.decode())
 
     def test_bind_fresh_card_snapshot(self):
         card = self.card()

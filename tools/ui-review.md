@@ -376,7 +376,7 @@ the same profiles and states, including their order, across repairs. For subsequ
   attaches the sheet and evidence, then copies the final successful `UI-Review:` line into the
   Markdown audit. A missing line, revision mismatch or reduced coverage blocks a pass.
 
-For LogicAtlas developer handoff add `--atlas-ready` with both counts below and validate the actual
+For LogicAtlas developer handoff add `--atlas-ready` with the capacity evidence below and validate the actual
 `gameview-review.json` before uploading. The review endpoint accepts at most 4 MiB even when
 the attachment uploader permits more. Remove whitespace first. If necessary use a common
 hierarchy prefix and elide identical derived fields only if the original values can be
@@ -404,7 +404,11 @@ report IDs. Each report needs a unique `id`. Prefer the live document revision a
 downloaded file digests over hashes computed from unverified local copies.
 
 Before proposing any move, include `--card card.json --task-id <card UUID>` with the fresh
-task_work_get data object. Include the index and URL for attached reports as well as images.
+task_work_get response. Supply one complete page or a JSON array of all original
+pages in order. Follow `next_offset` until null, keeping the same card, counts and
+revision. Never treat a first page as a complete inventory or change the counters
+to match a partial set. Preserve the index, URL and SHA-256 for attached reports
+as well as images.
 A managed document without those fields needs its own revision check. The tool rejects
 moved, replaced, ambiguous or protected rows and records the observed board revision.
 Refresh the snapshot after any change. Never apply an index from an earlier revision.
@@ -435,7 +439,33 @@ attached report is retired together with its images, verify the retained replace
 and its content against each report separately. Recheck all live references.
 The preview remains read-only and cannot confer removal permission.
 
-Check card capacity before uploading optional screenshots and again just before moving the task.
+### Plan room for the next handoff
+
+Check space before a long recording, before optional uploads and after delivery.
+For the early estimate request `task_work_get` with `view=items` and `limit=1`.
+Save its JSON response privately, including `ok`, `id`, `rev`, the counters,
+the page rows and `next_offset`. Set `$pending` to the actual number of remaining
+developer uploads. Count an APK if planned. The two places for the independent
+reviewer's XML and report are added separately.
+
+```powershell
+python -B tools/evidence-preflight.py --capacity-only $pending --card page.json --task-id $taskId
+```
+
+Exit 2 and a positive `short_by` mean the delivery does not fit. For example,
+101 attachments on a card with 100 regular places and 4 incoming files require
+7 places to be freed. The extra audit attachment is already occupied. Never
+use a reviewer allowance to plan developer uploads. Use approved document
+storage for supplemental media, preserve required evidence, and resolve
+capacity before delivery. An upload issue does not justify a second capture.
+
+For the developer's final `ui-review.py` command include `--atlas-ready`,
+`--atlas-card page.json --atlas-task-id $taskId --atlas-pending $pending`.
+Use one fresh page for that check. A complete ordered inventory is still
+required before transferring evidence. An estimate alone is never authority
+to delete an attachment, edit a report or clear a hold.
+
+Manual counts remain supported. Check them before uploading optional screenshots and again just before moving the task.
 Read `attachment_limit` and `attachment_count` from the same fresh `task_work_get`
 response. Use the total across all pages. For a card with 96 attachments and two
 outstanding uploads, use `--atlas-ready --atlas-limit 100 --atlas-occupied 96 --atlas-pending 2`.
