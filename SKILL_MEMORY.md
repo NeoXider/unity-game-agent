@@ -26,6 +26,7 @@ Each line: when it was learned → where the rule lives now. Read the document, 
 
 | Learned | Lesson | Lives in |
 |---|---|---|
+| 2026-12 | Check the actual lease and phase, exclude inactive material groups, bind shadow measurements to a visible render | [QA-08](tools/dispatch-check.md), [capture](tools/end-of-frame-capture.md) |
 | 2026-12 | Verify actual input and outcome, preserve blocked evidence, check adjacent routes and inspect exported icons before Gradle | [QA-07](tools/prevention.md), [Android launcher](tools/android-launcher-preflight.md) |
 | 2026-05 | `.bat` scripts: CRLF, escaped parentheses in `IF`, idempotency smoke test | `tools/validate-skill.ps1`, `tools/test-scripts.ps1` |
 | 2026-07 | Renaming sliced sprites: rewrite `internalIDToNameTable` and `sprites[].name` | `project-profiles/plain-ugui.md` |

@@ -63,6 +63,44 @@ def descendants(tasks, game):
         result.update(found)
 
 
+def closed_materials(tasks, parent):
+    """A completed group is retained, not deleted or copied into a second project."""
+    children = descendants(tasks, parent["id"])
+    if not children or any(
+            row.get("column") not in {"done", "gf_history"}
+            or tags(row) & HOLDS or row.get("external_claim")
+            or (row.get("qa_review") or {}).get("status") in {"reserved", "fail"}
+            for row in children):
+        raise ValueError("materials have incomplete, held or unverified descendants")
+    if (parent.get("assignee") or parent.get("assignees") or parent.get("external_claim")
+            or parent.get("qa_review") or tags(parent) & HOLDS):
+        raise ValueError("materials workspace is still assigned, held or under review")
+    return len(children)
+
+
+def finish_materials(snapshot, game):
+    """Propose one reversible move once every delivery is complete."""
+    if snapshot.get("next_cursor") or snapshot.get("detail") != "full":
+        raise ValueError("load a complete detail=full snapshot")
+    tasks = {required(row, "id"): row for row in snapshot["tasks"]}
+    owner = tasks[game]
+    if (len(tasks) != len(snapshot["tasks"]) or owner.get("work_type") != "project"
+            or "#game" not in tags(owner) or owner.get("column") != "games_work" or tags(owner) & HOLDS):
+        raise ValueError("expected one active game")
+    parent = unique([r for r in descendants(tasks, game) if "gf:materials" in tags(r)], "materials")
+    if (not parent or parent.get("parent_id") != game or parent.get("work_type") != "project"
+            or parent.get("column") not in {"project_work", "gf_history"}):
+        raise ValueError("missing or unexpected materials workspace")
+    count = closed_materials(tasks, parent)
+    batch = None
+    if parent["column"] == "project_work":
+        rev = required(snapshot, "rev")
+        batch = dict(rev=rev, key="materials-finished-" + digest([game, parent["id"], rev])[:24],
+                     actions=[dict(action="move", id=parent["id"], to="gf_history")],
+                     reason="Все задания материалов завершены. Сохранить их в истории этапов.", dry_run=True)
+    return dict(batch=batch, workspace=parent["id"], completed=count)
+
+
 def plan(snapshot, brief):
     if snapshot.get("next_cursor") or snapshot.get("detail") != "full":
         raise ValueError("use a complete detail=full task snapshot")
@@ -88,14 +126,19 @@ def plan(snapshot, brief):
     scope = children
     parent = unique([c for c in scope if "gf:materials" in tags(c)], "materials")
     if parent and (parent["work_type"] != "project" or parent["parent_id"] != game or tags(parent) & HOLDS
-                   or parent["column"] != "project_work"):
+                   or parent["column"] not in {"project_work", "gf_history"}):
         raise ValueError("wrong or inactive materials workspace")
+    retained = parent and parent["column"] == "gf_history"
+    if retained:
+        closed_materials(tasks, parent)
     template = read(TEMPLATE)
     parent_id = parent["id"] if parent else "$materials"
     design_track = unique([c for c in scope if "gf:concept-track" in tags(c)], "concept track")
     if design_track and (design_track["parent_id"] != parent_id or tags(design_track) & HOLDS
-                         or design_track.get("column") != "project_work"):
+                         or design_track.get("column") not in {"project_work", "gf_history", "done"}):
         raise ValueError("wrong or inactive concept track")
+    if design_track and design_track["column"] != "project_work":
+        closed_materials(tasks, design_track)
     actions, pending, known, stamps, states = [], {}, {}, {}, {}
     excludes = brief.get("excluded", {})
     if not isinstance(excludes, dict) or set(excludes) - LANES.keys():
@@ -164,6 +207,8 @@ def plan(snapshot, brief):
         track = next(c for c in template["children"] if "gf:concept-track" in c["labels"])
         group = track if lane == "design" else template
         node = next(c for c in group["children"] if label in c["labels"])
+        if lane == "design" and design_track and design_track["column"] != "project_work":
+            raise ValueError("an existing completed concept track requires review before a new selection")
         if lane == "design" and not design_track:
             actions.append(dict(action="create", ref="choice", parent_id=parent_id, work_type="process",
                                 title=track["title"] + " · " + name, column="project_work",
@@ -197,8 +242,13 @@ def plan(snapshot, brief):
                                column="project_work", work_type="project", title="Материалы · " + name,
                                document=template["document"], labels=template["labels"], workflow=template["workflow"]))
     request = None
+    if actions and retained:
+        if pending:
+            raise ValueError("reconcile conflicts before reactivating completed materials")
+        actions.insert(0, dict(action="move", id=parent_id, to="project_work"))
     if actions:
-        request = dict(rev=required(snapshot, "rev"), key="materials-" + digest([game, actions])[:32],
+        identity = [game, actions, snapshot["rev"]] if retained else [game, actions]
+        request = dict(rev=required(snapshot, "rev"), key="materials-" + digest(identity)[:32],
                        actions=actions, reason="Подготовка материалов параллельно основной работе", dry_run=True)
     return dict(batch=request, inputs=stamps, existing=known, reconcile=pending, choice=selection, states=states)
 
@@ -234,10 +284,19 @@ def check_package(expected, deliveries, base):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path)
-    parser.add_argument("brief", type=Path)
+    parser.add_argument("brief", type=Path, nargs="?")
+    parser.add_argument("--finish-materials", metavar="GAME_ID",
+                        help="dry-run moving a completely delivered materials group to stage history")
     parser.add_argument("--check", type=Path)
     args = parser.parse_args()
     try:
+        if args.finish_materials:
+            if args.brief or args.check:
+                parser.error("--finish-materials takes only the snapshot and game ID")
+            print(json.dumps(finish_materials(read(args.snapshot), args.finish_materials), ensure_ascii=False, indent=2))
+            return 0
+        if not args.brief:
+            parser.error("a production brief is required")
         result = plan(read(args.snapshot), read(args.brief))
         if args.check:
             check_package(result, read(args.check), args.check.parent)

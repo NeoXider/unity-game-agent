@@ -4,6 +4,7 @@ from datetime import datetime
 import hashlib
 from fnmatch import fnmatchcase
 from html import escape
+import io
 import json
 import math
 from statistics import median
@@ -125,7 +126,121 @@ def shadow_edge_contrast(pixels, y, start, stop):
     return contrast if contrast > max(14, median(noise)*3) else 0
 
 
-def edge_issues(rgb, case, spec, viewport, base):
+def shadow_contract(spec):
+    """Freeze the moving subject and phase. A whole-screen scan cannot establish coverage."""
+    if "shadow_probes" not in spec:
+        return {}
+    probes = spec["shadow_probes"]
+    if spec.get("frame_sync") is not True or not isinstance(probes, list) or not probes:
+        raise ValueError("declare non-empty shadow_probes with frame_sync")
+    result = {}
+    for probe in probes:
+        if not isinstance(probe, dict) or set(probe) != {"path", "phase", "overlays"}:
+            raise ValueError("shadow probe needs path, phase and overlays")
+        name, phase = required(probe, "path"), required(probe, "phase")
+        layers = probe["overlays"]
+        if (not name.endswith("/Shadow") or name in result or "*" in name or "?" in name
+                or not isinstance(layers, list)
+                or any(not isinstance(p, str) or not p.strip() or p != p.strip() for p in layers)
+                or len(layers) != len(set(layers))):
+            raise ValueError(f"{name}: invalid or duplicate shadow probe")
+        if result and next(iter(result.values()))["phase"] != phase:
+            raise ValueError("all probes in one state need the same phase")
+        result[name] = probe
+    return result
+
+
+def shadow_panels(data):
+    return [node["ink"] for name, node in data.items()
+            if "/WindowLayer/" in name and name.endswith("/Panel")
+            and isinstance(node, dict) and valid_rect(node.get("ink"))]
+
+
+def shadow_sample(pixels, size, data, textures, panels, node, *, strict=False):
+    """Return all usable spans, including the coordinates needed to reproduce a hit."""
+    w, h = size
+    l, b, r, _ = node["ink"]
+    x, y = round((l+r)/2), round(h-b)
+    radius = min(22, int((r-l)/4))
+    sample = dict(center=[x, y], radius=radius, spans=[])
+    if radius < 5 or x-radius < 0 or x+radius > w or not 3 <= y <= h-3:
+        return dict(sample, hidden="off screen or too small")
+    if any(inside([x-radius, h-y-3, x+radius, h-y+3], panel) for panel in panels):
+        return dict(sample, hidden="behind a panel")
+    spans = visible_shadow_spans(data, textures, node, h-y, x-radius, x+radius)
+    if strict:
+        # Even a partially covered band must leave ten uninterrupted pixels.
+        for left, bottom, right, top in panels:
+            if top <= h-y-3 or bottom >= h-y+3:
+                continue
+            spans = [(a, b) for start, stop in spans for a, b in (
+                (start, min(stop, math.floor(left))), (max(start, math.ceil(right)), stop))
+                     if b-a >= 10]
+    for start, stop in spans:
+        if stop-start < 10:
+            continue
+        mid = (start+stop)//2
+        sample["spans"].append(dict(left=start, right=stop, x=mid,
+                                    before=pixels[mid, y-1], after=pixels[mid, y],
+                                    contrast=shadow_edge_contrast(pixels, y, start, stop)))
+    if not sample["spans"]:
+        sample["hidden"] = "no continuous visible span of 10 pixels"
+    return sample
+
+
+def shadow_interference(data, sample, subject, patterns, height):
+    """Conservative bounds. Unknown order or alpha never cancels a contrast finding."""
+    y = height - sample["center"][1]
+    depth = subject.get("drawOrder")
+    overlays, unknown = [], []
+    atlas = data.get("shadowLayers", {})
+    for name, layer in data.items():
+        if layer is subject:
+            continue
+        # Square brackets form part of a captured instance ID, e.g. Wave[1].
+        effect = any(name == p or fnmatchcase(name, p.replace("[", "[[]")) for p in patterns)
+        opaque = isinstance(layer, dict) and layer.get("opaqueSprite") is True
+        if not (effect or opaque):
+            continue
+        order = layer.get("drawOrder") if isinstance(layer, dict) else None
+        ordered = type(order) is int and type(depth) is int and order >= 0 and depth >= 0
+        if ordered and order < depth:
+            continue
+        if not isinstance(layer, dict) or not valid_rect(layer.get("ink")):
+            unknown.append(name)
+            continue
+        l, b, r, t = layer["ink"]
+        if (b >= y+3 or t <= y-3
+                or not any(l < s["right"] and r > s["left"] for s in sample["spans"])):
+            continue
+        if opaque and (not ordered or order == depth or not isinstance(layer.get("texture"), str)
+                       or layer["texture"] not in atlas):
+            unknown.append(name)
+        elif effect:
+            overlays.append(name)
+    return overlays, unknown
+
+
+def shadow_probe_issues(data, name, probe, sample):
+    node = data[name]
+    source = node.get("source")
+    if (type(node.get("drawOrder")) is not int or node["drawOrder"] < 0
+            or not isinstance(source, list) or len(source) != 4
+            or any(type(v) is not int or v < 0 for v in source) or min(source[2:]) < 1):
+        yield f"{name}: require measured shadow depth and source rectangle"
+    if data.get("motionPhase") != probe["phase"]:
+        yield f"{name}: expected shadow phase {probe['phase']}"
+    if sample.get("hidden"):
+        yield f"{name}: {sample['hidden']}. Capture the visible edge in the same phase"
+    layers, unknown = shadow_interference(data, sample, node, probe["overlays"], data["size"][1])
+    if unknown:
+        yield f"{name}: unknown projection or alpha for {', '.join(unknown[:4])}"
+    if layers:
+        yield (f"{name}: mixed shadow sample with {', '.join(layers[:4])}. "
+               "Capture an unobstructed view in the same phase")
+
+
+def edge_issues(rgb, case, spec, viewport, base, *, image_bytes=None):
     """Report a flat gutter at an inset or a sharply truncated soft shadow."""
     w, h = rgb.size
     if [w, h] != viewport["size"]:
@@ -149,6 +264,7 @@ def edge_issues(rgb, case, spec, viewport, base):
             neighbor = rgb.crop(inner)
             if colors and neighbor.getcolors(1) != [(neighbor.width * neighbor.height, colors[0][1])]:
                 yield f"background: flat {side} strip at the safe edge ({depth}px)"
+    probes = shadow_contract(spec)
     sync = spec.get("frame_sync", False)
     if type(sync) is not bool:
         raise ValueError("frame_sync must be a boolean")
@@ -169,15 +285,26 @@ def edge_issues(rgb, case, spec, viewport, base):
         if sync or "frame" in case:
             if type(case.get("frame")) is not int or case["frame"] != frame:
                 raise ValueError("capture and geometry refer to different render frames")
-        digest = hashlib.sha256((base / required(case, "image")).read_bytes()).hexdigest()
+        if image_bytes is None:
+            image_bytes = (base / required(case, "image")).read_bytes()
+        if not image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError("synchronized shadow checks require the original PNG")
+        digest = hashlib.sha256(image_bytes).hexdigest()
         if data.get("pngSha256") != digest:
             raise ValueError("measured frame does not match the captured PNG bytes")
+    if probes:
+        for field in ("revision", "state", "profile"):
+            if required(case, field) != required(data, field):
+                raise ValueError(f"{field} mismatch in shadow measurements")
+        if data.get("size") != [w, h] or not all(type(v) is int for v in data["size"]):
+            raise ValueError("shadow measurements have the wrong viewport")
+        for name in probes:
+            if not isinstance(data.get(name), dict) or not data[name].get("source"):
+                yield f"{name}: planned shadow missing or no source"
     textures = shadow_layer_textures(data, base)
     # The lower edge of a tile behind a modal often crosses a *foreground*
     # glyph or button. Only measure portions that can actually be seen.
-    panels = [node["ink"] for name, node in data.items()
-              if "/WindowLayer/" in name and name.endswith("/Panel")
-              and isinstance(node, dict) and valid_rect(node.get("ink"))]
+    panels = shadow_panels(data)
     pixels = rgb.load()
     worst = None
     for name, node in data.items():
@@ -185,19 +312,17 @@ def edge_issues(rgb, case, spec, viewport, base):
             continue
         if not valid_rect(node.get("ink")):
             raise ValueError(f"{name}: invalid shadow ink")
-        l, b, r, _ = node["ink"]
-        x, y = round((l+r)/2), round(h-b)
-        radius = min(22, int((r-l)/4))
-        if radius < 5 or x-radius < 0 or x+radius > w or not 3 <= y <= h-3:
-            continue
-        if any(inside([x-radius, h-y-3, x+radius, h-y+3], panel) for panel in panels):
-            continue
-        for start, stop in visible_shadow_spans(data, textures, node, h-y, x-radius, x+radius):
-            if stop-start < 10:
-                continue
-            contrast = shadow_edge_contrast(pixels, y, start, stop)
+        sample = shadow_sample(pixels, (w, h), data, textures, panels, node)
+        if name in probes:
+            exposed = shadow_sample(pixels, (w, h), data, textures, panels, node, strict=True)
+            yield from shadow_probe_issues(data, name, probes[name], exposed)
+            # Also keep the original scan so narrowing a sample never hides a failure.
+            if exposed != sample:
+                sample["spans"].extend(exposed["spans"])
+        for span in sample["spans"]:
+            contrast = span["contrast"]
             if contrast and (worst is None or contrast > worst[0]):
-                worst = contrast, name, (start+stop)//2, y
+                worst = contrast, name, span["x"], sample["center"][1]
     if worst:
         contrast, name, x, y = worst
         yield f"{name}: abrupt lower shadow edge at pixel ({x},{y}), contrast {contrast:.1f}"
@@ -232,6 +357,8 @@ DESIGN_CHECKS = ("alignment", "text", "safe_area", "overlays", "style")
 
 def plan_key(plan):
     """Fingerprint planned coverage independently of revision and observed results."""
+    for state in plan["states"]:
+        shadow_contract(state)
     scope = {k: plan[k] for k in ("states", "profiles")}
     data = json.dumps(scope, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
@@ -1154,6 +1281,8 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
         raise ValueError("declare supplemental overlay guards for planned states")
     sweep = []
     for (state,), item in states.items():
+        if shadow_contract(item) and not redesign:
+            raise ValueError(f"{state}: planned shadow probes require --redesign")
         check_input_policy(state, item, states, require_interactions)
         rules = {}
         for source in (item.get("overlay_guards", {}), (overlay_guards or {}).get(state, {})):
@@ -1272,10 +1401,11 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
             issues.append("stale or unknown revision")
         try:
             path = (base / required(case, "image")).resolve()
+            encoded = path.read_bytes() if redesign and spec.get("frame_sync") else None
             def check_edges(rgb):
                 if redesign:
-                    issues.extend(edge_issues(rgb, case, spec, viewport, base))
-            size, digest = inspect(path, check_edges)
+                    issues.extend(edge_issues(rgb, case, spec, viewport, base, image_bytes=encoded))
+            size, digest = inspect(io.BytesIO(encoded) if encoded is not None else path, check_edges)
             row.update(image=path, size=size, digest=digest)
             if size != profiles[profile]["size"]:
                 issues.append(f"actual {size}, expected {profiles[profile]['size']}")

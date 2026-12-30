@@ -740,6 +740,36 @@ at least four pixels wide ending exactly at the measured inset of a rendered bac
 finding if the next two rows or columns change. Inspect the marked seam. UI anchors can be
 correct even if the artwork stops at the safe root. Keep backgrounds full bleed.
 
+### QA-08. Verify the subject in the captured phase
+
+Use the [same-frame recorder](end-of-frame-capture.md) for new moving
+shadow probes. Declare `frame_sync: true` and a nonempty `shadow_probes`
+list in the state before freezing. Require the actual path ending with
+`/Shadow`, observed `phase` and `overlays` paths or globs for transient
+effects. `*` and `?` are wildcards. Square brackets are literal instance
+suffixes. Use an empty list only when no interference is expected.
+Keep the same expected phase in the measurement as `motionPhase`.
+This is an observation of the game event, not a constant copied from the plan.
+
+The strict sample needs an uninterrupted ten-pixel band. Panels clip the
+visible band even when they cover only part of it. Missing foreground alpha,
+unresolved projection, an obscuring effect, or the absence of the expected
+subject calls for another visible frame in the same phase. Preserve the
+original report and all existing contrast checks. A mismatch cannot clear a
+previous failure. Never attach a next-frame measurement to an old image.
+
+To diagnose one existing capture, use the original key and full revision.
+
+```powershell
+python -B tools/shadow-probe.py $manifest --revision $sha --plan-key $uiKey --state $state --profile $profile --shadow $path --overlay "*/Wave*/Flash*"
+```
+
+Use the UI key digest without the count suffix. Exit 1 means further review
+is required, including legacy unbound samples. Exit 2 means invalid evidence.
+The diagnostic does not issue UI or game verdicts. The original full sample
+and any exposed subregion retain the same threshold. A zero score means the
+threshold was not exceeded, not that the two raw pixels are identical.
+
 For new moving shadow and occlusion checks, set `frame_sync: true` in the
 frozen state spec. In `--redesign` mode include the same integer `frame` in
 the capture and its measurements. Add `pngSha256` to the measurements with

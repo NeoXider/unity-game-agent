@@ -1,0 +1,159 @@
+"""Confirm assignment evidence under fallback, holds and incomplete snapshots."""
+from pathlib import Path
+import runpy
+import unittest
+from unittest.mock import Mock
+
+
+tool = runpy.run_path(str(Path(__file__).with_name("dispatch-check.py")))
+
+
+class DispatchTests(unittest.TestCase):
+    def setUp(self):
+        self.task = dict(id="card", work_type="bug", column="rd_qa", tags=["Unity"], assignee="tester")
+        self.profile = dict(agent=dict(id="tester"), design_route_per_task=True,
+                            design_route_id="visual", routes=dict(active_id="regular",
+                                items=[dict(id="visual", engine="main", model="studio", effort="high")]),
+                            queue=dict(next=[]))
+        self.job = dict(kind="task_assigned", task_id="card", since="1970-01-01T00:05:00Z",
+                        run=dict(id=14, started_at=600, heartbeat_at=654, expires_at=725))
+        self.agent = dict(id="tester", state="working", run_state="active", engine="main", model="regular",
+                          effort="max", jobs=[self.job])
+        self.presence = dict(agents=[self.agent], now=660)
+        self.attempt = dict(task_id="card", agent_id="tester", job_id=14, id=48, kind="task_assigned",
+                            status="limited", duration_s=26, started=572, model="free")
+        self.runs = dict(runs=[self.attempt])
+
+    def inspect(self, intent="functional", job=14):
+        return tool["inspect_job"](self.task, self.profile, intent, self.presence, self.runs, job)
+
+    def test_functional_fix_cannot_inherit_design_policy_by_mistake(self):
+        self.assertFalse(self.inspect()["flags"])
+        for label in ("gf:design", "gf:polish", "gf:final"):
+            self.task["tags"] = [label]
+            self.assertTrue(self.inspect()["dedicated"])
+            self.assertIn("check-design-labels-against-functional-scope", self.inspect()["flags"])
+            self.assertIn("verify-design-model-and-effort", self.inspect("polish")["flags"])
+        self.agent.update(model="studio", effort="high")
+        self.assertFalse(self.inspect("final")["flags"])
+        self.task["tags"] = []
+        self.assertIn("check-missing-design-route", self.inspect("design")["flags"])
+
+    def test_dedicated_policy_is_conditional_on_the_server(self):
+        self.task["tags"] = ["gf:polish"]
+        self.profile["design_route_per_task"] = False
+        self.assertFalse(self.inspect()["dedicated"])
+        self.assertFalse(self.inspect()["flags"])
+        self.profile["design_route_per_task"] = True
+        self.task["work_type"] = "project"
+        self.assertFalse(self.inspect()["dedicated"])
+        self.task.update(column="gf_release", work_type="bug", tags=["gf:final", "manual"])
+        self.assertIn("held-or-closed", self.inspect()["flags"])
+
+    def test_queued_limited_and_live_are_different(self):
+        self.agent["jobs"] = []
+        self.profile["queue"]["next"] = [dict(kind="task_assigned", task_id="card",
+                                             job_id=14, created=self.job["since"])]
+        self.assertEqual(self.inspect()["state"], "queued")
+        self.assertEqual(self.inspect()["queue_age_s"], 360)
+        self.agent["jobs"] = [self.job]
+        self.profile["queue"]["next"] = []
+        state = self.inspect()
+        self.assertEqual((state["state"], state["model"], state["heartbeat_age_s"]), ("live", "regular", 6))
+        self.assertEqual(state["observed_wait_s"], 272)
+        self.assertEqual(len(state["attempts"]), 1)
+        self.assertEqual(state["attempts"][0]["status"], "limited")
+        self.agent["jobs"] = []
+        self.assertEqual(self.inspect()["state"], "no-current-lease")
+
+    def test_expired_future_wrong_task_and_chat_do_not_prove_start(self):
+        self.assertEqual(self.inspect(job=10)["state"], "different-job")
+        for t in (550, 630, 725, 726):
+            self.presence["now"] = t
+            self.assertEqual(self.inspect()["state"], "unconfirmed-lease")
+        self.presence["now"] = 660
+        self.agent["jobs"] = [dict(self.job, task_id="other"), dict(self.job, kind="dm")]
+        self.assertEqual(self.inspect()["state"], "no-current-lease")
+        self.agent["jobs"] = [self.job, dict(self.job, run=dict(self.job["run"], id=15))]
+        self.assertEqual(self.inspect()["state"], "conflict")
+
+    def test_external_review_owner_and_modes_remain_visible(self):
+        self.task.update(external_claim={"id": "lease"}, tags=["blocked"])
+        self.agent["run_state"] = "answer_only"
+        self.assertEqual(set(self.inspect()["flags"]), {"held-or-closed", "external-claim-at-review",
+                                                        "verify-agent-mode"})
+        self.task.update(assignee="new")
+        with self.assertRaisesRegex(ValueError, "assignment changed"):
+            self.inspect()
+
+    def test_active_dispatch_and_policy_are_checked_separately(self):
+        self.task["tags"] = ["gf:final"]
+        self.agent["active_dispatch"] = dict(engine="main", model="studio", effort="high")
+        good = self.inspect("final")
+        self.assertFalse(good["flags"])
+        self.assertEqual((good["engine"], good["model"], good["effort"]), ("main", "studio", "high"))
+        self.agent.update(model="studio", effort="high")
+        for key in ("engine", "model", "effort"):
+            self.agent["active_dispatch"] = dict(engine="main", model="studio", effort="high")
+            self.agent["active_dispatch"][key] = "wrong"
+            self.assertIn("verify-design-model-and-effort", self.inspect("final")["flags"])
+        self.agent["jobs"].insert(0, dict(self.job, task_id="other"))
+        self.assertEqual(self.inspect("final")["state"], "unconfirmed-route")
+        self.agent["jobs"] = [dict(self.job, activity="resource_wait")]
+        self.assertEqual(self.inspect("final")["state"], "resource-wait")
+        self.agent["run_state"] = "stopping"
+        self.assertEqual(self.inspect("final")["state"], "held")
+
+    def test_omitted_route_switch_only_known_when_manageable(self):
+        del self.profile["design_route_per_task"]
+        with self.assertRaisesRegex(ValueError, "unconfirmed design route"):
+            self.inspect()
+        self.profile["can_manage"] = True
+        self.assertFalse(self.inspect()["dedicated"])
+
+    def test_reserved_review_belongs_to_the_reviewer_and_stays_bound(self):
+        self.task["qa_review"] = dict(status="reserved", reviewer_id="qa", id="r1")
+        with self.assertRaisesRegex(ValueError, "assignment changed"):
+            self.inspect()
+        self.profile["agent"]["id"] = "qa"
+        self.agent["id"] = "qa"
+        self.assertEqual(self.inspect()["state"], "unconfirmed-reservation")
+        self.job["activity"] = "review"
+        self.assertEqual(self.inspect()["reservation"], "r1")
+        self.assertEqual(self.inspect()["state"], "live")
+        card = {k:v for k,v in self.task.items() if k != "id"}
+        later = dict(card, qa_review=dict(card["qa_review"], id="r2"))
+        client = Mock()
+        client.request.side_effect = [dict(tasks={"card": card}), self.profile, self.runs,
+                                      self.presence, dict(tasks={"card": later})]
+        with self.assertRaisesRegex(ValueError, "changed while sampling"):
+            tool["read_assignment"](client, "card", "functional")
+
+    def test_pending_resource_wait_must_be_this_card(self):
+        self.profile["queue"]["next"] = [dict(kind="task_assigned", task_id="card", job_id=14,
+                                             created=self.job["since"])]
+        for reason in ("resource_wait", "unity_wait", "project_wait"):
+            self.agent.update(state="waiting", pending_activity=reason, jobs=[])
+            for source in (None, "other", "card"):
+                self.agent["pending_task_id"] = source
+                result = self.inspect()
+                self.assertEqual(result["state"], "resource-wait" if source == "card" else "queued")
+                self.assertEqual(result.get("reason"), reason if source == "card" else None)
+
+    def test_rereads_before_returning_and_omits_prompts(self):
+        client = Mock()
+        item = dict(self.task)
+        item.pop("id")
+        first = dict(tasks={"card": item})
+        last = dict(tasks={"card": dict(item, labels=["gf:polish"])})
+        client.request.side_effect = [first, self.profile, self.runs, self.presence, last]
+        with self.assertRaisesRegex(ValueError, "changed while sampling"):
+            tool["read_assignment"](client, "card", "functional")
+        client.request.side_effect = [first, dict(self.profile, prompt="private"), first]
+        planned = tool["read_assignment"](client, "card", "functional", candidate="tester")
+        self.assertEqual(planned["state"], "preflight")
+        self.assertNotIn("private", str(planned))
+
+
+if __name__ == "__main__":
+    unittest.main()

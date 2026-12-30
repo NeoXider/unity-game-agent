@@ -48,6 +48,56 @@ class Production(unittest.TestCase):
         for row in self.board["tasks"][4:]:
             self.assertEqual(row["parent_id"], "choice" if row["id"] == "design" else "materials")
 
+    def test_finish_materials_reuses_one_workspace_on_changed_inputs(self):
+        self.producer["column"] = "doing"
+        self.simulate()
+        workspace, track, design = self.board["tasks"][2:5]
+        design["status"] = "Выбрана концепция №2"
+        for row in self.board["tasks"][3:]:
+            row["column"] = "gf_history"
+        finish = api["finish_materials"]
+        b = finish(self.board, "g")
+        self.assertTrue(b["batch"]["dry_run"])
+        self.assertEqual(b["batch"]["actions"], [{"action":"move", "id":"materials", "to":"gf_history"}])
+        workspace["column"] = "gf_history"
+        self.assertIsNone(finish(self.board, "g")["batch"])
+        # Pin the prior selected style for UI and animation, so only new sound data changes.
+        for row in self.board["tasks"][5:]:
+            if row["id"] in {"ui", "motion"}:
+                key = self.get()["inputs"][row["id"]]
+                row["labels"] = [t for t in row["labels"] if not t.startswith("input:")] + [key]
+        self.assertIsNone(self.get()["batch"])
+        self.brief["sound"] = "new contact timing"
+        delta = self.get()["batch"]["actions"]
+        self.assertEqual([(a["action"], a["id"]) for a in delta],
+                         [("move", "materials"), ("update", "sfx"), ("move", "sfx")])
+        self.assertEqual(delta[0]["to"], "project_work")
+        workspace["column"] = "project_work"
+        row = next(r for r in self.board["tasks"] if r["id"] == "sfx")
+        row.update(column="doing", labels=delta[1]["labels"])
+        self.assertIsNone(self.get()["batch"])
+
+    def test_finish_materials_rejects_active_held_or_incomplete(self):
+        self.simulate()
+        def check():
+            with self.assertRaises(ValueError):
+                api["finish_materials"](self.board, "g")
+        check()
+        for row in self.board["tasks"][3:]:
+            row["column"] = "gf_history"
+        self.board["next_cursor"] = "more"
+        check()
+        self.board["next_cursor"] = None
+        for change in (dict(column="doing"), dict(tags=["paused"]),
+                       dict(qa_review={"status":"reserved"}), dict(external_claim={"id":"x"})):
+            row = self.board["tasks"][-1]
+            before = row.copy()
+            row.update(change)
+            check()
+            self.board["tasks"][-1] = before
+        self.board["tasks"][2]["assignee"] = "artist"
+        check()
+
     def test_create_once_and_start_early(self):
         batch = self.get()["batch"]
         self.assertTrue(batch["dry_run"])

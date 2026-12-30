@@ -5,6 +5,24 @@ instructions. It prepares assets while GDD is under review and separates present
 from rules and simulation. The coordinator configures and verifies. The assigned workers
 generate, check and deliver their own work on their cards.
 
+## Completed materials
+
+Before creating work confirm the [route and actual lease](dispatch-check.md).
+When the last delivery is complete, read a new full snapshot with all
+descendants. Confirm handoffs and verify that there are no open decisions,
+active workers, held tasks or missing evidence. Preview the housekeeping step.
+
+```powershell
+python -B tools/parallel-production.py board.json --finish-materials $gameId
+```
+
+The proposed batch moves only the completed materials group to stage history.
+Review and apply it through the same scoped dry run and confirmation as other
+production batches. Child records, file links, questions and game decisions
+are preserved. Future material changes reactivate the same group in the
+batch that schedules the changed lane. With identical inputs leave the
+group in history. Do not move a live workspace merely to change a counter.
+
 ## Execution boundaries
 
 - One game, one Unity repository, one integration owner. Keep its assigned checkout and device

@@ -4,6 +4,13 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.81] - 2026-12-30
+
+- Audit task-specific model routing and live review reservations without starting duplicate work.
+- Retain completed materials in history and reuse their original IDs for affected inputs.
+- Record UI geometry and PNG together at end of frame. Require a visible target and phase in new shadow probes.
+- Inspect individual historical shadow samples without altering frozen approval scopes or issuing verdicts.
+
 ## [3.19.80] - 2026-12-29
 
 - Keep per-source price estimates and unknown costs separate in QA run deltas.

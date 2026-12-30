@@ -177,6 +177,10 @@ Track failures by stable ID with reproduction, measurements, before/after and af
 Reopen recurring IDs. When authorized, improve the versioned skill or prompt that missed the pattern,
 test the failure and fix, and push only the reviewed changes within scope. Report its remote SHA.
 For LogicAtlas prevention tickets use tools/qa-cycles.py on each full card history.
+For QA-08 follow [dispatch-check.md](tools/dispatch-check.md). Confirm
+the job-specific model and check waits separately from runs. Move completed
+materials to history only after every handoff. Require the same rendered
+frame and visible shadow probe for moving occlusion checks.
 Apply [QA-07](tools/prevention.md). Combine the summaries with prevention.py and resolve
 the earliest reproducible cause on the existing task. Add the missing check, a control
 and a sibling case. Confirm the pushed version is used. On new UI plans require measured
