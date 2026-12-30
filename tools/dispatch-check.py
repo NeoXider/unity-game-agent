@@ -16,6 +16,9 @@ required, read = shared["required"], shared["read"]
 DESIGN_COLUMNS = {"rd_plan", "rd_todo", "rd_work", "rd_qa", "dev_in", "doing", "qa"}
 DESIGN_TAGS = {"gf:final", "gf:design", "gf:polish"}
 QA_COLUMNS = {"rd_qa", "gdd_qa", "qa"}
+# Current agent_inbox.RESOURCE_WAITS, plus older agents and folder locks.
+RESOURCE_WAITS = {"resource_wait", "unity_wait", "project_wait", "folder_wait",
+                  "unity_project_wait", "unity_slot_wait", "unity_memory_wait", "unity_check_wait"}
 
 
 def tags(task):
@@ -94,22 +97,22 @@ def inspect_job(task, profile, intent, presence, runs, job_id=None):
         out["flags"].append("verify-agent-mode")
     if "held-or-closed" in out["flags"] or agent.get("run_state") != "active":
         return dict(out, state="held")
+    status = (task.get("qa_review") or {}).get("status")
+    # The light board has ready + qa-loop during handoff. The old author's
+    # heartbeat may still be visible while the runner is returning its result.
+    if task["column"] in QA_COLUMNS and (status == "awaiting_reservation" or
+            (not status and {"ready", "qa-loop"} <= tags(task))):
+        return dict(out, state="awaiting-reviewer")
     pending = [q for q in profile["queue"]["next"]
                if q.get("kind") == "task_assigned" and q.get("task_id") == tid]
-    assigned = [j for j in agent["jobs"] if j.get("kind") == "task_assigned" and j.get("task_id") == tid]
-    waiting = {"resource_wait", "unity_wait", "project_wait", "folder_wait"}
-    if (agent.get("state") == "waiting" and agent.get("pending_task_id") == tid
-            and agent.get("pending_activity") in waiting and not assigned):
-        return dict(out, state="resource-wait", reason=agent["pending_activity"])
-    for job in assigned:
-        if job.get("activity") in waiting:
-            return dict(out, state="resource-wait", reason=job["activity"])
+    assigned = [j for j in agent["jobs"] if j.get("kind") == "task_assigned"
+                and j.get("task_id") == tid and not j.get("reply_only")]
     matched = [j for j in assigned if j.get("run")]
     active = [j["run"] for j in matched]
     ids = {q["job_id"] for q in pending} | {r["id"] for r in active}
     if not all(type(i) is int and i > 0 for i in ids):
         raise ValueError("invalid observed job ID")
-    if len(ids) > 1 or len(active) > 1:
+    if len(ids) > 1 or len(assigned) > 1:
         out["flags"].append("multiple-jobs-reconcile-first")
         return dict(out, state="conflict", jobs=sorted(ids))
     if job_id is not None and ids and job_id not in ids:
@@ -120,19 +123,35 @@ def inspect_job(task, profile, intent, presence, runs, job_id=None):
                        for row in runs["runs"] if job_id and row.get("job_id") == job_id
                        and row.get("agent_id") == aid and row.get("task_id") == tid
                        and row.get("kind") == "task_assigned" and row.get("via") != "chat"]
+    if assigned:
+        activity = assigned[0].get("activity")
+        if activity in RESOURCE_WAITS:
+            return dict(out, state="resource-wait", reason=activity)
+        if not active:
+            # The runner owns the offer even before it reports its first tool.
+            return dict(out, state="awaiting-heartbeat")
+    elif (agent.get("state") == "waiting" and agent.get("pending_task_id") == tid
+          and agent.get("pending_activity") in RESOURCE_WAITS):
+        return dict(out, state="resource-wait", reason=agent["pending_activity"])
     if active:
         job = matched[0]
         if (job.get("activity") == "review") != bool(review):
             return dict(out, state="unconfirmed-reservation")
+        run = active[0]
+        start, beat, expiry = (seconds(run[k]) for k in ("started_at", "heartbeat_at", "expires_at"))
+        if (not (0 < start <= beat <= now < expiry)
+                or agent["state"] not in {"working", "reviewing"}):
+            return dict(out, state="unconfirmed-lease")
+        # Alert before expiry, without presuming that the worker has stopped.
+        if now - beat >= (expiry - beat) * .75:
+            return dict(out, state="check-heartbeat", heartbeat_age_s=round(now-beat, 2),
+                        remaining_s=round(expiry-now, 2))
         if job is not agent["jobs"][0]:
             return dict(out, state="unconfirmed-route")
         # active_dispatch is only defined for jobs[0]. The profile often shows
         # a regular fallback while a design task is actually running elsewhere.
         actual = agent.get("active_dispatch", agent)
-        run = active[0]
-        start, beat, expiry = (seconds(run[k]) for k in ("started_at", "heartbeat_at", "expires_at"))
-        if (not (0 < start <= beat <= now < expiry)
-                or agent["state"] not in {"working", "reviewing"} or not actual.get("model")):
+        if not actual.get("model"):
             return dict(out, state="unconfirmed-lease")
         if out["dedicated"]:
             pinned = next((r for r in profile["routes"]["items"] if r.get("id") == out["configured_route"]), {})
@@ -153,6 +172,10 @@ def inspect_job(task, profile, intent, presence, runs, job_id=None):
         if created.tzinfo is None or created.timestamp() > now:
             raise ValueError("queue timestamp needs a timezone and cannot be in the future")
         return dict(out, state="queued", queue_age_s=round(now-created.timestamp(), 2))
+    if agent.get("retry_task_id") == tid and agent.get("retry"):
+        return dict(out, state="runner-recheck")
+    if review:
+        return dict(out, state="reserved")
     # A previous attempt can be followed by a provider fallback on the same job.
     return dict(out, state="no-current-lease")
 

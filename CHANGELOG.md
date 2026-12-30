@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.98] - 2026-12-30
+
+- Recognize Unity slot, memory, project and ownership waits in LogicAtlas.
+- Distinguish a leased offer, a review reservation and a pending retry from an idle assignment. Check stalled heartbeats before expiry and ignore reply-only jobs.
+- Resume technical waits from the existing checkpoint without overwriting QA or creating a second worker.
+
 ## [3.19.97] - 2026-12-30
 
 - Check visible numeric reward groups inside the HUD frame. Reject missing or overlapping items, edge contact and off-centre rows.

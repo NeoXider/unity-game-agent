@@ -65,6 +65,33 @@ Keep tokens, prompts and conversation content out of snapshots.
   reserved verdict. No fresh run, expired heartbeat or missing evidence is
   sufficient reason by itself to retry.
 
+## Automatic recovery of technical waits
+
+`resource-wait` covers the computer, Unity project, editor slot, memory,
+ownership probe and work folder. Let the runner recheck that resource.
+`awaiting-heartbeat` means the server has already leased this assignment.
+For `runner-recheck`, `reserved` and `awaiting-reviewer`, follow the existing
+retry or review. Do not issue another assignment. A reply in a task thread
+does not count as a worker. With no renewal in the first three quarters of
+a lease, `check-heartbeat` asks for reconciliation. It does not revoke a lease.
+
+On release of a resource, re-read the card, computer, job and checkpoint.
+Use `unity-slot.py --wait 120` from the project for a bounded observation
+and verify ownership again. If the only missing step is GameView, run its
+interactive preflight. Reuse valid NUnit results. A queue, update, quota
+window or unavailable editor needs a readiness signal, not a new owner
+question or permanent `blocked` tag. Keep the previous verdict.
+
+After a confirmed terminal result, compare actual artifacts, the original
+review ID and source revision. For an authorized continuation without a
+worker, reservation, retry, queued job or hold, use the server's existing
+resume operation once per checkpoint. Verify a new heartbeat and first tool.
+If a runner retains an abandoned project lock, let its recovery reconcile
+the job, process **and** editor before releasing the exact lease. Never
+unlink locks manually. A missing heartbeat or `no-current-lease` is
+insufficient. Preserve owner questions, approvals, pauses and defect holds.
+If the same checkpoint fails again, attach the cause to its existing issue.
+
 ## Review after a return
 
 Compare the previous review queue, submitted revision, open finding IDs,

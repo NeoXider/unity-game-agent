@@ -140,6 +140,65 @@ class DispatchTests(unittest.TestCase):
                 self.assertEqual(result["state"], "resource-wait" if source == "card" else "queued")
                 self.assertEqual(result.get("reason"), reason if source == "card" else None)
 
+    def test_machine_wait_codes_before_and_after_lease(self):
+        for reason in ("unity_project_wait", "unity_slot_wait", "unity_memory_wait", "unity_check_wait"):
+            self.agent.update(state="waiting", jobs=[], pending_task_id="card", pending_activity=reason)
+            self.assertEqual(self.inspect()["state"], "resource-wait")
+            self.agent.update(jobs=[dict(self.job, activity=reason)], pending_task_id=None)
+            row = self.inspect()
+            self.assertEqual((row["state"], row["reason"], row["job_id"]), ("resource-wait", reason, 14))
+            self.assertEqual(self.inspect(job=16)["state"], "different-job")
+
+    def test_assignment_without_runner_report_is_not_free_or_live(self):
+        job = dict(self.job)
+        del job["run"]
+        self.agent["jobs"] = [job]
+        self.assertEqual(self.inspect()["state"], "awaiting-heartbeat")
+        job["reply_only"] = True
+        self.assertEqual(self.inspect()["state"], "no-current-lease")
+        self.agent["jobs"] = [self.job, dict(job, reply_only=False)]
+        self.assertEqual(self.inspect()["state"], "conflict")
+        self.agent["jobs"] = [self.job, job]
+        self.assertEqual(self.inspect()["state"], "live")
+
+    def test_same_card_retry_and_reservation_are_not_a_free_slot(self):
+        self.agent.update(jobs=[], state="waiting", retry_task_id="card", retry=dict(reason="checking"))
+        self.assertEqual(self.inspect()["state"], "runner-recheck")
+        self.agent["retry_task_id"] = "other"
+        self.assertEqual(self.inspect()["state"], "no-current-lease")
+        self.task.update(qa_review=dict(status="reserved", reviewer_id="tester", id="r1"))
+        self.assertEqual(self.inspect()["state"], "reserved")
+        self.task.update(qa_review=dict(status="awaiting_reservation"))
+        self.assertEqual(self.inspect()["state"], "awaiting-reviewer")
+        self.task.update(column="doing", qa_review=dict(status="fail"))
+        self.assertEqual(self.inspect()["state"], "no-current-lease")
+        self.task["tags"] = ["blocked"]
+        self.assertEqual(self.inspect()["state"], "held")
+
+    def test_last_quarter_without_renewal_requires_reconciliation(self):
+        self.job["run"].update(started_at=100, heartbeat_at=400, expires_at=700)
+        row = self.inspect()
+        self.assertEqual((row["state"], row["heartbeat_age_s"]), ("check-heartbeat", 260))
+        self.assertNotIn("model", row)
+        self.job["run"].update(heartbeat_at=659, expires_at=959)
+        self.assertEqual(self.inspect()["state"], "live")
+
+    def test_light_card_waits_for_reviewer_even_while_author_finishes(self):
+        self.task.update(column="qa", tags=["ready", "qa-loop"])
+        self.assertEqual(self.inspect()["state"], "awaiting-reviewer")
+        self.agent["jobs"] = []
+        self.assertEqual(self.inspect()["state"], "awaiting-reviewer")
+        self.task["tags"].append("blocked")
+        self.assertEqual(self.inspect()["state"], "held")
+
+    def test_stale_secondary_lease_behind_reply_is_detected_without_route(self):
+        self.agent["jobs"].insert(0, dict(self.job, reply_only=True, run=None))
+        self.assertEqual(self.inspect()["state"], "unconfirmed-route")
+        self.job["run"].update(started_at=100, heartbeat_at=400, expires_at=700)
+        row = self.inspect()
+        self.assertEqual(row["state"], "check-heartbeat")
+        self.assertNotIn("model", row)
+
     def test_rereads_before_returning_and_omits_prompts(self):
         client = Mock()
         item = dict(self.task)
