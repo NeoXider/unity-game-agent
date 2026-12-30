@@ -434,6 +434,24 @@ def prepare(plan, catalog, receipts=(), queue=None, *, retry=None, timings=None,
     return report
 
 
+def check_live_queue(result, queue, pid):
+    """Validate the selected Editor only at GameView dispatch, never for planning or reuse."""
+    if pid is not None and (queue is None or result["lane"] != "gameview"):
+        raise ValueError("--gameview-pid is only for a resolved GameView queue")
+    if result["lane"] != "gameview" or queue is None or result["status"] != "ready":
+        return
+    if pid is None:
+        if sys.platform == "win32" and any(k in os.environ for k in ("LA_GAMEVIEW_REVISION", "LA_GAMEVIEW_REVIEW")):
+            raise ValueError("paired GameView dispatch requires --gameview-pid for the assigned interactive Editor")
+        return
+    import subprocess
+    slot = runpy.run_path(str(Path(__file__).with_name("unity-slot.py")))
+    try:
+        result["editor"] = slot["gameview_editor"](pid, Path.cwd())
+    except (OSError, RuntimeError, subprocess.TimeoutExpired):
+        raise ValueError("cannot verify the selected GameView Editor on this computer") from None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("plan", type=Path)
@@ -441,6 +459,7 @@ def main():
     parser.add_argument("--prior", type=Path, action="append", default=[], help="same-context evidence receipt")
     parser.add_argument("--history", type=Path, action="append", default=[], help="additional Play Mode archive root")
     parser.add_argument("--check-queue", type=Path, help="JSON list of resolved names from the adapter before execution")
+    parser.add_argument("--gameview-pid", type=int, help="verify the live interactive Editor from this Unity root")
     parser.add_argument("--retry", type=Path, help="same-context receipt for a mixed focused NUnit XML")
     parser.add_argument("--archive-xml", type=Path, help="copy the settled Play Mode result before a retry")
     parser.add_argument("--archive-dir", type=Path, help="independent evidence directory for --archive-xml")
@@ -463,6 +482,7 @@ def main():
         result = prepare(plan, catalog, args.prior, queue, retry=args.retry, timings=args.timings,
                          ship_proof=args.ship_proof, history_plan=args.plan, histories=args.history,
                          archive_xml=args.archive_xml)
+        check_live_queue(result, queue, args.gameview_pid)
         if args.archive_xml or args.archive_dir:
             if not args.archive_xml or not args.archive_dir or not args.check_queue:
                 parser.error("archive with the exact --check-queue, --archive-xml and --archive-dir")

@@ -355,6 +355,35 @@ class VerificationPlan(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare(plan, self.tests)
 
+    def test_paired_gameview_requires_an_interactive_pid_only_at_dispatch(self):
+        import os
+        from unittest.mock import Mock, patch
+        routes = ["gameview-phone/chest", "gameview-tablet/level"]
+        plan = dict(self.plan, lane="gameview", select={routes[0]: "verify reward layout"})
+        dispatch = tool["check_live_queue"]
+        result = prepare(plan, routes, queue=routes[:1])
+        with patch.dict(os.environ, {"LA_GAMEVIEW_REVISION": "pending"}), patch.object(sys, "platform", "win32"):
+            dispatch(result, None, None)
+            dispatch(dict(result, status="nothing-to-launch"), [], None)
+            dispatch(prepare(self.plan, self.tests), self.tests[:2], None)
+            with self.assertRaisesRegex(ValueError, "--gameview-pid"):
+                dispatch(result, routes[:1], None)
+            with self.assertRaisesRegex(ValueError, "only for"):
+                dispatch(prepare(self.plan, self.tests), self.tests[:2], 45)
+            with patch.object(runpy, "run_path", return_value={"gameview_editor": lambda p, d: {"pid": p}}):
+                dispatch(result, routes[:1], 45)
+                self.assertEqual(result["editor"], {"pid": 45})
+                self.assertEqual(result["routes"], {"gameview-phone": ["chest"]})
+            with patch.object(runpy, "run_path", return_value={"gameview_editor": Mock(
+                    side_effect=ValueError("GameView requires an interactive Editor"))}):
+                with self.assertRaisesRegex(ValueError, "interactive"):
+                    dispatch(result, routes[:1], 45)
+        with patch.dict(os.environ, {"LA_GAMEVIEW_REVIEW": "active"}, clear=True), patch.object(sys, "platform", "win32"):
+            with self.assertRaisesRegex(ValueError, "--gameview-pid"):
+                dispatch(result, routes[:1], None)
+        with patch.dict(os.environ, {}, clear=True):
+            dispatch(result, routes[:1], None)
+
     def test_gameview_pilot_is_an_exact_profile_and_route(self):
         phone, tablet = "gameview-1/win", "gameview-2/win"
         inventory = [phone, tablet, "gameview-2/store"]

@@ -70,6 +70,10 @@ is required for a justified plan. Recheck the resolved exact queue before
 launch. Use archive-only flags only to preserve an actual settled XML.
 Maintain independent release checks, prior findings and the approved matrix.
 
+Before a Windows visual queue, use the [Editor and process checks](shared-editor.md#check-the-editor-before-gameview-capture).
+Plan with no live process. Check the currently assigned PID only when dispatching
+pending GameView work. Keep unrelated unit tests and receipt recovery offline.
+
 ## Check release defaults before a long GameView run
 
 For a delivery candidate apply [SHIP-01](mobile-build-and-size.md#customer-git-handoff)
@@ -97,7 +101,7 @@ approved UI matrix. Do not change an accepted UI key or reuse another role's run
    in the actual packaged build within the authorized scope.
 
 ```powershell
-python -B tools/verification-scope.py gameview.json routes.json --ship-proof receipt.json --check-queue resolved.json
+python -B "$tools/verification-scope.py" gameview.json routes.json --ship-proof receipt.json --check-queue resolved.json --gameview-pid $editorPid
 ```
 
 ## QA-06. Start with the failed event
@@ -403,7 +407,12 @@ if ($LASTEXITCODE -eq 3) { $selected | ConvertFrom-Json | Select-Object status,d
 if ($LASTEXITCODE -ne 0) { throw "Scope needs correction" }
 $selected | Set-Content -Encoding utf8 selection.json
 # Resolve the adapter's actual queue offline to a JSON list of exact leaf IDs.
-python -B "$tools/verification-scope.py" plan.json inventory.json --check-queue resolved.json
+# At dispatch pass the assigned interactive Editor PID for live Windows GameView.
+$live = @()
+if (($selected | ConvertFrom-Json).lane -eq 'gameview' -and $env:OS -eq 'Windows_NT') {
+    $live = @('--gameview-pid', $editorPid)
+}
+python -B "$tools/verification-scope.py" plan.json inventory.json --check-queue resolved.json @live
 if ($LASTEXITCODE -ne 0) { throw "Do not launch a different queue" }
 ```
 

@@ -134,6 +134,9 @@ On Windows, verify launcher identity against the owner timestamp and runner proc
 Use tools/launcher-observation.ps1 for the paired PowerShell runner. A PID alone is insufficient.
 Check the computer instruction and its resource limits on assignment, transfer and resume.
 On Windows use tools/unity-slot.py --wait 120 before editor launch.
+For live GameView append --gameview-launch followed by the exact proposed Editor command.
+Use verification-scope.py --check-queue [resolved.json] --gameview-pid [interactive Editor PID]
+from the Unity root. Verify the first planned viewport before continuing. Preserve prior NUnit results.
 Keep limits out of project prompts. Respect leases and one operator per project.
 After memory exhaustion add --stable 30 to the 120-second probe. Keep the checkpoint and recheck ownership before opening Unity.
 On full cards use tools/evidence-preflight.py for a read-only link and checksum preview.

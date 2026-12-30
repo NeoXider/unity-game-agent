@@ -218,6 +218,11 @@ exceptions after the run.
 
 ### Headless screenshots at any resolution
 
+These captures are diagnostic only. For a required live GameView or Simulator
+route, follow [interactive preflight](shared-editor.md#check-the-editor-before-gameview-capture)
+before starting Unity. A valid Play Mode result from a batch Editor remains
+separate from the visual check.
+
 First look for an existing capture path (the editor MCP's game-view capture, Unity Recorder, the
 Test Framework's screenshot helpers, a Device Simulator capture). Only when none can render the page at the
 requested size without an editor window, consider a narrow temporary batch capture through the

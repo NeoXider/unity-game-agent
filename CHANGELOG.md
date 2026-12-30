@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.92] - 2026-12-30
+
+- Exclude the confirmed Unity CLI helper from the Windows Editor count. Unknown processes still block launches.
+- Reject batch commands for GameView before startup and verify the selected Editor and project before live capture.
+
 ## [3.19.91] - 2026-12-30
 
 - Check the LogicAtlas build record, embedded marker and independent GameView approval before uploading a QA APK.

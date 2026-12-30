@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.91
+  version: 3.19.92
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -45,6 +45,10 @@ before launching. Empty, unknown or unsupported filters stop that launch.
 Follow [QA-06](tools/test-selection.md#qa-06-start-with-the-failed-event) before a long queue.
 For a focused iteration use `first` for the failed event and control.
 Use `--check-queue` to catch accidental fan-out and missing capture settings.
+For [interactive GameView](tools/shared-editor.md#check-the-editor-before-gameview-capture)
+check the proposed Windows Editor command with `unity-slot.py --gameview-launch`
+and the selected live Editor with `verification-scope.py --gameview-pid`.
+Stop on a batch Editor or missing GameView. Preserve the separate NUnit evidence.
 Retry mixed NUnit cases with `--retry` only in the same diagnostic context.
 Use [qa-timing.py](tools/qa-timing.py) for real durations and `--timings` for estimates.
 Observe an active GameView batch once with `--observe-queue` and its revision

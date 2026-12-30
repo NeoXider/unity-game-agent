@@ -17,7 +17,7 @@ $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false)
 $editors=@(Get-CimInstance Win32_Process -Filter "Name='Unity.exe'" | ForEach-Object {
   $born=if ($_.CreationDate) {$_.CreationDate.ToUniversalTime().Ticks} else {$null}
-  [pscustomobject]@{pid=$_.ProcessId;parent=$_.ParentProcessId;started=$born;command=$_.CommandLine}
+  [pscustomobject]@{pid=$_.ProcessId;parent=$_.ParentProcessId;started=$born;image=$_.ExecutablePath;command=$_.CommandLine}
 })
 $m=Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory
 if(!$m -or $null -eq $m.AvailableMBytes -or !$m.CommitLimit -or !$m.CommittedBytes){throw 'memory data unavailable'}
@@ -77,14 +77,78 @@ def editor_fields(args, *, parent=None):
     return "batch" if "-batchmode" in tokens else "interactive", project
 
 
+BROKER = "--internal-auth-broker-serve"
+
+
+def cli_broker(image, args):
+    """Exclude only the installed per-user CLI serving its own helper process."""
+    local = os.environ.get("LOCALAPPDATA")
+    if not local or not isinstance(image, str) or len(args) != 2 or args[1] != BROKER:
+        return False
+    path = Path(local) / "Unity" / "bin" / "unity.exe"
+    try:
+        return (path.is_absolute() and Path(image) == path == Path(args[0])
+                and path.is_file() and path.resolve(strict=True) == path)
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
+def editor_image(command, image):
+    if not command or not isinstance(image, str) or not image:
+        return False
+    path = Path(image)
+    return (path.is_absolute() and Path(command) == path and path.name.casefold() == "unity.exe"
+            and path.parent.name.casefold() == "editor" and path.is_file())
+
+
+def gameview_command(args, target, *, image=None):
+    """Validate a proposed or observed direct Editor command. Never run it."""
+    if not args or any(not isinstance(v, str) for v in args):
+        raise ValueError("GameView requires a direct Editor command")
+    switches = {v.casefold() for v in args[1:]}
+    if switches.intersection({"-batchmode", "-nographics", "-quit", BROKER}):
+        raise ValueError("GameView requires an interactive Editor. Keep batch runs for non-visual checks.")
+    kind, project = editor_fields(args)
+    if kind != "interactive" or not project or not Path(project).is_absolute():
+        raise ValueError("GameView needs one interactive Editor with an absolute -projectPath")
+    if not editor_image(args[0], args[0] if image is None else image):
+        raise ValueError("GameView requires the verified Unity Editor executable")
+    if not (target / "ProjectSettings" / "ProjectVersion.txt").is_file() or not target.samefile(project):
+        raise ValueError("GameView project differs from the current Unity root")
+
+
+def gameview_editor(pid, target, rows=None):
+    """Read one exact PID. This is not permission to use or open the Editor."""
+    if type(pid) is not int or pid <= 0:
+        raise ValueError("expected a positive Unity Editor PID")
+    if rows is None:
+        rows = windows_snapshot()["unity"]
+    hits = [row for row in rows if row.get("pid") == pid]
+    if len(hits) != 1 or not hits[0].get("image") or not hits[0].get("command"):
+        raise ValueError("no uniquely identifiable live Editor for --gameview-pid")
+    row = hits[0]
+    gameview_command(windows_args(row["command"]), target, image=row["image"])
+    reason = editor_wait(parse_processes(rows), target, None, using_pid=pid)
+    if reason:
+        raise ValueError("ambiguous GameView ownership: " + reason)
+    return {"pid": pid, "kind": "interactive"}
+
+
 def parse_processes(rows):
     if not isinstance(rows, list):
         raise ValueError("expected Unity process list")
     result = []
     for row in rows:
         line = row.get("command")
-        kind, project = editor_fields(windows_args(line) if isinstance(line, str) and line.strip() else [],
-                                      parent=row.get("parent"))
+        args = windows_args(line) if isinstance(line, str) and line.strip() else []
+        if cli_broker(row.get("image"), args):
+            continue
+        image = row.get("image")
+        if (not args or not editor_image(args[0], image)
+                or any(arg.casefold().startswith(BROKER) for arg in args[1:])):
+            kind, project = "unknown", None
+        else:
+            kind, project = editor_fields(args, parent=row.get("parent"))
         result.append(dict(pid=row.get("pid"), parent=row.get("parent"), started=row.get("started"),
                            kind=kind, project=project))
     return result
@@ -151,12 +215,14 @@ def local_policy(*, include_budget=False):
     return (target, reserve) if include_budget else target
 
 
-def editor_wait(entries, target, limit, *, identities=None):
-    """Validate every root and import worker, regardless of listing order."""
-    if type(limit) is not int or not 1 <= limit <= 32:
+def editor_wait(entries, target, limit, *, identities=None, using_pid=None):
+    """Validate all processes. Reusing a verified Editor does not request another slot."""
+    if using_pid is not None and (type(using_pid) is not int or using_pid <= 0):
+        raise ValueError("invalid live Editor PID")
+    if using_pid is None and (type(limit) is not int or not 1 <= limit <= 32):
         raise ValueError("invalid editor limit")
     if not entries:
-        return None
+        return "unknown_editor" if using_pid is not None else None
     if target is None:
         return "exclusive_or_unknown_target"
     roots, workers, pids, projects = {}, [], set(), set()
@@ -184,7 +250,10 @@ def editor_wait(entries, target, limit, *, identities=None):
                 workers.append((row["parent"], project, pid))
             elif kind in ("batch", "interactive"):
                 if project == (selected.st_dev, selected.st_ino):
-                    return "project_busy"
+                    if pid != using_pid:
+                        return "project_busy"
+                    if kind != "interactive":
+                        return "unknown_editor"
                 if project in projects:
                     return "duplicate_project"
                 projects.add(project)
@@ -202,6 +271,8 @@ def editor_wait(entries, target, limit, *, identities=None):
         return "unknown_project"
     if not roots:
         return "unknown_editor"
+    if using_pid is not None:
+        return None if roots.get(using_pid) == (selected.st_dev, selected.st_ino) else "unknown_editor"
     return "editor_limit" if len(roots) >= limit else None
 
 
@@ -259,14 +330,18 @@ def storage_budget(outputs=(), reserve=4096, disk_usage=shutil.disk_usage):
     return list(volumes.values())
 
 
-def snapshot():
+def windows_snapshot():
     if os.name != "nt":
         raise RuntimeError("use this probe on the assigned Windows runner")
     result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", PROBE],
                             capture_output=True, timeout=12, creationflags=subprocess.CREATE_NO_WINDOW)
     if result.returncode:
         raise RuntimeError("Windows could not verify Unity processes and memory")
-    data = json.loads(result.stdout)
+    return json.loads(result.stdout)
+
+
+def snapshot():
+    data = windows_snapshot()
     data['unity'] = parse_processes(data.get('unity'))
     return apply_policy(data, editor_policy())
 
@@ -366,7 +441,16 @@ if __name__ == "__main__":
     parser.add_argument("--output", action="append", nargs=2, metavar=("FOLDER", "MIB"),
                         help="planned additional bytes in MiB, repeat for each export or capture")
     parser.add_argument("--reserve-mib", type=int, default=4096, help="free space to keep per volume")
+    parser.add_argument("--gameview-launch", nargs=argparse.REMAINDER,
+                        help="validate a proposed Editor executable and arguments after this flag, without launching")
     args = parser.parse_args()
+    if args.gameview_launch is not None:
+        try:
+            gameview_command(args.gameview_launch, Path.cwd())
+        except ValueError as exc:
+            parser.error(str(exc))
+        except OSError:
+            parser.error("cannot identify the proposed GameView Editor or project")
 
     def sample():
         return dict(snapshot(), volumes=storage_budget(args.output or (), args.reserve_mib))

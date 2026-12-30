@@ -85,13 +85,16 @@ class MachineSlotTests(unittest.TestCase):
         if os.name != "nt":
             self.skipTest("requires native Windows argument parsing")
         project = str(self.projects[0])
-        base = f'"C:/Program Files/Unity.exe" "-projectPath" "{project}"'
-        parent = dict(pid=1,parent=0,started=1,command=base)
+        exe = self.root / "Program Files" / "Editor" / "Unity.exe"
+        exe.parent.mkdir(parents=True)
+        exe.touch()
+        base = f'"{exe}" "-projectPath" "{project}"'
+        parent = dict(pid=1,parent=0,started=1,command=base,image=str(exe))
         for suffix, expected in [
             (' "-name" "AssetImportWorkerHW0"',None),
             (' -name "AssetImportWorker7"',None),
             (' -batchmode -logFile "D:/temp/Foo -name AssetImportWorkerHW0 copy.log"',"duplicate_project")]:
-            child=dict(pid=2,parent=1,started=2,command=base+suffix)
+            child=dict(pid=2,parent=1,started=2,command=base+suffix,image=str(exe))
             rows=probe["parse_processes"]([child,parent])
             self.assertEqual(probe["editor_wait"](rows,self.projects[-1],3),expected)
             self.assertTrue(all("command" not in row for row in rows))
@@ -107,6 +110,84 @@ class MachineSlotTests(unittest.TestCase):
                     root+tail+["-parentPid","71"], root[2:]+tail):
             self.assertEqual(parse(cmd,parent=71)[0],"unknown")
         self.assertEqual(parse(root+tail,parent=84)[0],"unknown")
+
+    def test_only_confirmed_cli_broker_is_excluded(self):
+        import os
+        import subprocess
+        cli = self.root / "Unity" / "bin" / "unity.exe"
+        cli.parent.mkdir(parents=True)
+        cli.touch()
+        exe = self.root / "Editor" / "Unity.exe"
+        exe.parent.mkdir()
+        exe.touch()
+        flag = "--internal-auth-broker-serve"
+        check = probe["cli_broker"]
+        self.assertTrue(check(str(cli), [str(cli), flag]))
+        for image, args in ((None, [str(cli), flag]), (str(exe), [str(cli), flag]),
+                            (str(cli), [str(exe), flag]), (str(exe), [str(exe), flag]),
+                            (str(cli), [str(cli), flag, ""]), (str(cli), [str(cli), "-logFile", flag]),
+                            (str(cli), [str(cli), "--internal-auth-broker-serve-other"]),
+                            (str(cli), [str(cli), flag, "-projectPath", str(self.projects[-1])])):
+            with self.subTest(args=args):
+                self.assertFalse(check(image, args))
+        if os.name == "nt":
+            broker = dict(pid=7, parent=1, started=2, image=str(cli),
+                          command=subprocess.list2cmdline([str(cli), flag]))
+            self.assertEqual(probe["parse_processes"]([broker]), [])
+            root = dict(pid=8, parent=1, started=3, image=str(exe), command=subprocess.list2cmdline(
+                [str(exe), "-projectPath", str(self.projects[0])]))
+            worker = dict(pid=9, parent=8, started=4, image=str(exe), command=root["command"] +
+                          ' -batchMode -name "AssetImportWorkerHW0" -parentPid 8 -nographics -name AssetImport')
+            rows = probe["parse_processes"]([worker, broker, root])
+            self.assertEqual([r["kind"] for r in rows], ["import", "interactive"])
+            self.assertEqual(probe["editor_wait"](rows, self.projects[0], 2), "project_busy")
+            self.assertIsNone(probe["editor_wait"](rows, self.projects[-1], 2))
+            self.assertEqual(probe["editor_wait"](rows, self.projects[-1], 1), "editor_limit")
+            extra = broker["command"] + " -projectPath " + subprocess.list2cmdline([str(self.projects[1])])
+            for bad in (dict(broker, image=None), dict(broker, image=str(exe)), dict(broker, command=None),
+                        dict(broker, command=extra), dict(broker, command=extra, image=None),
+                        dict(broker, command=extra, image=str(exe)),
+                        {k: v for k, v in root.items() if k != "image"}, dict(root, image=None), dict(root, image=str(cli))):
+                self.assertTrue(probe["editor_wait"](probe["parse_processes"]([bad]), self.projects[-1], 2))
+        cli.unlink()
+        self.assertFalse(check(str(cli), [str(cli), flag]))
+
+    def test_gameview_launch_and_live_project_are_separate_from_capacity(self):
+        import os
+        import subprocess
+        exe = self.root / "Editor" / "Unity.exe"
+        exe.parent.mkdir()
+        exe.touch()
+        project = self.projects[1]
+        check = probe["gameview_command"]
+        command = [str(exe), "-projectPath", str(project)]
+        self.assertIsNone(check(command + ["-logFile", "contains -batchmode text.log"], project))
+        for argv in ([], [str(exe)], command + ["-batchMode"], command + ["-NoGraphics"],
+                     command + ["-quit"], command + ["-name", "AssetImportWorkerHW0"],
+                     command + ["-projectPath", str(project)], ["unity.exe", *command[1:]],
+                     [str(exe), "-projectPath", str(self.projects[2])]):
+            with self.subTest(argv=argv), self.assertRaises(ValueError):
+                check(argv, project)
+        live = probe["gameview_editor"]
+        row = dict(pid=44, parent=1, started=2121, image=str(exe), command=subprocess.list2cmdline(command))
+        for pid, rows in ((44, []), (0, [row]), (True, [row]), (55, [row]), (44, [row, row]),
+                          (44, [dict(row, image=None)]), (44, [dict(row, command=None)])):
+            with self.assertRaises(ValueError):
+                live(pid, project, rows)
+        if os.name == "nt":
+            self.assertEqual(live(44, project, [row]), dict(pid=44, kind="interactive"))
+            other = dict(row, pid=45, command=row["command"] + " -batchmode")
+            for conflict in ([other, row], [row, other]):
+                with self.assertRaisesRegex(ValueError, "project_busy"):
+                    live(44, project, conflict)
+            self.assertEqual(live(44, project, [row, dict(other, command=subprocess.list2cmdline(
+                [str(exe), "-batchMode", "-projectPath", str(self.projects[3])]))])["pid"], 44)
+            with self.assertRaises(ValueError):
+                live(44, self.projects[3], [row])
+            for bad in (dict(row, started=None), dict(row, image=str(exe.parent / "other.exe")),
+                        dict(row, command=row["command"] + " -batchmode")):
+                with self.assertRaises(ValueError):
+                    live(44, project, [bad])
 
     def test_reused_parent_pid_cannot_own_an_older_importer(self):
         worker, root = self.entries(1)

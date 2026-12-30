@@ -31,6 +31,43 @@ observation blocked without launching PowerShell. The counters `samples` and
 memory and the final observation always require fresh full probes. Missing psutil
 falls back to the original checks without installing anything.
 
+### Check the editor before GameView capture
+
+Resolve only the missing routes first. If a new Windows Editor is authorized,
+validate its executable and actual launch arguments from the assigned Unity
+root. Put `--gameview-launch` last, followed by the direct Editor command.
+This probe never starts an Editor.
+
+```powershell
+python -B "$tools/unity-slot.py" --gameview-launch $editor -projectPath $project
+if ($LASTEXITCODE -ne 0) { throw "Check the Editor command, lease and capacity" }
+```
+
+Reuse a suitable Editor under its current operator. At dispatch check its
+exact PID with the resolved GameView queue. Paired Windows GameView jobs
+require this check for pending routes. Offline selection and NUnit do not.
+
+```powershell
+python -B "$tools/verification-scope.py" gameview.json routes.json --check-queue resolved.json --gameview-pid $editorPid
+if ($LASTEXITCODE -ne 0) { throw "Hold capture and check the selected Editor" }
+```
+
+Keep the same role, prior receipts, required ship proof and filters on both
+planning and dispatch. Recheck after each Editor restart. Confirm the actual
+project, lease and interactive window through the assigned adapter. The PID
+cannot prove the window, pixels, audio or input. Verify [the first planned
+frame](ui-review.md#fit-the-whole-gameview) with `viewport-preflight.py`
+before collecting the rest. If only `FallbackEditorWindow` exists, preserve
+completed nonvisual tests. Resume missing interactive routes in an authorized
+Editor. Offscreen images and test XML cannot replace GameView evidence.
+
+The capacity probe excludes the Unity CLI helper only when the OS process
+image and first argument match the installed per-user `Unity/bin/unity.exe`
+under local application data and the sole argument is
+`--internal-auth-broker-serve`. Missing or conflicting process identity and
+extra helper arguments block launch. Do not stop the helper, change machine
+limits or ignore a project lease.
+
 ### Use the computer's instruction and current editor limit
 
 Read the instruction for the actual computer after placement and on each
