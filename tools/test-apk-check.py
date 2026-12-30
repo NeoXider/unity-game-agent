@@ -196,6 +196,121 @@ class ArtifactTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "signed"):
             self.verify()
 
+    def test_logicatlas_build_binds_artifact_to_review(self):
+        stamp = dict(revision="c" * 40, gameview_review="review-1", build_id="a" * 32)
+        record = self.file.with_suffix(".json")
+        record.write_text(json.dumps(dict(stamp, apk=str(self.file), repository=str(self.file.parent), min_sdk=24, offline=True)), encoding="utf8")
+        approval = {"LA_GAMEVIEW_REVISION": stamp["revision"], "LA_GAMEVIEW_REVIEW": stamp["gameview_review"]}
+        android = SIGNED.replace("CN=Publisher", "CN=Android Debug")
+        badging = BADGING + "sdkVersion:'24'\n"
+
+        def verify(*extra, env=approval, manifest=badging, signer=android):
+            argv = ["apk-check.py", str(self.file), "--build-tools", "SDK", "--java", "java",
+                    "--package", self.args.package, "--signing", "signed", "--size-budget", "70-100", *extra]
+            with patch.dict(apk.os.environ, env, clear=True), patch.object(sys, "argv", argv), \
+                    redirect_stdout(StringIO()) as out, \
+                    patch.object(apk, "run", side_effect=[(0, ""), (0, manifest), (0, signer)]):
+                code = apk.main()
+            receipt = json.loads(out.getvalue())
+            self.assertEqual(code, int(not receipt["pass"]))
+            return receipt
+
+        arg = ["--apk-build", str(record)]
+        self.assertIn("--apk-build", verify()["error"])
+        self.assertIn(apk.BUILD_MARKER, verify(*arg)["error"])
+        self.assertTrue(verify(env={})["pass"])  # Standalone SDK usage.
+        with zipfile.ZipFile(self.file, "a") as package:
+            package.writestr(apk.BUILD_MARKER, json.dumps(stamp))
+        bound = verify(*arg)
+        self.assertTrue(bound["pass"])
+        self.assertEqual(bound["logicatlas_build"], stamp)
+        pins = ["--revision", stamp["revision"], "--gameview-review", stamp["gameview_review"]]
+        self.assertTrue(verify(*arg, *pins, env={})["pass"])
+        self.assertIn("approved", verify(*arg, env={})["error"])
+        self.assertIn("conflicts", verify(*arg, "--gameview-review", "wrong")["error"])
+        self.assertIn("approved", verify(*arg, env=dict(approval, LA_GAMEVIEW_REVISION="pending"))["error"])
+        self.assertIn("pre-build", verify(*arg, env=dict(approval, LA_GAMEVIEW_REVIEW="new"))["error"])
+        self.assertIn("minSdk", verify(*arg, manifest=BADGING)["error"])
+        for bad in (SIGNED, android.replace("Debug", "Debug Secondary"), android + SIGNED.replace("#1", "#2")):
+            self.assertIn("Android Debug", verify(*arg, signer=bad)["error"])
+        for suffix in ("", "-sdk-23"):
+            requested = badging + f"uses-permission{suffix}: name='android.permission.INTERNET'\n"
+            self.assertIn("INTERNET", verify(*arg, manifest=requested)["error"])
+
+    def test_logicatlas_rejects_ambiguous_or_stale_build(self):
+        stamp = dict(revision="c" * 40, gameview_review="review-1", build_id="a" * 32)
+        path = self.file.with_suffix(".json")
+        record = dict(stamp, apk=str(self.file), repository=str(self.file.parent), offline=False)
+        path.write_text(json.dumps(record), encoding="utf8")
+        args = argparse.Namespace(apk=self.file, apk_build=path, package=self.args.package, signing="signed",
+                                  revision=stamp["revision"], gameview_review=stamp["gameview_review"])
+        encoded = json.dumps(stamp)
+        changed = [dict(stamp, **{key: "b" * 32}) for key in stamp] + [dict(stamp, extra=True)]
+        for data in [json.dumps(x) for x in changed] + [encoded[:-1] + ', "revision":"b"}', encoded + " " * 1024]:
+            with zipfile.ZipFile(self.file, "w") as package:
+                package.writestr(apk.BUILD_MARKER, data)
+            with self.subTest(marker=data[:50]), patch.dict(apk.os.environ, {}, clear=True), self.assertRaises(ValueError):
+                apk.logicatlas_build(args, {})
+        with zipfile.ZipFile(self.file, "w") as package:
+            package.writestr(apk.BUILD_MARKER, encoded)
+            with self.assertWarns(UserWarning):
+                package.writestr(apk.BUILD_MARKER, encoded)
+        with patch.dict(apk.os.environ, {}, clear=True), self.assertRaisesRegex(ValueError, "repeated"):
+            apk.logicatlas_build(args, {})
+        with zipfile.ZipFile(self.file, "w") as package:
+            package.writestr(apk.BUILD_MARKER, encoded)
+        with patch.dict(apk.os.environ, {}, clear=True), self.assertRaisesRegex(ValueError, "classes.dex"):
+            apk.logicatlas_build(args, {})
+        for empty in ("AndroidManifest.xml", "classes.dex"):
+            with zipfile.ZipFile(self.file, "w") as package:
+                package.writestr(apk.BUILD_MARKER, encoded)
+                for name in ("AndroidManifest.xml", "classes.dex"):
+                    package.writestr(name, b"" if empty == name else b"fixture")
+            with patch.dict(apk.os.environ, {}, clear=True), self.assertRaisesRegex(ValueError, "empty " + empty):
+                apk.logicatlas_build(args, {})
+        with zipfile.ZipFile(self.file, "w") as package:
+            package.writestr(apk.BUILD_MARKER, encoded)
+            package.writestr("AndroidManifest.xml", b"fixture-manifest")
+            package.writestr("classes.dex", b"fixture-payload")
+        incomplete = record.copy()
+        incomplete.pop("repository")
+        path.write_text(json.dumps(incomplete), encoding="utf8")
+        with patch.dict(apk.os.environ, {}, clear=True), self.assertRaisesRegex(ValueError, "repository"):
+            apk.logicatlas_build(args, {})
+        path.write_text(json.dumps(dict(record, apk="other.apk")), encoding="utf8")
+        with patch.dict(apk.os.environ, {}, clear=True), self.assertRaisesRegex(ValueError, "path differs"):
+            apk.logicatlas_build(args, {})
+
+    def test_logicatlas_detects_output_replacement_and_size_limit(self):
+        stamp = dict(revision="c" * 40, gameview_review="review-1", build_id="a" * 32)
+        record = self.file.with_suffix(".json")
+        record.write_text(json.dumps(dict(stamp, apk=str(self.file), repository=str(self.file.parent),
+                                          offline=False)), encoding="utf8")
+        args = argparse.Namespace(apk=self.file, apk_build=record, package=self.args.package, signing="signed",
+                                  revision=stamp["revision"], gameview_review=stamp["gameview_review"])
+        with zipfile.ZipFile(self.file, "a") as package:
+            package.writestr(apk.BUILD_MARKER, json.dumps(stamp))
+        original = apk.archive
+
+        def replace(path):
+            with zipfile.ZipFile(path, "a") as package:
+                package.writestr("assets/other", b"changed")
+            return original(path)
+
+        with patch.dict(apk.os.environ, {}, clear=True), patch.object(apk, "archive", side_effect=replace), \
+                self.assertRaisesRegex(ValueError, "APK changed"):
+            apk.check(args, {})
+        stat = Path.stat
+
+        def larger(path, *args, **kwargs):
+            if path == self.file:
+                return argparse.Namespace(st_size=256 * 1024 * 1024 + 1, st_mode=0o100644)
+            return stat(path, *args, **kwargs)
+
+        with patch.dict(apk.os.environ, {}, clear=True), patch.object(Path, "stat", larger), \
+                self.assertRaisesRegex(ValueError, "exceeds 256 MiB"):
+            apk.logicatlas_build(args, {})
+
     def test_stale_or_wrong_build(self):
         for key, wrong in (("version_code", 1), ("package", "other"), ("abis", ["x86"])):
             with self.subTest(key=key), patch.object(self.args, key, wrong):

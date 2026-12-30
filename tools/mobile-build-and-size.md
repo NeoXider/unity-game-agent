@@ -45,6 +45,28 @@ specification. After export place the generated `logicatlas-build.json` in
 outside the APK and Git. Verify launcher resources, build, sign, check the
 size, all required ABIs, package, label, signature and Git state as usual.
 
+Before the first upload, run the following local check from the skill root.
+Use the original pre-build record. In a paired session the runner supplies
+`LA_GAMEVIEW_REVISION` and `LA_GAMEVIEW_REVIEW`. For a separate local check
+supply both `--revision` and `--gameview-review` from the independent Unity
+PASS on the card. Never derive approval from the APK itself. Explicit values
+cannot override the runner. Set `$candidateChecks` to the approved ABIs, size
+policy, any justified size exception and other required arguments.
+
+```powershell
+python -B tools/apk-check.py $apk --build-tools $buildTools --signing signed `
+    --apk-build $record --package $package --launcher-label $label @candidateChecks
+if ($LASTEXITCODE) { throw "Keep the file local and inspect the failed check" }
+```
+
+Require a passing receipt with `logicatlas_build` matching the exact source
+revision, review and build ID. A standalone signature check cannot bind a file
+to a review. A missing, mismatched, oversized or repeated mark blocks upload.
+Preserve the evidence, correct the export inputs and sign a fresh candidate
+under the same approval only if the approved sources still match. Recheck the
+card's available space before uploading. After transfer, confirm the server
+accepted the candidate for the intended stage before linking it for review.
+
 ```powershell
 # Run from the authorized agent session after the preceding checks.
 python -B "$atlasSrc/studio_delivery.py" $taskId apk $apk --apk-build $record
@@ -265,7 +287,9 @@ if ($LASTEXITCODE -ne 0) { throw "APK checks failed" }
 ```
 
 Substitute actual requirements. `--max-bytes` is exclusive. Omit optional assertions when
-unspecified. `--signing signed` accepts any verified signer including debug. For a single release
+unspecified. Standalone `--signing signed` accepts any verified signer including debug.
+For LogicAtlas QA, `--apk-build` also requires an Android Debug signer and the pre-build
+record. A paired handoff or size check requires this record. For a single release
 signer use `--signing release --cert-sha256 <public-hex>`. The unsigned check is conservative:
 unknown diagnostics fail. JSON includes signer fingerprints and `android_debug_dn` for the
 conventional Android Debug subject. A false value alone cannot identify a release signer.

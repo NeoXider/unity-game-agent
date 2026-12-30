@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.91] - 2026-12-30
+
+- Check the LogicAtlas build record, embedded marker and independent GameView approval before uploading a QA APK.
+- Reject a missing or stale binding locally. Keep standalone SDK checks available outside paired delivery.
+
 ## [3.19.90] - 2026-12-30
 
 - Plan signed Android delivery before export and use the existing resumable binary transport where available.

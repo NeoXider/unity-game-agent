@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.90
+  version: 3.19.91
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -455,6 +455,8 @@ authorization, record the proposed correction and reproduction. Never weaken a g
 before rerunning. Use [measured package sizes](tools/mobile-build-and-size.md#measure-the-bytes-in-a-shipped-package)
 to prioritize optimization for equivalent APKs.
 For an approved LogicAtlas APK, [plan the delivery before export](tools/mobile-build-and-size.md#deliver-a-signed-qa-build-through-logicatlas).
+Before upload run `apk-check.py --apk-build` with the pre-build record and the current
+independent GameView approval. Verify that LogicAtlas accepts the candidate before sharing it.
 Use the verified binary uploader and resume the original transfer on interruptions.
 Before collecting a delivery matrix apply [SHIP-01 to the GameView queue](tools/test-selection.md#check-release-defaults-before-a-long-gameview-run).
 Reuse the candidate's verified Play Mode XML with `ship_checks` and `--ship-proof`.

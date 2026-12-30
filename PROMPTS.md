@@ -149,6 +149,9 @@ Keep two places for the independent reviewer's XML and report. When blocked, ins
 HTML and correct outstanding defects. Refresh capacity before handoff. Preserve linked evidence.
 Attach GameView-Review. Before any Android work confirm an independent stage=unity PASS with
 the review ID and exact full Git SHA. A local GameView report alone cannot authorize a build.
+For LogicAtlas QA use studio_android.py before export and include its marker before signing.
+Run apk-check.py --apk-build [pre-build record] with the independent approval before upload.
+Check the delivery receipt and server acceptance for this exact candidate before sharing it.
 After a source change, recheck affected paths before rebuilding. Keep the original plan intact.
 Check toast, combo and floating score ink against all visible underlying targets, including
 disabled controls and tile faces. Use overlay_guards or --overlay-guards for a frozen plan.

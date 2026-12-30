@@ -32,11 +32,16 @@ def run(args, expect_success=True):
     return result.returncode, output
 
 
-def archive(path):
+def digest_file(stream):
     digest = hashlib.sha256()
+    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+        digest.update(chunk)
+    return digest.hexdigest()
+
+
+def archive(path):
     with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
+        digest = digest_file(stream)
     with zipfile.ZipFile(path) as apk:
         names = apk.namelist()
         if len(set(names)) != len(names):
@@ -52,7 +57,7 @@ def archive(path):
             signing_block = stream.read(16) == b"APK Sig Block 42"
         jar_signature = any(re.fullmatch(r"META-INF/[^/]+\.(SF|RSA|DSA|EC)", n, re.I)
                             for n in names)
-        return dict(bytes=path.stat().st_size, sha256=digest.hexdigest(), entries=len(names),
+        return dict(bytes=path.stat().st_size, sha256=digest, entries=len(names),
                     signing_block=signing_block, jar_signature=jar_signature)
 
 
@@ -207,14 +212,100 @@ def handoff_flags(apk_path, aapt2, info):
         checks["unity_boot"] = "checked"
 
 
+BUILD_MARKER = "assets/logicatlas-build.json"
+
+
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate LogicAtlas build field")
+    return fields
+
+
+def logicatlas_build(args, info):
+    """Check the studio_android.py stamp before transfer, without importing the server."""
+    record_path = getattr(args, "apk_build", None)
+    revision = getattr(args, "revision", None)
+    review = getattr(args, "gameview_review", None)
+    pinned = os.getenv("LA_GAMEVIEW_REVISION"), os.getenv("LA_GAMEVIEW_REVIEW")
+    paired = any(value is not None for value in pinned)
+    delivery = args.signing == "signed" and (getattr(args, "handoff", False) or getattr(args, "size_budget", None))
+    if record_path is None and revision is None and review is None and not (paired and delivery):
+        return None
+    if record_path is None:
+        raise ValueError("LogicAtlas delivery requires --apk-build with the pre-build record")
+    if args.signing != "signed" or not args.package:
+        raise ValueError("LogicAtlas QA requires --signing signed and --package")
+    if paired:
+        if (revision is not None and revision != pinned[0]) or (review is not None and review != pinned[1]):
+            raise ValueError("explicit GameView approval conflicts with the runner")
+        revision, review = pinned
+    if not re.fullmatch(r"[0-9a-f]{40}", revision or "") or not (review or "").strip():
+        raise ValueError("require the full approved --revision and --gameview-review before delivery")
+    if record_path.stat().st_size > 65536:
+        raise ValueError("oversized LogicAtlas build record")
+    record = json.loads(record_path.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+    if not isinstance(record, dict) or not isinstance(record.get("build_id"), str) or not re.fullmatch(
+            r"[0-9a-f]{32}", record["build_id"]):
+        raise ValueError("invalid LogicAtlas build ID")
+    expected = dict(revision=revision, gameview_review=review, build_id=record["build_id"])
+    if any(record.get(k) != v for k, v in expected.items()):
+        raise ValueError("pre-build record does not match the approved GameView revision and review")
+    if not isinstance(record.get("repository"), str) or not record["repository"].strip():
+        raise ValueError("missing pre-build repository")
+    if (getattr(args, "apk_symlink", False) or args.apk.is_symlink() or args.apk.suffix.lower() != ".apk"
+            or not args.apk.is_file()):
+        raise ValueError("expected the original APK file")
+    if args.apk.stat().st_size > 256 * 1024 * 1024:
+        raise ValueError("LogicAtlas APK exceeds 256 MiB")
+    with args.apk.open("rb") as source, zipfile.ZipFile(source) as apk:
+        if apk.namelist().count(BUILD_MARKER) != 1 or apk.getinfo(BUILD_MARKER).file_size > 1024:
+            raise ValueError(f"missing, repeated or oversized {BUILD_MARKER}")
+        if json.loads(apk.read(BUILD_MARKER), object_pairs_hook=unique_fields) != expected:
+            raise ValueError("APK marker does not match the approved GameView build")
+        entries = apk.infolist()
+        if any(item.flag_bits & 1 or item.filename.startswith(("/", "\\"))
+               or ".." in item.filename.replace("\\", "/").split("/") for item in entries):
+            raise ValueError("invalid entry in LogicAtlas APK")
+        names = {item.filename for item in entries if item.file_size}
+        for required in ("classes.dex", "AndroidManifest.xml"):
+            if required not in names:
+                raise ValueError(f"missing or empty {required}")
+        # Bind the stamp to these exact bytes even if the next build replaces the output path.
+        source.seek(0)
+        info["sha256"] = digest_file(source)
+    if not isinstance(record.get("apk"), str) or Path(record["apk"]) != args.apk.resolve():
+        raise ValueError("APK path differs from the pre-build record")
+    if type(record.get("offline")) is not bool or (
+            record.get("min_sdk") is not None and type(record["min_sdk"]) is not int):
+        raise ValueError("invalid LogicAtlas offline or min_sdk setting")
+    info["logicatlas_build"] = expected
+    return record
+
+
+def check_build_manifest(record, text):
+    minimum = re.search(r"^(?:minSdkVersion|sdkVersion):'(\d+)'", text, re.M)
+    if not minimum or (record.get("min_sdk") is not None and int(minimum[1]) != record["min_sdk"]):
+        raise ValueError("missing or mismatched APK minSdk")
+    if record["offline"] and re.search(
+            r"^uses-permission(?:-sdk-\d+)?: name='android\.permission\.INTERNET'", text, re.M):
+        raise ValueError("offline APK requests INTERNET")
+
+
 def check(args, info):
-    info.update(archive(args.apk))
+    record = logicatlas_build(args, info)
+    contents = archive(args.apk)
+    if record is not None and info["sha256"] != contents["sha256"]:
+        raise ValueError("APK changed after checking its LogicAtlas marker")
+    info.update(contents)
     if args.max_bytes is not None and info["bytes"] >= args.max_bytes:
         raise ValueError(f"APK must be strictly below {args.max_bytes} bytes")
     suffix = ".exe" if os.name == "nt" else ""
     tools = args.build_tools
     run([tools / ("zipalign" + suffix), "-c", "-P", "16", "4", args.apk])
     _, text = run([tools / ("aapt" + suffix), "dump", "badging", args.apk])
+    if record is not None:
+        check_build_manifest(record, text)
     package = re.search(r"^package: name='([^']+)' versionCode='(\d+)'", text, re.M)
     if not package:
         raise ValueError("cannot read application ID and versionCode")
@@ -232,6 +323,11 @@ def check(args, info):
     code, output = run([java, "-jar", tools / "lib/apksigner.jar", "verify",
                         "--verbose", "--print-certs", args.apk], expect_success=False)
     signing(info, code, output, args.signing, args.cert_sha256)
+    if record is not None:
+        names = re.findall(r"^Signer #\d+ certificate DN: (.+)$", output, re.M)
+        if len(names) != len(info["signers_sha256"]) or any(
+                not re.search(r"(?:^|,\s*)CN=Android Debug(?:,|$)", dn) for dn in names):
+            raise ValueError("LogicAtlas QA requires an Android Debug signature from every signer")
     issues = []
     if getattr(args, "handoff", False):
         try:
@@ -255,6 +351,10 @@ def check(args, info):
             issues.append(f"signed APK exceeds the absolute limit of {ceiling} bytes")
         elif required and not reason:
             issues.append(f"signed APK exceeds {normal} bytes, document the reason with --size-exception")
+    if record is not None:
+        with args.apk.open("rb") as source:
+            if digest_file(source) != info["sha256"]:
+                issues.append("APK changed during Android SDK checks")
     if issues:
         raise ValueError(", ".join(issues))
 
@@ -274,11 +374,15 @@ def main():
     parser.add_argument("--size-exception", help="document why this signed APK needs the larger allowance")
     parser.add_argument("--handoff", action="store_true",
                         help="reject Android debug/test flags and Unity debug boot switches before Git delivery")
+    parser.add_argument("--apk-build", type=Path, help="LogicAtlas studio_android.py QA pre-build record")
+    parser.add_argument("--revision", help="independently approved full Git SHA for --apk-build")
+    parser.add_argument("--gameview-review", help="independent Unity review ID for --apk-build")
     parser.add_argument("--package")
     parser.add_argument("--launcher-label", help="verify display name and packaged Unity launcher icons (Pillow)")
     parser.add_argument("--version-code", type=int)
     parser.add_argument("--abis", nargs="+", help="exact ABI set")
     args = parser.parse_args()
+    args.apk_symlink = args.apk.is_symlink()
     args.apk = args.apk.resolve()
     if args.abis:
         args.abis = sorted(set(args.abis))
