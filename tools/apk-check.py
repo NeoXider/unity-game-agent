@@ -83,18 +83,23 @@ def signing(info, code, output, expected, fingerprint):
     info["signing"] = expected
 
 
-def resource_files(resources):
+DENSITIES = {"ldpi": 36, "mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+LAYERS = ("ic_launcher_background", "ic_launcher_foreground")
+
+
+def resource_table(resources):
     files = {}
     current = None
     for line in resources.splitlines():
         match = re.match(r"\s*resource (0x[\da-fA-F]+) ", line)
         if match:
-            current = files.setdefault(match[1].lower(), set())
+            current = files.setdefault(match[1].lower(), [])
         elif current is not None and line.lstrip().startswith("("):
             item = re.search(r"\(file\) (res/\S+) type=", line)
             # Keep unresolved aliases visible even when another density has
             # a valid raster. The selected resource must be fully auditable.
-            current.add(item[1] if item else None)
+            variant = line.lstrip().partition(")")[0][1:]
+            current.append((variant, item[1] if item else None))
     return files
 
 
@@ -126,7 +131,69 @@ def launcher_pixels(package, name):
         raise ValueError(f"invalid launcher image: {name}") from exc
 
 
-def launcher_check(apk_path, aapt2, badging, expected, info):
+# Public android.R.attr identifiers from the Android SDK.
+ANDROID_ATTRIBUTES = {"icon": "01010002", "roundIcon": "0101052c", "drawable": "01010199"}
+
+
+def android_reference(tree, element, key, *, optional=False):
+    """Find the requested Android attribute only in this element's own AAPT2 records."""
+    nodes = re.findall(rf"(?m)^[ \t]*E: {element}\b[^\n]*\n((?:[ \t]+A: [^\n]*(?:\n|$))*)", tree)
+    if len(nodes) != 1:
+        raise ValueError(f"unverified {element} element")
+    attrs = re.findall(rf"(?m)^[ \t]*A: http://schemas\.android\.com/apk/res/android:{key}\b([^\n]*)", nodes[0])
+    if not attrs and optional:
+        return None
+    match = (re.fullmatch(rf"\(0x{ANDROID_ATTRIBUTES[key]}\)=@(0x[\da-fA-F]+)\s*", attrs[0])
+             if len(attrs) == 1 else None)
+    if not match:
+        raise ValueError(f"unverified Android {element} {key} reference")
+    return match[1].lower()
+
+
+def launcher_slots(proof, package, table, icon_id, trees):
+    """Resolve the six assigned legacy icons and both adaptive layers at each density."""
+    if proof.stat().st_size > 1024 * 1024:
+        raise ValueError("oversized launcher preflight")
+    raw = proof.read_bytes()
+    report = json.loads(raw, object_pairs_hook=unique_fields)
+    if (not isinstance(report, dict) or report.get("pass") is not True or report.get("source_checked") is not True
+            or not package or report.get("package") != package or not isinstance(report.get("densities"), list)):
+        raise ValueError("need a passing source-checked launcher preflight for this package")
+    expected = {}
+    for row in report["densities"]:
+        density = row.get("density") if isinstance(row, dict) else None
+        if (not isinstance(density, str) or density not in DENSITIES or density in expected
+                or row.get("status") != "ok" or row.get("expected_px") != DENSITIES[density]
+                or not isinstance(row.get("adaptive_rgba_sha256"), dict)
+                or set(row["adaptive_rgba_sha256"]) != set(LAYERS)):
+            raise ValueError("invalid or repeated launcher preflight density")
+        expected[density] = {"legacy": row.get("rgba_sha256"), **row["adaptive_rgba_sha256"]}
+    if set(expected) != set(DENSITIES):
+        raise ValueError("incomplete launcher preflight")
+
+    def variants(resource_id, qualifiers):
+        rows = table.get(resource_id, [])
+        if (len(rows) != len(qualifiers) or {d for d, _ in rows} != qualifiers
+                or any(not path for _, path in rows)):
+            raise ValueError("incomplete, duplicate or ambiguous launcher density map")
+        return dict(rows)
+
+    legacy = variants(icon_id, set(DENSITIES) | {"anydpi-v26"})
+    xml = legacy.pop("anydpi-v26")
+    tree = trees.get(xml, "")
+    resources = {"legacy": legacy}
+    for role, tag in zip(LAYERS, ("background", "foreground")):
+        ref = android_reference(tree, tag, "drawable")
+        resources[role] = variants(ref, set(DENSITIES))
+    slots = []
+    for density, px in DENSITIES.items():
+        for role, paths in resources.items():
+            size = px if role == "legacy" else px * 9 // 4
+            slots.append((density, role, size, paths[density], expected[density][role]))
+    return hashlib.sha256(raw).hexdigest(), slots
+
+
+def launcher_check(apk_path, aapt2, badging, expected, info, proof=None):
     """Trace the Unity app's actual launcher resources through packaged resource IDs."""
     label = re.search(r"^application-label:'(.*)'$", badging, re.M)
     activities = re.findall(r"^launchable-activity: (.*)$", badging, re.M)
@@ -138,37 +205,51 @@ def launcher_check(apk_path, aapt2, badging, expected, info):
     actual = activity[1] or label[1]
     info["launcher_label"] = actual
     _, manifest = run([aapt2, "dump", "xmltree", apk_path, "--file", "AndroidManifest.xml"])
-    app = re.search(r"^\s*E: application\b[^\n]*\n((?:[ \t]+A: [^\n]*\n)+)", manifest, re.M)
-    icon = re.search(r":icon\([^)]*\)=@(0x[\da-fA-F]+)", app[1]) if app else None
-    if not icon:
-        raise ValueError("missing launcher icon in manifest")
+    icon = android_reference(manifest, "application", "icon")
+    rounded = android_reference(manifest, "application", "roundIcon", optional=True)
+    if proof is not None and rounded and rounded != icon:
+        raise ValueError("separate roundIcon needs its own source comparison")
     _, resources = run([aapt2, "dump", "resources", apk_path])
-    files = resource_files(resources)
-    entries = files.get(icon[1].lower(), set()).copy()
+    table = resource_table(resources)
+    files = {key: {name for _, name in values} for key, values in table.items()}
+    entries = files.get(icon, set()).copy()
     if not entries or None in entries:
         raise ValueError("unverified launcher resource or density alias")
     if not any(path.endswith(".xml") for path in entries) or not any(
             not path.endswith(".xml") for path in entries):
         raise ValueError("require both legacy and adaptive launcher icons")
-    if ":roundIcon(" in app[1]:
-        rounded = re.search(r":roundIcon\([^)]*\)=@(0x[\da-fA-F]+)", app[1])
-        variants = files.get(rounded[1].lower()) if rounded else None
+    if rounded:
+        variants = files.get(rounded)
         if not variants or None in variants:
             raise ValueError("unverified round launcher icon")
         entries.update(variants)
     legacy = {name for name in entries if not name.endswith(".xml")}
-    layers = set()
+    layers, trees = set(), {}
     for path in sorted(entries - legacy):
         _, tree = run([aapt2, "dump", "xmltree", apk_path, "--file", path])
-        foreground = re.search(r"E: foreground\b[^\n]*\n\s*A: [^\n]*:drawable\([^)]*\)=@(0x[\da-fA-F]+)", tree)
-        if ("E: adaptive-icon" not in tree or "E: background" not in tree or not foreground
-                or not files.get(foreground[1].lower()) or None in files[foreground[1].lower()]):
+        if not all(node in tree for node in ("E: adaptive-icon", "E: background", "E: foreground")):
             raise ValueError(f"unverified adaptive icon: {path}")
-        layers.update(files[foreground[1].lower()])
+        foreground = android_reference(tree, "foreground", "drawable")
+        if not files.get(foreground) or None in files[foreground]:
+            raise ValueError(f"unverified adaptive icon: {path}")
+        trees[path] = tree
+        layers.update(files[foreground])
+    if proof is not None:
+        proof_sha, slots = launcher_slots(proof, info.get("package"), table, icon, trees)
+        layers.update(slot[3] for slot in slots)
     with zipfile.ZipFile(apk_path) as package:
         images = [launcher_pixels(package, name) for name in sorted(legacy | layers)]
     info["launcher_images"] = images
     issues = []
+    if proof is not None:
+        by_path = {row["path"]: row for row in images}
+        for density, role, size, name, sha in slots:
+            item = by_path[name]
+            if item["width"] != size or item["rgba_sha256"] != sha:
+                issues.append(f"launcher mismatch at {density} {role}")
+        if not issues:
+            info["launcher_proof_sha256"] = proof_sha
+            info["launcher_slots_checked"] = len(slots)
     if not expected.strip() or actual != expected:
         issues.append(f"expected launcher label {expected!r}, got {actual!r}")
     if any(item["stock_unity"] for item in images):
@@ -218,7 +299,7 @@ BUILD_MARKER = "assets/logicatlas-build.json"
 def unique_fields(pairs):
     fields = dict(pairs)
     if len(fields) != len(pairs):
-        raise ValueError("duplicate LogicAtlas build field")
+        raise ValueError("duplicate JSON field in build evidence")
     return fields
 
 
@@ -336,7 +417,8 @@ def check(args, info):
             issues.append(str(exc))
     if getattr(args, "launcher_label", None) is not None:
         try:
-            launcher_check(args.apk, tools / ("aapt2" + suffix), text, args.launcher_label, info)
+            launcher_check(args.apk, tools / ("aapt2" + suffix), text, args.launcher_label, info,
+                           getattr(args, "launcher_proof", None))
         except ValueError as exc:
             issues.append(str(exc))
     if getattr(args, "size_budget", None):
@@ -379,9 +461,12 @@ def main():
     parser.add_argument("--gameview-review", help="independent Unity review ID for --apk-build")
     parser.add_argument("--package")
     parser.add_argument("--launcher-label", help="verify display name and packaged Unity launcher icons (Pillow)")
+    parser.add_argument("--launcher-proof", type=Path, help="source-checked Unity launcher preflight JSON")
     parser.add_argument("--version-code", type=int)
     parser.add_argument("--abis", nargs="+", help="exact ABI set")
     args = parser.parse_args()
+    if args.launcher_proof is not None and not args.launcher_label:
+        parser.error("--launcher-proof requires --launcher-label")
     args.apk_symlink = args.apk.is_symlink()
     args.apk = args.apk.resolve()
     if args.abis:

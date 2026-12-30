@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.93] - 2026-12-30
+
+- Compare launcher resources in the signed APK to a source-checked Unity export, including density, foreground and background.
+- Follow Android framework attributes and reject a separate round icon without matching evidence in this mode.
+
 ## [3.19.92] - 2026-12-30
 
 - Exclude the confirmed Unity CLI helper from the Windows Editor count. Unknown processes still block launches.

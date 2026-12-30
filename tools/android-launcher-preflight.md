@@ -60,6 +60,34 @@ bad input or unresolved reference stops the operation. Successful repair returns
 `before`, `changed` and a rechecked `densities` list. A second run leaves matching
 files alone. Keep the report with the export revision.
 
+### Match the signed APK to the export
+
+For Unity's six-density PNG layout, save a successful check with
+`--icons` for the current build alongside the pre-build record and source
+revision. Use fresh evidence paths outside the source tree.
+
+```powershell
+python -B @check > $iconProof
+if ($LASTEXITCODE -ne 0) { throw "Inspect the export before packaging" }
+# After assembly, include the approved ABI, size and delivery arguments in $candidateChecks.
+python -B tools/apk-check.py $apk --build-tools $buildTools --signing signed `
+    --package $package --launcher-label $label --launcher-proof $iconProof @candidateChecks
+if ($LASTEXITCODE -ne 0) { throw "Hold delivery and check the launcher" }
+```
+
+Include the QA build record and approval arguments for LogicAtlas deliveries.
+Check `launcher_slots_checked` equals 18 and `launcher_proof_sha256` matches
+the saved report. The reader follows the manifest through AAPT2 resource IDs
+and the adaptive XML. It compares each density's size and decoded pixels to
+the legacy icon, background and foreground from the source-checked export.
+Unreferenced files do not count. A structural report without source images,
+a different package or a missing variant fails.
+
+A separate round icon, vector art or custom layout needs an independent
+project-specific comparison. Keep those designs intact. Do not fill an
+unassigned slot with resized art to pass a check. The installed launcher's
+actual crop needs a separate authorized device check.
+
 ## Scope and safeguards
 
 - Supports the Unity 6 layout with a literal project path and application ID in

@@ -90,7 +90,7 @@ class ArtifactTests(unittest.TestCase):
 
     def test_launcher_resolves_renamed_resources_and_checks_the_actual_layers(self):
         manifest = ("  E: application (line=1)\n"
-                    "    A: http://schemas.android.com/apk/res/android:icon(0x10)=@0x7f0100aa\n"
+                    "    A: http://schemas.android.com/apk/res/android:icon(0x01010002)=@0x7f0100aa\n"
                     "    E: activity\n")
         resources = ("  resource 0x7f0100aa mipmap/app_icon\n"
                      "    (mdpi) (file) res/Ab.png type=PNG\n"
@@ -98,7 +98,7 @@ class ArtifactTests(unittest.TestCase):
                      "  resource 0x7f0100bb mipmap/foreground\n"
                      "    (mdpi) (file) res/Ef.png type=PNG\n")
         adaptive = ("E: adaptive-icon\n  E: background\n  E: foreground (line=3)\n"
-                    "    A: http://schemas.android.com/apk/res/android:drawable(0x11)=@0x7f0100bb\n")
+                    "    A: http://schemas.android.com/apk/res/android:drawable(0x01010199)=@0x7f0100bb\n")
         badging = ("application-label:'Game Name'\n"
                    "launchable-activity: name='Activity'  label='' icon=''\n")
         artwork = Image.new("RGBA", (48, 48), "navy")
@@ -129,12 +129,85 @@ class ArtifactTests(unittest.TestCase):
             verify(app=badging + "launchable-activity: name='Other' label='Stale' icon='a'\n")
         with self.assertRaisesRegex(ValueError, "density alias"):
             verify(table=resources.replace("(mdpi)", "(hdpi) @0x7f0100cc\n    (mdpi)", 1))
-        rounded = manifest.replace("E: activity", "A: android:roundIcon(0x12)=@0x7f0100cc\n    E: activity")
+        rounded = manifest.replace("E: activity", "A: http://schemas.android.com/apk/res/android:roundIcon(0x0101052c)=@0x7f0100cc\n    E: activity")
         with self.assertRaisesRegex(ValueError, "round launcher"):
             verify(xml=rounded)
         round_table = resources + "  resource 0x7f0100cc mipmap/round\n    (mdpi) (file) res/Other.png type=PNG\n"
         with self.assertRaisesRegex(ValueError, "res/Other.png"):
             verify(xml=rounded, table=round_table)
+
+    def test_launcher_proof_checks_referenced_densities_including_background(self):
+        manifest = ("E: application\n"
+                    "  A: http://schemas.android.com/apk/res/android:icon(0x01010002)=@0x7f000010\n")
+        badging = BADGING + "application-label:'Game'\nlaunchable-activity: name='Game' label='' icon=''\n"
+        tree = ("E: adaptive-icon\n E: background\n  A: http://schemas.android.com/apk/res/android:drawable(0x01010199)=@0x7f000011\n"
+                " E: foreground\n  A: http://schemas.android.com/apk/res/android:drawable(0x01010199)=@0x7f000012\n")
+        report = dict(package="com.example.app", source_checked=True, densities=[], **{"pass": True})
+        proof = self.file.with_suffix(".json")
+        self.info["package"] = report["package"]
+        resources = []
+        for density, size in apk.DENSITIES.items():
+            report["densities"].append(dict(density=density, expected_px=size, status="ok", adaptive_rgba_sha256={}))
+        with zipfile.ZipFile(self.file, "a") as package:
+            for layer, role in enumerate(("legacy", *apk.LAYERS)):
+                resources.append(f"resource 0x7f00001{layer} mipmap/{role}")
+                for index, row in enumerate(report["densities"]):
+                    side = row["expected_px"] if layer == 0 else row["expected_px"] * 9 // 4
+                    pixels = Image.new("RGBA", (side, side), (index, layer, 19, 255))
+                    raw = BytesIO()
+                    pixels.save(raw, format="PNG")
+                    name = f"res/i{index}-{layer}.png"
+                    package.writestr(name, raw.getvalue())
+                    resources.append(f" ({row['density']}) (file) {name} type=PNG")
+                    digest = hashlib.sha256(pixels.tobytes()).hexdigest()
+                    if layer == 0:
+                        row["rgba_sha256"] = digest
+                    else:
+                        row["adaptive_rgba_sha256"][role] = digest
+                if layer == 0:
+                    resources.append(" (anydpi-v26) (file) res/x.xml type=XML")
+        table = "\n".join(resources)
+
+        def check(source=report, mapping=table, xml=tree, app=manifest):
+            proof.write_text(json.dumps(source), encoding="utf-16")
+            with patch.object(apk, "run", side_effect=[(0, app), (0, mapping), (0, xml)]):
+                apk.launcher_check(self.file, "aapt2", badging, "Game", self.info, proof)
+
+        check()
+        self.assertEqual(self.info["launcher_slots_checked"], 18)
+        self.assertEqual(len(self.info["launcher_images"]), 18)
+        self.assertEqual(self.info["launcher_proof_sha256"], hashlib.sha256(proof.read_bytes()).hexdigest())
+        for invalid in (dict(report, source_checked=False), dict(report, package="com.other"),
+                        dict(report, densities=report["densities"][:-1]), dict(report, **{"pass": False})):
+            with self.assertRaisesRegex(ValueError, "preflight"):
+                check(invalid)
+        # All original files remain in the APK even when an ID is remapped.
+        for role in (0, 1, 2):
+            with self.assertRaisesRegex(ValueError, "launcher mismatch"):
+                check(mapping=table.replace(f"res/i0-{role}.png", f"res/i1-{role}.png"))
+        with self.assertRaisesRegex(ValueError, "density map"):
+            check(mapping=table.replace("(ldpi)", "(mdpi)", 1))
+        with self.assertRaisesRegex(ValueError, "density map"):
+            check(mapping=table.replace(" (xxxhdpi) (file) res/i5-1.png type=PNG", ""))
+        with self.assertRaisesRegex(ValueError, "background drawable"):
+            check(xml=tree.replace("android:drawable", "android:other", 1))
+        with self.assertRaisesRegex(ValueError, "separate roundIcon"):
+            check(app=manifest + "  A: http://schemas.android.com/apk/res/android:roundIcon(0x0101052c)=@0x7f000012\n")
+        check(app=manifest + "  A: http://schemas.android.com/apk/res/android:roundIcon(0x0101052c)=@0x7f000010\n")
+        for fake in (manifest.replace("/android:", "/other:"), manifest.replace("01010002", "11111111")):
+            with self.assertRaisesRegex(ValueError, "application icon"):
+                check(app=fake)
+        foreign = "  A: http://example.test/other:icon(0x01010002)=@0x7f000010\n"
+        with self.assertRaises(ValueError):
+            check(app=manifest.replace("  A:", foreign + "  A:").replace("android:icon(0x01010002)=@0x7f000010",
+                                                                        "android:icon(0x01010002)=@0x7f000011"))
+        other = "  A: http://example.test/other:drawable(0x01010199)=@0x7f000011\n"
+        with self.assertRaisesRegex(ValueError, "ic_launcher_background"):
+            check(xml=tree.replace("@0x7f000011", "@0x7f000012").replace("  A:", other + "  A:", 1))
+        with self.assertRaisesRegex(ValueError, "background drawable"):
+            check(xml=tree.replace("01010199", "01010198", 1))
+        with self.assertRaisesRegex(ValueError, "ic_launcher_background"):
+            check(xml=tree.replace("@0x7f000011", "@0x7f000012"))
 
     def candidate(self, size, *extra, signer=(0, SIGNED)):
         # Exercise the CLI and signing policy without writing 100 MB fixture files.

@@ -325,6 +325,9 @@ the SDK's aapt2. It follows the manifest's resource ID through the packaged tabl
 renamed files. It checks the visible name, legacy images and adaptive foregrounds and flags
 known stock Unity 6 artwork using decoded pixels. A failed result lists the broken checks.
 Use the receipt's SHA-256 to tie it to the actual candidate in the review card.
+For a supported six-density Unity preflight with project sources, add
+[`--launcher-proof`](android-launcher-preflight.md#match-the-signed-apk-to-the-export)
+to compare all six legacy, six background and six foreground images.
 
 Vector icons, activity overrides and unconventional resource shapes may require a separate
 platform check. Inspect the adaptive background, optional round/monochrome variants and actual

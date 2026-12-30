@@ -13,11 +13,12 @@ from xml.etree import ElementTree as ET
 import zipfile
 
 
-launcher_pixels = runpy.run_path(str(Path(__file__).with_name("apk-check.py")))["launcher_pixels"]
-DENSITIES = {"ldpi": 36, "mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+apk = runpy.run_path(str(Path(__file__).with_name("apk-check.py")))
+launcher_pixels = apk["launcher_pixels"]
+DENSITIES = apk["DENSITIES"]
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 ADAPTIVE = "mipmap-anydpi-v26/app_icon.xml"
-LAYERS = ("ic_launcher_background", "ic_launcher_foreground")
+LAYERS = apk["LAYERS"]
 
 
 def safe(path, *, folder=False, missing=False):

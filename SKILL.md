@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.92
+  version: 3.19.93
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -483,7 +483,8 @@ Apply [QA-07](tools/prevention.md) at intake and handoff. Group repeated failure
 confirmed cause, fix the shared check and verify a control plus an affected sibling.
 For new plans require `ui-review.py --require-interactions`. On returned work pin
 prevention checks in final review. [Audit launcher icons](tools/android-launcher-preflight.md)
-on the disposable Android export before Gradle.
+on the disposable Android export before Gradle. For the six-density PNG layout
+compare all 18 assigned slots in the signed APK with `apk-check.py --launcher-proof`.
 
 In run summaries preserve `api_usd` and `price_source`, report unpriced cases and
 check `empty_failures` before retrying. Do not equate an estimate with a charge.
