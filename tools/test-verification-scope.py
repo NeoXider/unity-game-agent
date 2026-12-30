@@ -34,6 +34,60 @@ class VerificationPlan(unittest.TestCase):
                                            sha256=hashlib.sha256(data).hexdigest())))
         return receipt
 
+    def test_candidate_checks_gate_gameview_without_crediting_routes(self):
+        routes = ["gameview-phone/intro", "gameview-tab/intro"]
+        plan = dict(self.plan, lane="gameview", select={routes[0]: "shipping candidate"},
+                    ship_checks=[self.tests[0]])
+        preview = prepare(plan, routes)
+        self.assertEqual(preview["status"], "needs-ship-proof")
+        self.assertNotIn("routes", preview)
+        with self.assertRaisesRegex(ValueError, "--ship-proof"):
+            prepare(plan, routes, queue=routes[:1])
+        receipt, xml = self.root / "receipt.json", self.root / ("PlayMode-" + plan["revision"] + ".xml")
+        evidence = self.xml.replace(b'total="2"', b'total="2" passed="2" failed="0" skipped="0" inconclusive="0"')
+        xml.write_bytes(evidence)
+        proof = dict(scope_key=preview["scope_key"], revision=plan["revision"], role=plan["role"],
+                     lane="playmode", evidence=xml.name, sha256=hashlib.sha256(evidence).hexdigest())
+        receipt.write_text(json.dumps(proof))
+        result = prepare(plan, routes, queue=routes[:1], ship_proof=receipt)
+        self.assertEqual(result["status"], "ready")
+        self.assertEqual(result["covered"], [])
+        self.assertEqual(result["routes"], {"gameview-phone": ["intro"]})
+        self.assertEqual(result["ship_proof"]["cases"], [self.tests[0]])
+        for key, bad in (("role", "independent"), ("revision", "b"*40), ("lane", "gameview"),
+                         ("evidence", "renamed.xml"), ("sha256", "f"*64), ("scope_key", "stale")):
+            receipt.write_text(json.dumps(dict(proof, **{key:bad})))
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                prepare(plan, routes, queue=routes[:1], ship_proof=receipt)
+        changed = dict(plan, ship_checks=[self.tests[2]])
+        self.assertNotEqual(prepare(changed, routes)["scope_key"], preview["scope_key"])
+        receipt.write_text(json.dumps(dict(proof, scope_key=prepare(changed, routes)["scope_key"])))
+        with self.assertRaisesRegex(ValueError, "missing Play Mode"):
+            prepare(changed, routes, ship_proof=receipt)
+        for data in (b'<test-run result="Passed" total="0"/>', self.xml,
+                     evidence.replace(b'/>', b'><failure/></test-case>'),
+                     evidence.replace(b'</test-run>', b'<failure/></test-run>'),
+                     evidence.replace(b'</test-run>', b'<test-suite result="Failed" site="TearDown"><failure/></test-suite></test-run>'),
+                     evidence.replace(b'</test-run>', b'<test-suite result="Skipped" total="0" passed="0"/></test-run>'),
+                     evidence.replace(b'</test-run>', b'<test-suite result="Passed" total="1" passed="0"/></test-run>'),
+                     evidence.replace(b'</test-run>', b'<property name="platform" value="EditMode"/></test-run>')):
+            xml.write_bytes(data)
+            receipt.write_text(json.dumps(dict(proof, sha256=hashlib.sha256(data).hexdigest())))
+            with self.assertRaises(ValueError):
+                prepare(plan, routes, ship_proof=receipt)
+
+    def test_ship_checks_are_explicit_and_preserve_legacy_scope(self):
+        baseline = prepare(self.plan, self.tests)
+        self.assertEqual(baseline["status"], "ready")
+        self.assertNotIn("ship_proof", baseline)
+        with self.assertRaisesRegex(ValueError, "GameView"):
+            prepare(dict(self.plan, ship_checks=["Tests.Ship"]), self.tests)
+        with self.assertRaisesRegex(ValueError, "freeze"):
+            prepare(self.plan, self.tests, ship_proof=self.root / "unused")
+        for bad in ([], ["a", "a"], "a", [""]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                prepare(dict(self.plan, lane="gameview", ship_checks=bad), ["gameview-phone/home"])
+
     def test_exact_leaf_selection_and_xml_contract(self):
         planned = prepare(self.plan, self.tests, queue=self.tests[:2])
         self.assertEqual(scope["focused"](self.xml, planned), self.tests[:2])

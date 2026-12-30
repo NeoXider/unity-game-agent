@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.82] - 2026-12-30
+
+- Check release-default Play Mode evidence before launching a delivery GameView queue.
+- Validate expected case names, source, role, evidence hash, suite failures and NUnit counters.
+
 ## [3.19.81] - 2026-12-30
 
 - Audit task-specific model routing and live review reservations without starting duplicate work.

@@ -221,6 +221,9 @@ reviewed and before pushing to the customer's repository.** Apply this rule
 to source-only handoffs too. Normal development pushes and explicitly requested
 internal playtests can retain their separate QA profile.
 
+Pin the relevant exact Play Mode names in the [GameView preflight](test-selection.md#check-release-defaults-before-a-long-gameview-run).
+Use existing verified XML from the current candidate and role before recording a long matrix.
+
 1. Inventory the actual entry points and actions in the game. Include menu
    buttons, inactive prefabs, HUD panels, the console, FPS overlays, cheat
    commands, level or currency grants, test ad controls, shortcuts, deep links,

@@ -8,6 +8,36 @@ Review [QA-07](prevention.md) when a failure was missed or repeated. Add the
 smallest failing route first. Bind the control and affected sibling to the same
 source without repeating a completed route in another queue.
 
+## Check release defaults before a long GameView run
+
+For a delivery candidate apply [SHIP-01](mobile-build-and-size.md#customer-git-handoff)
+before collecting the screen matrix. Include the real startup and hidden-trigger
+cases in the same Play Mode run you already need. A green suite can still omit
+the test for a debug panel enabled in the shipped defaults.
+
+For a new delivery GameView queue add `ship_checks` to its verification plan,
+listing the exact NUnit full names covering normal startup, former triggers,
+saved settings, and relaunch. Use the names from discovery. A single case can
+cover several of these checks. Keep this operational queue separate from the
+approved UI matrix. Do not change an accepted UI key or reuse another role's run.
+
+1. Plan before launch. Without proof, the result is `needs-ship-proof`,
+   with a `scope_key` and no executable routes.
+2. Use the actual passing XML from this role, runner context and Git revision.
+   Supply a receipt with the GameView scope key, `role`, `revision`,
+   `lane: "playmode"`, `evidence: "PlayMode-<full SHA>.xml"` and `sha256`.
+   The filename, declarations and hash verify consistency. Independently
+   confirm provenance from the job, checked-out code, save state and log.
+   Never rename an earlier XML as proof for a later build.
+3. Check the queue before launching. Missing cases, a failed or skipped
+   suite, a stale receipt or an empty XML stop the capture. None of these
+   checks credits even one GameView route. Review the remaining controls
+   in the actual packaged build within the authorized scope.
+
+```powershell
+python -B tools/verification-scope.py gameview.json routes.json --ship-proof receipt.json --check-queue resolved.json
+```
+
 ## QA-06. Start with the failed event
 
 Separate the time spent waiting for Unity from startup, tests, capture,

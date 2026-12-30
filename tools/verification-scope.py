@@ -49,6 +49,10 @@ def identity(plan, catalog):
     if lane == "gameview" and not all(re.fullmatch(r"gameview-[^/\s]+/[^/\s]+", s) for s in known):
         raise ValueError("use exact gameview-profile/route IDs")
     data = [lane, plan["role"], plan["revision"], plan["context"], sorted(known)]
+    if "ship_checks" in plan:
+        if lane != "gameview":
+            raise ValueError("ship_checks belong to a GameView plan")
+        data.append(sorted(names(plan["ship_checks"])))
     return hashlib.sha256(json.dumps(data, ensure_ascii=True).encode()).hexdigest()
 
 
@@ -134,8 +138,38 @@ def completed(files, key, lane, catalog):
     return done
 
 
-def prepare(plan, catalog, receipts=(), queue=None, *, retry=None, timings=None):
-    if not isinstance(plan, dict) or set(plan) - {"lane", "revision", "role", "context", "select", "full", "first", "requires_env"}:
+def shipping_preflight(plan, key, receipt):
+    """Use the existing editor XML as a prerequisite, never as GameView coverage."""
+    fields = read(receipt)
+    if (fields.get("role") != plan["role"] or fields.get("revision") != plan["revision"]
+            or fields.get("lane") != "playmode"):
+        raise ValueError("SHIP-01 requires Play Mode evidence from this role and revision")
+    source = fields.get("evidence")
+    if not text(source) or Path(source).name != f"PlayMode-{plan['revision']}.xml":
+        raise ValueError("expected the candidate PlayMode-<full SHA>.xml")
+    raw = receipt_data(receipt, key)
+    scope["passed"](raw, plan["ship_checks"])
+    root = ET.fromstring(raw)
+    counters = ("total", "passed", "failed", "skipped", "inconclusive")
+    if not all(k in root.attrib for k in counters):
+        raise ValueError("missing SHIP-01 NUnit counters")
+    for group in [root, *root.iter("test-suite")]:
+        count = str(len(group.findall(".//test-case")))
+        if (group.get("result") != "Passed" or group.find("failure") is not None or group.get("label")
+                or any(group.get(k) != count for k in ("total", "passed"))
+                or any(group.get(k, "0") != "0" for k in ("failed", "skipped", "inconclusive"))):
+            raise ValueError("inconsistent SHIP-01 suite status or counts")
+    if any(p.get("value", "").casefold() != "playmode"
+           for p in root.findall(".//property[@name='platform']")):
+        raise ValueError("SHIP-01 needs a Play Mode result")
+    for case in root.iter("test-case"):
+        if case.find("failure") is not None or case.get("label"):
+            raise ValueError("unresolved Play Mode result in SHIP-01 evidence")
+    return dict(sha256=hashlib.sha256(raw).hexdigest(), cases=sorted(plan["ship_checks"]))
+
+
+def prepare(plan, catalog, receipts=(), queue=None, *, retry=None, timings=None, ship_proof=None):
+    if not isinstance(plan, dict) or set(plan) - {"lane", "revision", "role", "context", "select", "full", "first", "requires_env", "ship_checks"}:
         raise ValueError("unknown plan field")
     key = identity(plan, catalog)
     lane = plan["lane"]
@@ -196,6 +230,16 @@ def prepare(plan, catalog, receipts=(), queue=None, *, retry=None, timings=None)
         report["diagnostic_retry"] = True
     if timings is not None:
         report["estimate"] = estimate(timings, lane, pending)
+    if ship_proof is not None:
+        if "ship_checks" not in plan:
+            raise ValueError("freeze the expected ship_checks before supplying proof")
+        report["ship_proof"] = shipping_preflight(plan, key, ship_proof)
+    elif "ship_checks" in plan and pending:
+        if queue is not None:
+            raise ValueError("verify release defaults with --ship-proof before the GameView queue")
+        report["status"] = "needs-ship-proof"
+        report["ship_checks"] = sorted(plan["ship_checks"])
+        return report
     if not pending:
         return report
     if lane == "gameview":
@@ -215,6 +259,7 @@ def main():
     parser.add_argument("--prior", type=Path, action="append", default=[], help="same-context evidence receipt")
     parser.add_argument("--check-queue", type=Path, help="JSON list of resolved names from the adapter before execution")
     parser.add_argument("--retry", type=Path, help="same-context receipt for a mixed focused NUnit XML")
+    parser.add_argument("--ship-proof", type=Path, help="Play Mode receipt covering the planned release-default tests")
     parser.add_argument("--timings", type=Path, help="qa-timing.py JSON for estimates only, never coverage")
     args = parser.parse_args()
     try:
@@ -230,7 +275,8 @@ def main():
         queue = read(args.check_queue) if args.check_queue else None
         if args.check_queue and queue is None:
             raise ValueError("empty resolved queue")
-        result = prepare(plan, catalog, args.prior, queue, retry=args.retry, timings=args.timings)
+        result = prepare(plan, catalog, args.prior, queue, retry=args.retry, timings=args.timings,
+                         ship_proof=args.ship_proof)
         print(json.dumps(result, sort_keys=True))
         return 0 if result["status"] == "ready" else 3
     except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError, OSError) as exc:
