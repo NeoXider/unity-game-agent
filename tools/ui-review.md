@@ -24,6 +24,36 @@ render. A mismatched correction fails even when the older frame matches.
 Use the paths reported with `--frames` for the actual preview. Verify source hashes separately
 when displaying runtime captures. A matching digest verifies identity only.
 
+### Player-facing GameView
+
+Keep every technical capture in the QA package. Start player captures in the
+ordinary shipping state. After a test enables debug controls, restore the
+ordinary session and recheck the affected screens before sharing. Preserve
+the failed samples. Never crop, hide, retouch or relabel their contents.
+
+Use the producer's final paired index for player previews. Map the PNG name
+to an object containing `sha256` of the original PNG, `measurements_sha256`
+of its adjacent JSON, `state` and `profile`. Add `frame` for synchronized
+captures. Record the full Git `revision` and pixel `size` in the JSON. If
+included in the index as well they must match. Synchronized JSON also
+requires the observed integer `frame` and `pngSha256`. Pin the index digest
+at capture or package verification. An index recreated later is diagnostic
+only. For corrections supply both files together in the replacement tree.
+
+```powershell
+python -B tools/verified-preview.py $playerIndex $frames --index-sha256 $indexHash --player-revision $sha --frames home-1080x1920.png
+if ($LASTEXITCODE) { throw "Recheck the player capture before sharing" }
+```
+
+This mode uses Pillow and the measured GameView tree with screen-space
+`ink` bounds. It checks state, node names, paths and text for internal
+controls, even under overlays. Add each project's internal paths to the
+index entry's `exclude_paths` list. A match blocks inclusion of that image.
+Confirm the selected images visually. The tree cannot identify every badge
+drawn into textures or establish release settings. Keep SHIP-01 checks,
+startup tests and motion evidence separate. For designer renders keep the
+existing filename-to-hash index.
+
 ## Button families and corner shape
 
 Check every action with the same intended silhouette together. Group by style,
@@ -757,6 +787,10 @@ unresolved projection, an obscuring effect, or the absence of the expected
 subject calls for another visible frame in the same phase. Preserve the
 original report and all existing contrast checks. A mismatch cannot clear a
 previous failure. Never attach a next-frame measurement to an old image.
+
+For an effect mixed into the sampled edge, follow the [frozen control
+comparison](shadow-control.md). Capture the full image, then hide the effect,
+then the shadow at the same pose. Keep the original result for independent QA.
 
 To diagnose one existing capture, use the original key and full revision.
 

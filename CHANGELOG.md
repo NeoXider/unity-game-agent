@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.84] - 2026-12-30
+
+- Measure a shadow beneath moving effects using three frozen GameView frames. Preserve mixed observations for independent review.
+- Check player previews against paired PNG and UI measurements and identify internal debug controls before sharing.
+
 ## [3.19.83] - 2026-12-30
 
 - Inspect verified APK containers, link their GUIDs to Git and compare bytes across matching ABI sets.
