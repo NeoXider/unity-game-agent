@@ -31,6 +31,45 @@ class ProgressTests(unittest.TestCase):
     def read(self):
         return progress(self.folder,self.queue,"a"*40)
 
+    def test_null_outer_error_does_not_clear_failed_or_truncated_routes(self):
+        (self.folder/"ended.json").write_text(json.dumps(dict(revision="a"*40,utc=self.utc(7),error=None)))
+        self.log.write_text(self.base)
+        self.assertEqual(self.read()["batch"],"ended")
+        self.assertEqual(measure([self.folder])["interrupted_s"],0)
+        prefix=self.base+self.line(4,3,"route-begin","home")
+        for ending in ("",self.line(5,4,"route-failure","home"),
+                       self.line(5,4,"console-error","home")+self.line(6,5,"route-end","home")):
+            self.log.write_text(prefix+ending)
+            result=measure([self.folder])
+            self.assertEqual(result["interrupted_s"],7)
+            self.assertEqual(list(result["timings"]["gameview"]),["gameview-a/reward"])
+            self.assertEqual(self.read()["batch"],"interrupted")
+            if ending:
+                self.assertEqual(self.read()["faulted_routes"],["gameview-a/home"])
+
+    def test_associate_late_failures_and_reject_errors_after_finish(self):
+        (self.folder/"ended.json").write_text(json.dumps(dict(revision="a"*40,utc=self.utc(7),error=None)))
+        prefix=self.base+self.line(4,3,"route-begin","home")
+        self.log.write_text(prefix+self.line(5,4,"route-failure")+self.line(6,5,"route-end","home"))
+        result=measure([self.folder])
+        self.assertEqual(list(result["timings"]["gameview"]),["gameview-a/home"])
+        self.assertEqual(result["interrupted_s"],7)
+        self.log.write_text(prefix+self.line(8,4,"route-failure"))
+        with self.assertRaises(ValueError):
+            measure([self.folder])
+
+    def test_conflicting_copy_of_same_batch_is_invalid(self):
+        import shutil
+        (self.folder/"ended.json").write_text(json.dumps(dict(revision="a"*40,utc=self.utc(7),error=None)))
+        self.log.write_text(self.base)
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp)/"copy"
+            shutil.copytree(self.folder,copy)
+            self.assertEqual(measure([self.folder,copy])["duplicate_inputs"],1)
+            (copy/"gameview-a/events.ndjson").write_text(self.base+self.line(4,3,"route-failure","home"))
+            with self.assertRaisesRegex(ValueError,"different route logs"):
+                measure([self.folder,copy])
+
     def test_partial_tail_repeats_and_inflight_do_not_count_as_verdicts(self):
         self.log.write_text(self.base+self.line(4,3,"route-begin")+self.line(5,4,"route-end")+
                             self.line(6,5,"route-begin","home")+self.line(7,6,"console-error","home")+'{"seq":')

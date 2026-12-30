@@ -8,6 +8,68 @@ Review [QA-07](prevention.md) when a failure was missed or repeated. Add the
 smallest failing route first. Bind the control and affected sibling to the same
 source without repeating a completed route in another queue.
 
+## QA-09. Prevent repeat runs
+
+Before opening Unity or starting a test adapter, read the diff, the last
+matching receipts and the specific defect. Make the smallest plan that can
+settle the open question. Record the source of each prior result, its commit,
+the role, the exact difference and what remains uncertain.
+
+| Situation | Next action |
+|---|---|
+| Same outcome already checked in the exact context | Reuse the receipt. No new launch. |
+| New comment, upload failure, wrong link, missing handoff | Recover or check the artifact. Do not run game tests for paperwork. |
+| Local correction on another SHA | Use the earlier evidence to select affected behavior. Verify the delta on the new code. Keep prior results attributed to their own SHA. |
+| Capture driver failed on the last move of one tablet fight | Preserve completed fights. Verify the failing move and only the shortest required setup on that profile. |
+| Debug control exposed in a normal session | Check ordinary startup, previous settings, old triggers and restart. Keep the deliberate debug exercise separate. |
+| Long tester contains unrelated cases | Add a filter or isolate a runnable scenario and its setup. A suite name cannot substitute for a case filter. |
+| Final review | Wait for settled changes. For each required role run the exact gate once. A required full visual plan does not authorize an unrelated full Play Mode run. |
+
+Archive each settled Play Mode callback before another can overwrite it. The CLI
+looks up successful XML receipts in `archives` beside the plan and one level
+above. It accepts both `<key>/<digest>/receipt.json` and
+`<group>/<key>/<digest>/receipt.json`. Use repeatable `--history DIR` to
+include an archive elsewhere. Use trusted task-owned evidence only. Keep the
+same context across retries and include environment and dirty-input digests
+in it. Keep complete discovered inventories. Neither a new queue filename
+nor fresh commentary changes a context. Use `--prior` for explicit receipts,
+especially completed GameView routes. On a mixed XML supply `--retry`
+or select individual failed and missing cases. A later or unordered failure
+reopens that case until a proven newer success. A damaged matching archive
+stops planning. Preserve it for diagnosis. Do not expand to the full suite.
+
+If the plan returns `nothing-to-launch`, cite the evidence and continue.
+The `remaining` mode selects gaps and does not prove a full pass. Do not
+reuse a result across roles, environments or commits. If a changed harness
+actually invalidates an earlier result, record that fact and bind its new
+identity only to the affected verification context.
+
+### When the queue is unusually broad
+
+`needs-scope-decision` provides no executable queue. This occurs for a full
+inventory or when the same normalized explanation selects a strict majority
+of the inventory and at least three remaining cases. Treat this as a prompt
+to narrow the plan. Do not split the same run into batches or paraphrase a
+generic reason to avoid the check. Cover every real dependency.
+
+For a genuine exception, use the existing `full` object or, for a named
+`select`, a `broad` object. Include the exact `source`, a `reason` explaining
+why less will not work, and the proposed `decision.selection_key` as
+`selection_key`. The key binds the pending IDs, inventory, role, lane,
+revision and context. Verify the source yourself. The tool checks structure,
+not the truth of a claim. Use one of these documented grounds.
+
+| trigger | Additional fields | Evidence |
+|---|---|---|
+| `significant` | `systems` | At least two distinct impacted systems and a concrete diff explaining their reach. |
+| `required-final` | `stable: true`, `requirement` | The explicit requirement for this role and lane on the settled candidate. A request to attach XML is insufficient. |
+| `owner` | `request` | The owner's explicit request for this scope. |
+
+The worker resolves the scope using existing evidence. No new human approval
+is required for a justified plan. Recheck the resolved exact queue before
+launch. Use archive-only flags only to preserve an actual settled XML.
+Maintain independent release checks, prior findings and the approved matrix.
+
 ## Check release defaults before a long GameView run
 
 For a delivery candidate apply [SHIP-01](mobile-build-and-size.md#customer-git-handoff)
@@ -124,6 +186,8 @@ and the five largest totals across profiles. An unfinished log line in
 a live batch stays out until the writer terminates it. The time union
 includes only complete route intervals. Individual totals can overlap.
 
+A route failure or unfinished route at batch end marks the batch interrupted
+even with an empty outer error. Check `faulted_routes` and `open_routes`.
 A queue can span multiple batches. Unseen names in this folder can be in a
 separate cutout or focused run. Check the planned batch boundary, worker
 status and output before any retry. End events do not prove successful input
@@ -313,10 +377,11 @@ pass an empty filter to Unity.
   XML is also accepted as a starting inventory. Compare it with current discovery
   before use. Include new, renamed and parameterized cases. A GameView ID pairs
   a profile with one independently launchable route, e.g. `gameview-phone/chest`.
-- A focused `select` maps each exact ID to the reason it is needed. Full scope
-  instead uses `"full":{"trigger":"significant","source":"schema migration diff","reason":"all save readers changed"}`.
-  Other trigger values are `required-final` and `owner`. Cite the actual
-  requirement. Never label an iteration as a candidate just to run everything.
+- A focused `select` maps each exact ID to the reason it is needed.
+  For an exceptional broad request see [QA-09](#qa-09-prevent-repeat-runs).
+  To obtain the decision key for a mandatory suite, first submit a plan with
+  `full` containing its trigger, source and reason. Complete the documented
+  decision only if the whole lane is required.
 
 ```json
 {
@@ -334,7 +399,7 @@ pass an empty filter to Unity.
 ```powershell
 $tools = "path/to/unity-game-agent/tools"
 $selected = python -B "$tools/verification-scope.py" plan.json inventory.json
-if ($LASTEXITCODE -eq 3) { return }
+if ($LASTEXITCODE -eq 3) { $selected | ConvertFrom-Json | Select-Object status,decision,covered; return }
 if ($LASTEXITCODE -ne 0) { throw "Scope needs correction" }
 $selected | Set-Content -Encoding utf8 selection.json
 # Resolve the adapter's actual queue offline to a JSON list of exact leaf IDs.

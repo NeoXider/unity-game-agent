@@ -5,6 +5,12 @@ state the changed behavior, direct consumers, exact cases and GameView routes,
 prior result SHA and open gaps. Explain each full run separately. Group pending
 fixes before a required candidate pass. Preserve successful checks when resuming.
 Never turn a focused check into an automatic whole-game queue.
+QA-09. Check the same-role archives before any launch. No uncovered risk means
+zero new tests. Reference the previous evidence and its SHA. Preserve profiles
+and plan keys. On a timeout recover the missing scenario. Run an entire lane
+only for a proven cross-system change, a specific request, or its own mandatory
+stable release check. Verify the decision through verification-scope.py and
+stop on needs-scope-decision. XML upload alone never triggers all Play Mode.
 
 Action-oriented prompts for the Unity Game Agent. Replace `[...]` with your values.
 

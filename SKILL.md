@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.87
+  version: 3.19.88
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -10,6 +10,22 @@ metadata:
 # Unity Game Agent
 
 ## Test selection comes first
+
+**QA-09. Run the delta by default.** Before requesting an editor, look up
+the last verified report, diff and failed case IDs. Reuse matching evidence.
+If nothing relevant changed and no gap remains, run **zero** tests. A
+matching XML is an artifact to retrieve. Do not restart the runner to get it.
+
+After a local change, target that behavior, affected consumers and unresolved
+failures. A different SHA scopes the next proof. It never justifies selecting
+unrelated tests. A full GameView gate does not imply a full NUnit suite.
+During stabilization keep each correction focused. Execute an explicitly
+required broad gate once per required role on the ready candidate.
+
+Use the [queue guard](tools/test-selection.md#qa-09-prevent-repeat-runs).
+No runnable IDs means no launch. A single reason covering most cases needs
+a concrete impact or acceptance requirement. Split a long test into
+separately selectable routes before repeating it for a single failed step.
 
 Before any Unity run, follow [test selection and authoring](tools/test-selection.md).
 Classify the change once. Select Edit Mode, Play Mode, GameView and device checks

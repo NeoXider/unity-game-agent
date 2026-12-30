@@ -56,8 +56,10 @@ def identity(plan, catalog):
     return hashlib.sha256(json.dumps(data, ensure_ascii=True).encode()).hexdigest()
 
 
-def receipt_data(path, key):
+def receipt_data(path, key, *, plan=None):
     receipt = read(path)
+    if plan and any(receipt.get(k, plan[k]) != plan[k] for k in ("lane", "revision", "role")):
+        raise ValueError("receipt contradicts the plan role, revision or lane")
     if receipt["scope_key"] != key:
         raise ValueError("stale or foreign receipt: review its original scope separately")
     raw = (path.parent / receipt["evidence"]).read_bytes()
@@ -72,10 +74,10 @@ def require_platform(root, lane):
         raise ValueError(f"wrong test platform for {lane}")
 
 
-def mixed_attempt(path, key, expected, lane="playmode"):
+def mixed_attempt(path, key, expected, lane="playmode", *, plan=None):
     """Select a diagnostic retry. Never manufacture a passing XML from a mixed result."""
     try:
-        root = ET.fromstring(receipt_data(path, key))
+        root = ET.fromstring(receipt_data(path, key, plan=plan))
     except (ET.ParseError, LookupError) as exc:
         raise ValueError("unreadable retry XML") from exc
     require_platform(root, lane)
@@ -127,10 +129,12 @@ def estimate(history, lane, pending):
                 slowest=sorted(costs, key=costs.get, reverse=True)[:3])
 
 
-def completed(files, key, lane, catalog):
+def completed(files, key, lane, catalog, *, archived=(), plan=None):
     done = set()
     for path in files:
-        raw = receipt_data(path, key)
+        raw = receipt_data(path, key, plan=plan)
+        if read(path).get("outcome", "passed") != "passed":
+            raise ValueError("a prior result requires passing evidence")
         if lane == "gameview":
             # A reviewed manifest lists positively verified routes, never inferred from screenshots.
             report = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique)
@@ -139,7 +143,9 @@ def completed(files, key, lane, catalog):
             passed = names(report["verified_routes"])
         else:
             passed = set(scope["passed"](raw, named=True))
-            require_platform(ET.fromstring(raw), lane)
+            root = ET.fromstring(raw)
+            require_platform(root, lane)
+            require_suite_success(root, strict=path in archived, lane=lane)
         if not passed <= catalog:
             raise ValueError("receipt contains checks outside the inventory")
         done.update(passed)
@@ -148,7 +154,7 @@ def completed(files, key, lane, catalog):
 
 def archive_playmode(xml, selection, destination):
     """Copy a settled NUnit result out of the Unity callback's reusable output path."""
-    if (selection.get("lane") != "playmode" or selection.get("status") != "ready"
+    if (selection.get("lane") != "playmode" or selection.get("status") not in {"ready", "archive-only"}
             or selection.get("role") not in {"author", "independent"}
             or not re.fullmatch("[0-9a-f]{40}", selection["revision"])
             or not re.fullmatch("[0-9a-f]{64}", selection["scope_key"])):
@@ -218,17 +224,17 @@ def archive_playmode(xml, selection, destination):
     return dict(receipt=str(receipt), **record)
 
 
-def require_suite_success(root):
+def require_suite_success(root, *, strict=True, lane="playmode"):
     counters = ("total", "passed", "failed", "skipped", "inconclusive")
-    if not all(k in root.attrib for k in counters):
+    if strict and not all(k in root.attrib for k in counters):
         raise ValueError("missing SHIP-01 NUnit counters")
     for group in [root, *root.iter("test-suite")]:
         count = str(len(group.findall(".//test-case")))
         if (group.get("result") != "Passed" or group.find("failure") is not None or group.get("label")
-                or any(group.get(k) != count for k in ("total", "passed"))
+                or any(group.get(k, None if strict else count) != count for k in ("total", "passed"))
                 or any(group.get(k, "0") != "0" for k in ("failed", "skipped", "inconclusive"))):
             raise ValueError("inconsistent SHIP-01 suite status or counts")
-    require_platform(root, "playmode")
+    require_platform(root, lane)
     for case in root.iter("test-case"):
         if case.find("failure") is not None or case.get("label"):
             raise ValueError("unresolved Play Mode result in SHIP-01 evidence")
@@ -250,17 +256,71 @@ def shipping_preflight(plan, key, receipt):
     return dict(sha256=hashlib.sha256(raw).hexdigest(), cases=sorted(plan["ship_checks"]))
 
 
-def prepare(plan, catalog, receipts=(), queue=None, *, retry=None, timings=None, ship_proof=None):
-    if not isinstance(plan, dict) or set(plan) - {"lane", "revision", "role", "context", "select", "full", "first", "requires_env", "ship_checks"}:
+def breadth(plan, known, pending, key):
+    """Report unsubstantiated bulk requests before emitting any runnable IDs."""
+    if not pending:
+        return None
+    all_requested = "full" in plan
+    if all_requested:
+        # Scheduling the unverified remainder of an earlier candidate isn't a
+        # new full pass. Still check a broad remainder.
+        wide = len(pending) == len(known) or (len(pending) >= 3 and 2 * len(pending) > len(known))
+    else:
+        reasons = Counter(" ".join(plan["select"][case].casefold().split()) for case in pending)
+        # One repeated explanation for most of an inventory was used to
+        # disguise a near-full matrix as a focused fix. Small pairs stay cheap.
+        wide = max(reasons.values()) >= 3 and 2 * max(reasons.values()) > len(known)
+    if not wide:
+        return None
+    decision = plan.get("full" if all_requested else "broad", {})
+    reason = "entire-inventory" if all_requested else "one-reason-majority"
+    selection = hashlib.sha256(json.dumps([key, sorted(pending)]).encode()).hexdigest()
+    missing = dict(selection_key=selection, cause=reason, count=len(pending),
+                   next_step="Narrow to affected IDs or cite the exact scope requirement for this role and lane")
+    if not isinstance(decision, dict):
+        raise ValueError("invalid breadth decision")
+    if "selection_key" not in decision:
+        return missing
+    if decision["selection_key"] != selection:
+        raise ValueError("scope decision belongs to another selection, role, lane or revision")
+    trigger = decision.get("trigger")
+    fields = {"trigger", "source", "reason", "selection_key"}
+    if not text(decision.get("source")) or not text(decision.get("reason")):
+        raise ValueError("cite the exact requirement and why the affected subset is insufficient")
+    if trigger == "required-final":
+        fields.update(("stable", "requirement"))
+        if decision.get("stable") is not True or not text(decision.get("requirement")):
+            raise ValueError("cite a mandatory complete check for this lane on the stable candidate")
+    elif trigger == "significant":
+        fields.add("systems")
+        if len({" ".join(s.casefold().split()) for s in names(decision.get("systems"))}) < 2:
+            raise ValueError("identify separate affected systems")
+    elif trigger == "owner":
+        fields.add("request")
+        if not text(decision.get("request")):
+            raise ValueError("include the explicit request for this complete check")
+    else:
+        raise ValueError("unsupported broad run")
+    if set(decision) != fields:
+        raise ValueError("unexpected breadth decision fields")
+    return None
+
+
+def prepare(plan, catalog, receipts=(), queue=None, *, retry=None, timings=None, ship_proof=None,
+            history_plan=None, histories=(), archive_xml=None):
+    if not isinstance(plan, dict) or set(plan) - {"lane", "revision", "role", "context", "select", "full", "broad", "first", "requires_env", "ship_checks"}:
         raise ValueError("unknown plan field")
     key = identity(plan, catalog)
     lane = plan["lane"]
     known = set(catalog)
     if ("full" in plan) == ("select" in plan):
         raise ValueError("choose a named selection or a justified full run")
+    if "broad" in plan and ("full" in plan or not isinstance(plan["broad"], dict)):
+        raise ValueError("use broad only for a named selection")
     if "full" in plan:
         full = plan["full"]
-        if (not isinstance(full, dict) or set(full) != {"trigger", "source", "reason"}
+        if (not isinstance(full, dict) or not {"trigger", "source", "reason"} <= set(full)
+                or (set(full) != {"trigger", "source", "reason"} and "selection_key" not in full)
                 or full["trigger"] not in {"significant", "required-final", "owner"}
                 or not text(full["source"]) or not text(full["reason"])):
             raise ValueError("full run needs a significant impact, required final gate or explicit owner request with evidence")
@@ -275,7 +335,31 @@ def prepare(plan, catalog, receipts=(), queue=None, *, retry=None, timings=None,
     first = names(plan["first"]) if "first" in plan else set()
     if first and ("full" in plan or not first < set(chosen)):
         raise ValueError("first must be a strict subset of the focused selection")
-    done = completed(receipts, key, lane, known)
+    if histories and (lane != "playmode" or not history_plan):
+        raise ValueError("automatic receipt archives require a Play Mode plan path")
+    automatic, invalidated = [], set()
+    if archive_xml is not None and (queue is None or lane != "playmode"):
+        raise ValueError("archive requires the exact Play Mode queue")
+    if history_plan and lane == "playmode":
+        resolve = runpy.run_path(str(Path(__file__).with_name("verified_history.py")))["resolve"]
+        automatic, invalidated = resolve(history_plan, plan, key, roots=histories)
+        if not invalidated <= known:
+            raise ValueError("diagnostic archive references unknown cases")
+    if archive_xml is not None and automatic:
+        # Revalidating the same immutable output is idempotent. Keep all
+        # previously covered siblings excluded when archiving a partial delta.
+        incoming = hashlib.sha256(archive_xml.read_bytes()).hexdigest()
+        automatic = [p for p in automatic if p.parent.name != incoming]
+    done = completed(dict.fromkeys([*receipts, *automatic]), key, lane, known,
+                     archived=set(automatic), plan=plan) - invalidated
+    if archive_xml is not None:
+        # A fresh callback can invalidate a previously green case. Preserve
+        # the actual attempt, including diagnostics, even if a receipt appeared
+        # after launch. This code path only ingests XML, never schedules tests.
+        recorded = names(queue)
+        if not recorded <= set(chosen):
+            raise ValueError("archived attempt is outside the planned selection")
+        done.difference_update(recorded)
     pending = [s for s in chosen if s not in done]
     deferred = []
     if first - done:
@@ -284,7 +368,7 @@ def prepare(plan, catalog, receipts=(), queue=None, *, retry=None, timings=None,
     if retry is not None:
         if "full" in plan or lane == "gameview":
             raise ValueError("mixed XML retries are for focused NUnit diagnostics only")
-        done.update(mixed_attempt(retry, key, set(pending), lane))
+        done.update(mixed_attempt(retry, key, set(pending), lane, plan=plan) - invalidated)
         pending = [s for s in pending if s not in done]
     requirements = plan.get("requires_env", {})
     if not isinstance(requirements, dict) or not set(requirements) <= set(chosen):
@@ -306,6 +390,20 @@ def prepare(plan, catalog, receipts=(), queue=None, *, retry=None, timings=None,
                   covered=[s for s in chosen if s in done], reasons={s: chosen[s] for s in pending})
     if "full" in plan:
         report["full"] = plan["full"]
+        if done and pending:
+            report["mode"] = "remaining"
+    if "broad" in plan:
+        report["broad"] = plan["broad"]
+    if automatic or invalidated:
+        report["archive_receipts"] = len(automatic)
+        report["reopened"] = sorted(set(chosen) & invalidated)
+    if archive_xml is None:
+        decision = breadth(plan, known, pending, key)
+        if decision:
+            if queue is not None:
+                raise ValueError("broad queue needs a scope decision. Plan first without --check-queue")
+            report.update(status="needs-scope-decision", decision=decision)
+            return report
     if deferred:
         report["deferred"] = deferred
     if retry is not None:
@@ -324,6 +422,8 @@ def prepare(plan, catalog, receipts=(), queue=None, *, retry=None, timings=None,
         return report
     if not pending:
         return report
+    if archive_xml is not None:
+        report["status"] = "archive-only"
     if lane == "gameview":
         report["routes"] = {}
         for item in pending:
@@ -339,6 +439,7 @@ def main():
     parser.add_argument("plan", type=Path)
     parser.add_argument("inventory", type=Path, help="complete JSON list, *_cases inventory or verified baseline XML")
     parser.add_argument("--prior", type=Path, action="append", default=[], help="same-context evidence receipt")
+    parser.add_argument("--history", type=Path, action="append", default=[], help="additional Play Mode archive root")
     parser.add_argument("--check-queue", type=Path, help="JSON list of resolved names from the adapter before execution")
     parser.add_argument("--retry", type=Path, help="same-context receipt for a mixed focused NUnit XML")
     parser.add_argument("--archive-xml", type=Path, help="copy the settled Play Mode result before a retry")
@@ -360,7 +461,8 @@ def main():
         if args.check_queue and queue is None:
             raise ValueError("empty resolved queue")
         result = prepare(plan, catalog, args.prior, queue, retry=args.retry, timings=args.timings,
-                         ship_proof=args.ship_proof)
+                         ship_proof=args.ship_proof, history_plan=args.plan, histories=args.history,
+                         archive_xml=args.archive_xml)
         if args.archive_xml or args.archive_dir:
             if not args.archive_xml or not args.archive_dir or not args.check_queue:
                 parser.error("archive with the exact --check-queue, --archive-xml and --archive-dir")

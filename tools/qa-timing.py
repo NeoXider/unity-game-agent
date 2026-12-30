@@ -54,38 +54,75 @@ def nunit(data):
     return (start, start + length), samples, outcomes
 
 
-def batch(folder, begin, end):
-    a, b = json.loads(begin), json.loads(end)
+def fault(kind):
+    if not isinstance(kind, str):
+        raise ValueError("invalid event type")
+    return "fail" in kind or kind == "console-error"
+
+
+def batch(folder, begin, end, *, journal=None):
+    a = json.loads(begin, object_pairs_hook=distinct_fields)
+    b = json.loads(end, object_pairs_hook=distinct_fields)
     if not a.get("revision") or a["revision"] != b.get("revision") or "error" not in b:
         raise ValueError("GameView batch lacks a matching end record")
     start, finish = stamp(a["utc"]), stamp(b["utc"])
-    samples = []
-    # Route events are inside the batch. They never add time to its duration.
-    for log in folder.glob("gameview-*/events.ndjson"):
-        pending = {}
-        with log.open(encoding="utf-8-sig") as stream:
-            for line in stream:
-                row = json.loads(line)
-                if row["type"] not in ("route-begin", "route-end"):
-                    continue
-                group, at = row["group"], stamp(row["utc"])
-                if not start <= at <= finish:
-                    raise ValueError("event outside its batch")
-                if row["type"] == "route-begin":
-                    if group in pending:
-                        raise ValueError("duplicate route start")
-                    pending[group] = at
-                else:
-                    if group not in pending or at < pending[group]:
-                        raise ValueError("unmatched route end")
-                    samples.append((log.parent.name + "/" + group, at - pending.pop(group)))
-    return (start, finish), samples, bool(b["error"])
+    samples, interrupted = [], bool(b["error"])
+    # The recorder can catch a route exception and still close the outer batch
+    # with a null error. Keep good intervals from other routes in this batch.
+    for log in sorted(folder.glob("gameview-*/events.ndjson")):
+        raw = log.read_bytes()
+        if journal is not None:
+            journal[log.parent.name] = hashlib.sha256(raw).hexdigest()
+        pending, failed, latest = {}, set(), {}
+        previous = start
+        for line in raw.decode("utf-8-sig").splitlines():
+            row = json.loads(line, object_pairs_hook=distinct_fields)
+            if (row.get("revision", a["revision"]) != a["revision"]
+                    or row.get("profile", log.parent.name) != log.parent.name):
+                raise ValueError("mixed batch evidence")
+            kind = row["type"]
+            is_error = fault(kind)
+            if not is_error and kind not in ("route-begin", "route-end"):
+                continue
+            group, at = row.get("group"), stamp(row["utc"])
+            if not previous <= at <= finish:
+                raise ValueError("event outside its batch or out of order")
+            previous = at
+            if is_error:
+                interrupted = True
+                if not group:
+                    failed.update(pending)
+                elif group in pending:
+                    failed.add(group)
+                elif group in latest:
+                    # An asynchronous error may arrive after the end marker
+                    # while the next, unrelated route is already running.
+                    samples[latest.pop(group)] = None
+                continue
+            if not isinstance(group, str) or not group:
+                raise ValueError("missing route group")
+            if kind == "route-begin":
+                if group in pending:
+                    raise ValueError("duplicate route start")
+                latest.pop(group, None)
+                pending[group] = at
+            else:
+                if group not in pending or at < pending[group]:
+                    raise ValueError("unmatched route end")
+                duration = at - pending.pop(group)
+                if group not in failed:
+                    latest[group] = len(samples)
+                    samples.append((log.parent.name + "/" + group, duration))
+                failed.discard(group)
+        if pending:
+            interrupted = True
+    return (start, finish), [sample for sample in samples if sample is not None], interrupted
 
 
 def measure(paths):
     if not paths:
         raise ValueError("supply XML or batch folders")
-    seen, attempts = set(), []
+    seen, attempts = {}, []
     timings = {"nunit": defaultdict(list), "gameview": defaultdict(list)}
     totals = Counter()
     intervals = {"nunit": [], "gameview": [], "interrupted": []}
@@ -94,12 +131,16 @@ def measure(paths):
         data = ([(path / name).read_bytes() for name in ("started.json", "ended.json")]
                 if directory else [path.read_bytes()])
         key = tuple(hashlib.sha256(raw).hexdigest() for raw in data)
+        journal = {}
+        if directory:
+            interval, samples, interrupted = batch(path, *data, journal=journal)
         if key in seen:
+            if journal != seen[key]:
+                raise ValueError("same batch markers with different route logs")
             continue
-        seen.add(key)
+        seen[key] = journal
         lane = "gameview" if directory else "nunit"
         if directory:
-            interval, samples, interrupted = batch(path, *data)
             if interrupted:
                 intervals["interrupted"].append(interval)
         else:
@@ -157,6 +198,7 @@ def progress(folder, queue, revision):
         raise ValueError("batch ended with inconsistent identity or time")
     observed, unfinished = defaultdict(list), {}
     partial, faults = 0, 0
+    faulted_routes = set()
     logs = sorted(folder.glob("gameview-*/events.ndjson"))
     for log in logs:
         payload = log.read_bytes()
@@ -174,10 +216,11 @@ def progress(folder, queue, revision):
                 raise ValueError("mixed or unordered route evidence")
             last, seq = t, event["seq"]
             event_type = event["type"]
-            if not isinstance(event_type, str):
-                raise ValueError("invalid event type")
-            if "fail" in event_type or event_type == "console-error":
+            if fault(event_type):
                 faults += 1
+                name = log.parent.name + "/" + (event.get("group") or "")
+                if name in expected:
+                    faulted_routes.add(name)
             if event_type not in ("route-begin", "route-end"):
                 continue
             key = log.parent.name + "/" + event["group"]
@@ -198,7 +241,8 @@ def progress(folder, queue, revision):
     for name, spans in observed.items():
         totals[name.split("/", 1)[1]] += elapsed(spans)
     return dict(observation_only=True, revision=revision, batch="open" if stop is None else
-                ("interrupted" if stop["error"] else "ended"), planned=len(names),
+                ("interrupted" if stop["error"] or faults or unfinished else "ended"),
+                faulted_routes=sorted(faulted_routes), planned=len(names),
                 routes_with_end=len(observed), open_routes=sorted(unfinished),
                 unseen=len(expected - set(unfinished) - set(observed)), fault_events=faults,
                 repeats=sum(len(x) - 1 for x in observed.values()) + len(set(unfinished) & set(observed)),

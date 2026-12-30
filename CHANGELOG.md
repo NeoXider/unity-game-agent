@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.88] - 2026-12-30
+
+- Find trusted same-context Play Mode receipts automatically. Reopen named failures and reject changed evidence.
+- Withhold runnable queues for unjustified full suites and large selections carrying one repeated reason.
+- Keep failed or incomplete GameView routes out of duration estimates even if the outer recorder reports no error.
+
 ## [3.19.87] - 2026-12-30
 
 - Check source inventories with node and action exports while preserving the original GameView evidence.

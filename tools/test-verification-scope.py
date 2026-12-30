@@ -193,10 +193,112 @@ class VerificationPlan(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     prepare(plan, self.tests)
             else:
-                self.assertEqual(prepare(plan, self.tests)["playmode_cases"], self.tests)
+                proposed=prepare(plan, self.tests)
+                self.assertEqual(proposed["status"],"needs-scope-decision")
+                self.assertNotIn("playmode_cases", proposed)
+                with self.assertRaisesRegex(ValueError,"scope decision"):
+                    prepare(plan,self.tests,queue=self.tests)
+                plan["full"]["selection_key"]=proposed["decision"]["selection_key"]
+                extra={"significant":dict(systems=["economy","progress"]),
+                       "owner":dict(request="Run every Play Mode test"),
+                       "required-final":dict(stable=True,requirement="Release rule 7 requires every Play Mode test")}
+                plan["full"].update(extra[trigger])
+                self.assertEqual(prepare(plan, self.tests,queue=self.tests)["playmode_cases"], self.tests)
+                with self.assertRaisesRegex(ValueError,"another selection"):
+                    prepare(dict(plan,role="independent"),self.tests)
         plan["full"] = dict(trigger="owner", source="", reason="asked")
         with self.assertRaises(ValueError):
             prepare(plan, self.tests)
+
+    def test_broad_selection_needs_evidence_but_a_focused_delta_is_ready(self):
+        cases=[f"Game.Check{i}" for i in range(27)]
+        plan=dict(self.plan,select=dict.fromkeys(cases[:21],"Final candidate"))
+        proposal=prepare(plan,cases)
+        self.assertEqual(proposal["decision"]["cause"],"one-reason-majority")
+        self.assertNotIn("playmode_cases", proposal)
+        with self.assertRaisesRegex(ValueError,"scope decision"):
+            prepare(plan,cases,queue=cases[:21])
+        small=dict(plan,select={cases[20]:"failed contact"})
+        self.assertEqual(prepare(small,cases)["playmode_cases"],cases[20:21])
+        plan["broad"]=dict(trigger="required-final",source="Release checklist 3",
+                           reason="Proof for candidate",stable=True,
+                           requirement="Named release scenarios on the candidate",
+                           selection_key=proposal["decision"]["selection_key"])
+        self.assertEqual(len(prepare(plan,cases)["playmode_cases"]),21)
+        with self.assertRaisesRegex(ValueError,"another selection"):
+            prepare(dict(plan,revision="c"*40),cases)
+        with self.assertRaisesRegex(ValueError,"another selection"):
+            prepare(dict(plan,select=dict.fromkeys(cases[:19],"Final candidate")),cases)
+        with self.assertRaisesRegex(ValueError,"mandatory complete"):
+            prepare(dict(plan,broad=dict(plan["broad"],stable=False)),cases)
+        plan["broad"]=dict(trigger="significant",source="git diff",reason="save change",
+                           systems=["Shop","shop"],selection_key=proposal["decision"]["selection_key"])
+        with self.assertRaisesRegex(ValueError,"separate affected"):
+            prepare(plan,cases)
+
+    def test_automatic_history_skips_same_context_and_leaves_new_work(self):
+        archive=tool["archive_playmode"]
+        planfile=self.root/"raw/plan.json"
+        planfile.parent.mkdir()
+        choice=prepare(self.plan,self.tests)
+        raw=self.xml.replace(b'total="2"', b'total="2" passed="2" failed="0" skipped="0" inconclusive="0"')
+        path=self.root/"callback.xml"
+        path.write_bytes(raw)
+        saved=archive(path,choice,self.root/"archives/raw")
+        replay=prepare(self.plan,self.tests,history_plan=planfile)
+        self.assertEqual((replay["status"],replay["archive_receipts"]),("nothing-to-launch",1))
+        self.assertNotIn("playmode_cases",replay)
+        with self.assertRaisesRegex(ValueError,"resolved queue differs"):
+            prepare(self.plan,self.tests,queue=self.tests[:2],history_plan=planfile)
+        delta=dict(self.plan,select={self.tests[1]:"opened before",self.tests[2]:"new shop"})
+        self.assertEqual(prepare(delta,self.tests,history_plan=planfile)["playmode_cases"],[self.tests[2]])
+        for fields in (dict(role="independent"),dict(revision="b"*40),dict(context="different")):
+            self.assertEqual(prepare(dict(self.plan,**fields),self.tests,history_plan=planfile)["covered"],[])
+        callback=self.root/"shop.xml"
+        callback.write_bytes(raw.replace(b'Tests.Open(1)',b'Tests.Shop').replace(
+            b'<test-case result="Passed" fullname="Tests.Open(2)"/>',b'').replace(b'="2"',b'="1"'))
+        selected=prepare(delta,self.tests,queue=[self.tests[2]],history_plan=planfile,archive_xml=callback)
+        self.assertEqual(selected["playmode_cases"],[self.tests[2]])
+        archive(callback,selected,self.root/"archives/raw")
+        again=prepare(delta,self.tests,queue=[self.tests[2]],history_plan=planfile,archive_xml=callback)
+        self.assertEqual(again["playmode_cases"],[self.tests[2]])
+        self.assertEqual(prepare(delta,self.tests,history_plan=planfile)["status"],"nothing-to-launch")
+        prev=Path(saved["receipt"])
+        prev.with_name(saved["evidence"]).write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError,"invalid archived"):
+            prepare(self.plan,self.tests,history_plan=planfile)
+
+    def test_new_failure_is_preserved_and_reopens_only_its_case(self):
+        planfile=self.root/"plan.json"
+        selected=prepare(self.plan,self.tests)
+        raw=self.xml.replace(b'total="2"', b'total="2" passed="2" failed="0" skipped="0" inconclusive="0"')
+        path=self.root/"callback.xml"
+        path.write_bytes(raw)
+        dest=self.root/"archives"
+        tool["archive_playmode"](path,selected,dest)
+        self.assertEqual(prepare(self.plan,self.tests,history_plan=planfile)["status"],"nothing-to-launch")
+        path.write_text('<test-run result="Failed" total="1" failed="1" passed="0">'
+                        '<test-case fullname="Tests.Open(1)" result="Failed"/></test-run>')
+        attempt=prepare(self.plan,self.tests,queue=self.tests[:1],history_plan=planfile,archive_xml=path)
+        self.assertEqual(attempt["status"],"archive-only")
+        self.assertEqual(tool["archive_playmode"](path,attempt,dest)["outcome"],"diagnostic")
+        remaining=prepare(self.plan,self.tests,history_plan=planfile)
+        self.assertEqual(remaining["playmode_cases"],self.tests[:1])
+        self.assertEqual(remaining["reopened"],self.tests[:1])
+        self.assertEqual(remaining["covered"],self.tests[1:2])
+
+    def test_explicit_receipt_cannot_contradict_its_key_or_group_failure(self):
+        key=prepare(self.plan,self.tests)["scope_key"]
+        for field, value in (("role","independent"),("revision","b"*40),("lane","editmode"),("outcome","diagnostic")):
+            receipt=self.make_receipt(key,self.xml)
+            record=json.loads(receipt.read_bytes())
+            record[field]=value
+            receipt.write_text(json.dumps(record))
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                prepare(self.plan,self.tests,[receipt])
+        failed=self.xml.replace(b'</test-run>',b'<test-suite result="Failed" site="TearDown"/></test-run>')
+        with self.assertRaises(ValueError):
+            prepare(self.plan,self.tests,[self.make_receipt(key,failed)])
 
     def test_only_same_role_revision_scope_and_environment(self):
         key = prepare(self.plan, self.tests)["scope_key"]
