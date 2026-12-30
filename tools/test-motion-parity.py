@@ -55,6 +55,51 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(self.verify(("close", "open", "prize")), {})
         self.assertIn("daily", self.verify(("close", "close", "prize")))
 
+    def setup_rewards(self):
+        source = self.plan["events"][0]
+        routes = {"level.chest": dict(source="Chest.Claim", kind="chest"),
+                  "shop.free": dict(source="Shop.ClaimFreeGift", kind="prize"),
+                  "daily.free": dict(source="Calendar.ClaimFree", kind="prize")}
+        self.plan["reward_routes"] = routes
+        self.plan["events"] = [dict(source, id=name, kind="effect", reward_route=name)
+                               for name in routes]
+        self.plan["events"][0]["chest_route"] = "level.chest"
+        self.report["events"] = [dict(self.row, id=name, reward_route=name, seconds=[i, i+.2, i+.5])
+                                 for i, name in enumerate(routes)]
+
+    def test_reward_inventory_detects_only_one_finished_route(self):
+        self.setup_rewards()
+        self.plan["events"] = self.plan["events"][:1]
+        with self.assertRaisesRegex(ValueError, "daily.free"):
+            tool["freeze"](self.plan)
+
+    def test_reward_inventory_rejects_unbound_routes_and_requires_chest_opening(self):
+        self.setup_rewards()
+        chest, _, day = self.plan["events"]
+        day["reward_route"] = "unplanned"
+        with self.assertRaisesRegex(ValueError, "unplanned"):
+            tool["freeze"](self.plan)
+        day["reward_route"] = "daily.free"
+        del chest["chest_route"]
+        with self.assertRaisesRegex(ValueError, "chest opening"):
+            tool["freeze"](self.plan)
+        chest["chest_route"] = "level.chest"
+        self.key = self.report["plan"] = tool["freeze"](self.plan)
+        self.assertEqual(self.verify(("start", "peak", "prize")), {})
+
+    def test_reward_coverage_requires_each_claim_and_a_distinct_peak(self):
+        self.setup_rewards()
+        self.key = self.report["plan"] = tool["freeze"](self.plan)
+        chest, shop, daily = self.report["events"]
+        daily["reward_route"] = "shop.free"
+        self.assertIn("claim", self.verify(("start", "peak", "land"))["daily.free"])
+        daily["reward_route"] = "daily.free"
+        daily["seconds"] = list(shop["seconds"])
+        self.assertIn("peak", self.verify(("start", "peak", "land"))["daily.free"])
+        daily["seconds"] = [2, 2.2, 2.5]
+        self.assertIn("distinct", self.verify(("start", "start", "land"))["shop.free"])
+        self.assertEqual(self.verify(("start", "peak", "land")), {})
+
     def test_articulation_and_whole_sprite_transforms(self):
         self.assertEqual(self.verify(), {})
         moved = [[82 - y*.95, 13 + 1.2*x] for x,y in self.pose]

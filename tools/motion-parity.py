@@ -39,8 +39,41 @@ def cases(rows):
     return result
 
 
+def check_reward_inventory(plan, events):
+    if "reward_routes" not in plan:
+        if any("reward_route" in event for event in events):
+            raise ValueError("plan the complete reward_routes inventory")
+        return
+    routes = plan["reward_routes"]
+    if not isinstance(routes, dict) or not routes:
+        raise ValueError("reward_routes must map claim routes to their source and kind")
+    for name, route in routes.items():
+        if (not isinstance(name, str) or not name.strip() or not isinstance(route, dict)
+                or set(route) != {"source", "kind"} or route["kind"] not in ("chest", "prize")):
+            raise ValueError(f"invalid reward route {name}")
+        required(route, "source")
+    seen = set()
+    for event in events:
+        if "reward_route" not in event and "chest_route" not in event:
+            continue
+        name = required(event, "reward_route")
+        if name not in routes:
+            raise ValueError(f"unplanned reward route {name}")
+        if routes[name]["kind"] == "chest":
+            if event.get("chest_route") != name:
+                raise ValueError(f"{name}: plan the chest opening for this claim")
+        elif "chest_route" in event:
+            raise ValueError(f"{name}: prize does not match chest route")
+        seen.add(name)
+    if routes.keys() - seen:
+        missing = ", ".join(sorted(routes.keys() - seen))
+        raise ValueError(f"reward routes have no planned evidence: {missing}")
+
+
 def freeze(plan):
-    for row in cases(plan["events"]).values():
+    events = cases(plan["events"]).values()
+    check_reward_inventory(plan, events)
+    for row in events:
         for key in ("reference", "scenario", "expected"):
             required(row, key)
         if not re.fullmatch("[0-9a-f]{64}", required(row, "reference_sha256")):
@@ -143,6 +176,9 @@ def file_hash(path):
 
 
 def check_pair(row, spec, base, decode, digest):
+    route = spec.get("reward_route")
+    if route and row.get("reward_route") != route:
+        raise ValueError(f"capture the {route} claim")
     for key in ("timing", "readability", "feedback", "comparison"):
         if row.get(key) not in ("equal", "better"):
             raise ValueError(f"{key} is missing, unverified or worse")
@@ -163,9 +199,9 @@ def check_pair(row, spec, base, decode, digest):
         raise ValueError("unchanged video samples")
     if spec["kind"] == "actor":
         articulation(row.get("points", []))
-    if "chest_route" in spec:
+    if route or "chest_route" in spec:
         if len(set(frames)) != 3:
-            raise ValueError("need distinct closed, opening and reward frames")
+            raise ValueError("need distinct onset, reveal and reward frames")
         return digest(clip), round(times[1] * 30)
 
 
@@ -188,9 +224,9 @@ def audit(plan, report, key, revision, base, decode=None):
         try:
             peak = check_pair(actual[name], spec, base, decode, digest)
             if peak is not None:
-                route = required(spec, "chest_route")
+                route = spec.get("reward_route") or required(spec, "chest_route")
                 if peaks.setdefault(peak, route) != route:
-                    raise ValueError("different chest routes reuse the same opening peak")
+                    raise ValueError("different claims reuse the same reveal peak")
         except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
             issues[name] = str(exc)
     return issues

@@ -73,8 +73,11 @@ installed in `Reconstruction/project.json` under `android.packages`.
 2. Plan [redesign checks](ui-review.md) for all states, routes and supported profiles. Include
    every [paired GameView and Android profile](ui-review.md#gameview-before-an-android-build)
    on each state with matching data and locale. Include
-   supported short, tall, cutout and tablet layouts. Run `ui-review.py review.json --redesign`
-   and copy the printed `ui` value including the count. Missing captures are expected before QA.
+   supported short, tall, cutout and tablet layouts. For guides, include
+   [tutorial pointer targets and hidden states](ui-review.md#tutorial-pointer).
+   For rewards, cross-check all [claim routes](motion-parity.md#effects-for-every-reward).
+   Run `ui-review.py review.json --redesign` and copy the printed `ui` value with its count.
+   Missing captures are expected before QA.
 3. Prepare `final-plan.json`. This small example illustrates the fields. Expand each area to
    actual requirements. Use exact level IDs as strings. Each generates a `level:<ID>` check.
 

@@ -221,6 +221,43 @@ right-hand icon. Keep deliberate decoration out of the comparison. Record
 locked and unlocked tabs, active tabs, long labels and the narrowest profile.
 A shared hit area alone cannot detect contact between an icon and text.
 
+## Tutorial pointer
+
+Plan a capture for each visible contact and for each transition that should
+hide the pointer. Include the saved or resumed route and the applicable small,
+tall, cutout and tablet profiles. Measure after the layout updates and at the
+contact phase. Record the visible fingertip and the base of the pointing
+finger. Compare the point to the visible button, the actual hit area, and the
+EventSystem handler at that point. Never use the sprite's center as the tip.
+On a guide with intentional movement, check the approach and drift in the
+recording, including after scrolling or swapping the target.
+
+```json
+{
+  "controls": ["play"],
+  "tutorial_pointer": {"target": "play", "max_angle": 30}
+}
+```
+
+The matching capture records its own screen coordinates with the origin at
+the bottom left.
+
+```json
+{
+  "bounds": {"play": [350,180,730,270]},
+  "tutorial_pointer": {
+    "tip": [540,220], "base": [540,140],
+    "hit": [340,174,740,277], "handler": "play"
+  }
+}
+```
+
+Use `"tutorial_pointer": false` in both the plan and capture when the guide
+should be absent, for example after a successful tap or when a modal hides
+the action. Check that the guide leaves input to the target and that a moved
+target gets new coordinates. Keep the paired evidence independent of the
+person who fixed the pointer.
+
 ## Plan and capture log
 
 [ui-review.py](ui-review.py) takes a JSON plan with a separate capture log. It writes a local,

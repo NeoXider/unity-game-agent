@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.101] - 2026-12-30
+
+- Require motion evidence for every reward route declared in a new plan. Reject a missing claim or a reused reveal peak.
+- Verify tutorial pointer tips and direction against visible hit targets, including transitions that must hide the guide.
+
 ## [3.19.100] - 2026-12-30
 
 - Check that the paired delivery plan verifies the absence of Debug. Exercise the diagnostic panel in a separate Editor test.

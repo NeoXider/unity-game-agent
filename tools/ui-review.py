@@ -368,6 +368,7 @@ def plan_key(plan):
     """Fingerprint planned coverage independently of revision and observed results."""
     for state in plan["states"]:
         shadow_contract(state)
+        tutorial_pointer_contract(state)
     scope = {k: plan[k] for k in ("states", "profiles")}
     data = json.dumps(scope, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
@@ -774,6 +775,60 @@ def backdrop_issues(case, spec, profile):
 def inside(inner, outer, inset=0):
     return (valid_rect(inner) and valid_rect(outer) and inner[0] >= outer[0] + inset
             and inner[1] >= outer[1] + inset and inner[2] <= outer[2] - inset and inner[3] <= outer[3] - inset)
+
+
+def tutorial_pointer_contract(spec):
+    rule = spec.get("tutorial_pointer")
+    if "tutorial_pointer" not in spec or rule is False:
+        return rule
+    if (not isinstance(rule, dict) or set(rule) != {"target", "max_angle"}
+            or not isinstance(rule["target"], str) or rule["target"] not in spec.get("controls", ())
+            or type(rule["max_angle"]) not in (int, float) or not 0 < rule["max_angle"] <= 90):
+        raise ValueError("tutorial pointer must name a planned control and angle within 90 degrees")
+    return rule
+
+
+def tutorial_pointer_issues(case, spec, profile):
+    rule = tutorial_pointer_contract(spec)
+    measured = case.get("tutorial_pointer")
+    if rule is None:
+        if "tutorial_pointer" in case:
+            yield "tutorial pointer needs a rule in the state plan"
+        return
+    if rule is False:
+        if measured is not False:
+            yield "tutorial pointer must be absent"
+        return
+    target = rule["target"]
+    if not isinstance(measured, dict) or measured.get("handler") != target:
+        yield f"tutorial pointer does not reach the {target} handler"
+        return
+    bounds = case.get("bounds")
+    visible = bounds.get(target) if isinstance(bounds, dict) else None
+    hit = measured.get("hit")
+    safe = profile.get("safeArea", [0, 0, *profile["size"]])
+    if not inside(visible, safe) or not inside(hit, safe):
+        yield "tutorial pointer target has no visible and hittable bounds inside the safe area"
+        return
+    tip, base = measured.get("tip"), measured.get("base")
+    if not all(isinstance(p, list) and len(p) == 2 and
+               all(type(v) in (int, float) and math.isfinite(v) for v in p) for p in (tip, base)):
+        yield "tutorial pointer needs visible finger base and tip coordinates"
+        return
+    x, y = tip
+    if not all(a < x < c and b < y < d for a, b, c, d in (visible, hit)):
+        yield f"tutorial pointer tip misses the visible or tappable bounds of {target}"
+        return
+    l, b, r, t = safe
+    if not (l <= base[0] <= r and b <= base[1] <= t):
+        yield "tutorial pointer base is outside the safe area"
+        return
+    a, b, c, d = visible
+    dx, dy = x - base[0], y - base[1]
+    aim_x, aim_y = (a + c) / 2 - base[0], (b + d) / 2 - base[1]
+    magnitude = math.hypot(dx, dy) * math.hypot(aim_x, aim_y)
+    if magnitude == 0 or (dx * aim_x + dy * aim_y) / magnitude < math.cos(math.radians(rule["max_angle"])):
+        yield f"tutorial pointer points away from {target}"
 
 
 def scroll_issues(case, spec, profile):
@@ -1525,6 +1580,7 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
         if shadow_contract(item) and not redesign:
             raise ValueError(f"{state}: planned shadow probes require --redesign")
         check_input_policy(state, item, states, require_interactions)
+        tutorial_pointer_contract(item)
         rules = {}
         for source in (item.get("overlay_guards", {}), (overlay_guards or {}).get(state, {})):
             if not isinstance(source, dict) or rules.keys() & source.keys():
@@ -1624,6 +1680,7 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
             except (OSError, ValueError, UnicodeError) as exc:
                 issues.append(f"invalid overlay evidence: {exc}")
         issues.extend(action_issues(case, spec, viewport))
+        issues.extend(tutorial_pointer_issues(case, spec, viewport))
         issues.extend(scroll_issues(case, spec, viewport))
         issues.extend(motion_issues(case, spec))
         if "chest_fx" in spec and "reveal_steps" not in spec:

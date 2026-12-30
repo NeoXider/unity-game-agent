@@ -221,6 +221,50 @@ class ReviewTests(unittest.TestCase):
                          captures=[self.entry])
         (self.folder / "tap.xml").write_text("<test/>")
 
+    def add_pointer_capture(self):
+        self.plan["states"][0].update(controls=["play"], tutorial_pointer=dict(target="play", max_angle=30))
+        self.entry["bounds"] = {"play": [28, 42, 55, 61]}
+        self.entry["tutorial_pointer"] = dict(tip=[41, 47], base=[41, 20], hit=[24, 40, 59, 65],
+                                               handler="play")
+
+    def test_tutorial_pointer_checks_rendered_tip_handler_and_direction(self):
+        self.add_pointer_capture()
+        def observed():
+            return " ".join(ui["audit"](self.plan, self.folder)[0]["issues"])
+        self.assertEqual(observed(), "")
+        measure = self.entry["tutorial_pointer"]
+        measure["tip"] = [26, 47]  # A hit alone is insufficient; the tip misses the visible button.
+        self.assertIn("tip misses", observed())
+        measure.update(tip=[41, 47], handler="shop")
+        self.assertIn("handler", observed())
+        measure.update(handler="play", base=[41, 49])  # The finger points away from the button's center.
+        self.assertIn("points away", observed())
+
+    def test_tutorial_pointer_must_disappear_and_cannot_be_added_only_to_capture(self):
+        self.add_pointer_capture()
+        self.plan["states"][0]["tutorial_pointer"] = False
+        def observed():
+            return " ".join(ui["audit"](self.plan, self.folder)[0]["issues"])
+        self.assertIn("must be absent", observed())
+        self.entry["tutorial_pointer"] = False
+        self.assertEqual(observed(), "")
+        del self.entry["tutorial_pointer"]
+        self.assertIn("must be absent", observed())
+        del self.plan["states"][0]["tutorial_pointer"]
+        self.entry["tutorial_pointer"] = False
+        self.assertIn("state plan", observed())
+        del self.entry["tutorial_pointer"]
+        self.assertEqual(observed(), "")
+
+    def test_tutorial_pointer_rejects_clipped_geometry_and_invalid_plan(self):
+        self.add_pointer_capture()
+        self.plan["profiles"]["phone"]["safeArea"] = [26, 10, 75, 112]
+        issues = ui["audit"](self.plan, self.folder)[0]["issues"]
+        self.assertIn("safe area", " ".join(issues))
+        self.plan["states"][0]["tutorial_pointer"]["max_angle"] = True
+        with self.assertRaisesRegex(ValueError, "tutorial pointer"):
+            ui["audit"](self.plan, self.folder)
+
     def test_partial_preview_corrections_without_copying_or_stale_fallback(self):
         import hashlib
         check = runpy.run_path(str(ROOT / "verified-preview.py"))["verify"]

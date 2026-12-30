@@ -72,6 +72,37 @@ occlusion, readable extremes, no clipping or pivot drift, and correct
 skip, repeat, cancellation and reset. Link the source frames, atlas,
 timing and reviewed clips to each affected event and revision.
 
+## Effects for every reward
+
+Before freezing a motion plan, list the distinct ways a player gets a reward.
+Cross-check the spec, the actual claim handlers and the screens they enter.
+Include free and video gifts, daily claims, achievements, milestones, wheel,
+victory and other active routes. Record an exclusion with a source when a
+feature is absent. Compare the list with the plan during independent QA.
+
+```json
+{
+  "reward_routes": {
+    "shop.free": {"source": "Shop.ClaimFreeGift", "kind": "prize"},
+    "daily.bonus": {"source": "Calendar.ClaimBonus", "kind": "prize"},
+    "level.chest": {"source": "Chest.ClaimLevel", "kind": "chest"}
+  }
+}
+```
+
+Add `reward_route` to every corresponding planned event and to its captured
+report row. Chest events also carry `chest_route` with the same ID. Add separate
+routes for variants using different claim handlers or reveal branches.
+The plan checker requires every declared route to have an event. A report
+must show a distinct reveal peak for every route. Record the real claim in
+the event trace with the route and the change in balance or inventory. Watch
+the item appear, move and settle, with an appropriate local effect. Check
+repeat taps, cancellation and closing during the effect without a second grant.
+Use `reveal_steps` and `chest_fx` for actual chests, including lateral light and
+particles. A prize without a chest can use a brief shimmer or pulse. Confirm
+motion on the prize itself. Three changed frames only establish that the
+recording changed. They still need visual inspection and a grant trace.
+
 ## Chest opening
 
 Make every chest feel rewarding at the instant it opens. Work from the chosen
