@@ -16,6 +16,7 @@ required, read = shared["required"], shared["read"]
 DESIGN_COLUMNS = {"rd_plan", "rd_todo", "rd_work", "rd_qa", "dev_in", "doing", "qa"}
 DESIGN_TAGS = {"gf:final", "gf:design", "gf:polish"}
 QA_COLUMNS = {"rd_qa", "gdd_qa", "qa"}
+FEATURE_BOUNDARIES = {"project", "area", "service", "process"}
 # Current agent_inbox.RESOURCE_WAITS, plus older agents and folder locks.
 RESOURCE_WAITS = {"resource_wait", "unity_wait", "project_wait", "folder_wait",
                   "unity_project_wait", "unity_slot_wait", "unity_memory_wait", "unity_check_wait"}
@@ -100,7 +101,8 @@ def inspect_job(task, profile, intent, presence, runs, job_id=None):
     status = (task.get("qa_review") or {}).get("status")
     # The light board has ready + qa-loop during handoff. The old author's
     # heartbeat may still be visible while the runner is returning its result.
-    if task["column"] in QA_COLUMNS and (status == "awaiting_reservation" or
+    feature = task.get("feature") if task["column"] in QA_COLUMNS and not status else None
+    if not feature and task["column"] in QA_COLUMNS and (status == "awaiting_reservation" or
             (not status and {"ready", "qa-loop"} <= tags(task))):
         return dict(out, state="awaiting-reviewer")
     pending = [q for q in profile["queue"]["next"]
@@ -176,16 +178,39 @@ def inspect_job(task, profile, intent, presence, runs, job_id=None):
         return dict(out, state="runner-recheck")
     if review:
         return dict(out, state="reserved")
+    if feature:
+        return dict(out, state="feature-qa", feature=feature)
     # A previous attempt can be followed by a provider fallback on the same job.
     return dict(out, state="no-current-lease")
+
+
+def owning_feature(rows, row):
+    """Find the feature reviewed by the queue for a work item."""
+    if row.get("work_type") == "feature":
+        return None
+    seen = set()
+    parent_id = row.get("parent_id")
+    while isinstance(parent_id, str) and parent_id and parent_id not in seen:
+        parent = rows.get(parent_id)
+        if not parent or parent.get("work_type") in FEATURE_BOUNDARIES:
+            return None
+        if parent.get("work_type") == "feature":
+            return parent_id
+        seen.add(parent_id)
+        parent_id = parent.get("parent_id")
+    return None
 
 
 def read_assignment(client, task_id, intent, *, candidate=None, job_id=None):
     """Use the current signed-in runner. Avoid printing documents or private profile contents."""
     def card():
-        row = client.request("/api/tasks?light=1")["tasks"][task_id]
-        return dict(id=task_id, **{k: row.get(k) for k in ("column", "work_type", "assignee",
-                                                           "labels", "tags", "external_claim", "qa_review")})
+        rows = client.request("/api/tasks?light=1")["tasks"]
+        row = rows[task_id]
+        result = dict(id=task_id, **{k: row.get(k) for k in ("column", "work_type", "assignee",
+                                                             "labels", "tags", "external_claim", "qa_review")})
+        if row.get("column") in QA_COLUMNS:
+            result["feature"] = owning_feature(rows, row)
+        return result
     first = card()
     assignee = candidate or reviewer(first) or required(first, "assignee")
     profile = client.request("/api/agents/profile?" + urlencode({"agent_id": assignee}))

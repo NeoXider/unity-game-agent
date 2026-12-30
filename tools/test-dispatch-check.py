@@ -199,6 +199,27 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(row["state"], "check-heartbeat")
         self.assertNotIn("model", row)
 
+    def test_feature_child_without_a_reservation_reports_the_parent_review(self):
+        client = Mock()
+        child = dict(self.task, column="qa", parent_id="step", tags=["qa-loop"])
+        tree = {"card": child, "step": dict(parent_id="feature", work_type="task"),
+                "feature": dict(work_type="feature", column="doing")}
+        self.agent["jobs"] = []
+
+        def inspect(board):
+            page = dict(tasks=board)
+            client.request.side_effect = [page, self.profile, self.runs, self.presence, page]
+            return tool["read_assignment"](client, "card", "functional")
+
+        row = inspect(tree)
+        self.assertEqual((row["state"], row["feature"]), ("feature-qa", "feature"))
+        project_child = dict(tree, step=dict(tree["step"], work_type="process"))
+        self.assertEqual(inspect(project_child)["state"], "no-current-lease")
+        cycle = dict(tree, step=dict(tree["step"], parent_id="step"))
+        self.assertEqual(inspect(cycle)["state"], "no-current-lease")
+        child["qa_review"] = dict(id="r1", status="reserved", reviewer_id="tester")
+        self.assertEqual(inspect(tree)["state"], "reserved")
+
     def test_rereads_before_returning_and_omits_prompts(self):
         client = Mock()
         item = dict(self.task)

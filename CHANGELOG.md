@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.102] - 2026-12-30
+
+- Identify feature-owned work that the independent QA selector leaves for the parent. Preserve live reservations and queue evidence.
+
 ## [3.19.101] - 2026-12-30
 
 - Require motion evidence for every reward route declared in a new plan. Reject a missing claim or a reused reveal peak.

@@ -92,6 +92,19 @@ unlink locks manually. A missing heartbeat or `no-current-lease` is
 insufficient. Preserve owner questions, approvals, pauses and defect holds.
 If the same checkpoint fails again, attach the cause to its existing issue.
 
+## QA under a feature
+
+`feature-qa` identifies a task, subtask or bug whose nearest work ancestor
+is a feature and that has no active reviewer or queue entry of its own.
+On LogicAtlas 2.0.21 the automatic and named queues can skip that child even
+when its preflight says `awaiting_reservation`. Check the actual review scope
+before resubmitting. Keep child work under the feature for a feature review.
+If the workflow requires a separate review, follow an authorized path in
+the same process and retain the feature link, candidate, author, evidence
+and release dependency. Review the move preview before changing scope.
+Verify the resulting reservation and first heartbeat. A diagnostic never
+authorizes moving an approved card or bypassing the parent review.
+
 ## Review after a return
 
 Compare the previous review queue, submitted revision, open finding IDs,
