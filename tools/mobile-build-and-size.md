@@ -3,6 +3,64 @@
 Measured on a portrait casual game with 1290×2796 art: **APK 166 MB → 64 MB** from compression and
 atlases alone, no art removed. Do this before the first build handed to the owner.
 
+## Deliver a signed QA build through LogicAtlas
+
+Before an **authorized** build, verify that independent Unity QA covers
+the exact clean Git revision. Confirm the task, the active lease, free space
+on each volume and a free attachment slot. The extra audit slot belongs to
+the reviewer. Keep every report and link needed for recovery. If a board
+limits attachments, identify unused older material, obtain authority and
+verify a byte-identical accessible archive before removing any attachment.
+
+Prefer the installation's signed-in delivery CLI for the upload. It uses
+binary chunks sized by the server and checks the returned digest and size.
+A 79,148,369-byte test buffer took 19 data chunks at 4 MiB, versus 403 at
+the 192 KiB MCP file limit. This measures request count only. Initialization,
+finish and download are separate. Use MCP for the card, permissions, receipt
+and any required read confirmation. Keep file bytes out of model context.
+
+For a **new** Android export use the matching installation's
+`src/studio_android.py` and `src/studio_delivery.py`. Read
+`docs/work-orchestration.md` in that installation. Verify both commands are
+available, the output path is fresh, and the project and role permit them.
+Keep the pre-build record, staging directory and output outside the source
+checkout. Use new paths and the SDK and JDK from the build. Do not reveal
+credentials or supply a different user identity.
+
+The LogicAtlas QA uploader accepts one universal APK up to 256 MiB.
+Separate ABI splits replace each other. The project's size budget still
+applies. Sign this QA build with the Android Debug certificate and check
+the expected signing fingerprint. Keep release signing separate.
+
+```powershell
+# Before export. Verify $repo and $atlasSrc.
+# Use fresh $stage, $record and $apk paths outside the repository.
+python -B "$atlasSrc/studio_android.py" $repo $apk $record --assets $stage
+if ($LASTEXITCODE) { throw "Check the project and pre-build record" }
+```
+
+Use `--min-sdk` and `--offline` only when required by the approved
+specification. After export place the generated `logicatlas-build.json` in
+`launcher/src/main/assets/` before assembly. Keep the private local record
+outside the APK and Git. Verify launcher resources, build, sign, check the
+size, all required ABIs, package, label, signature and Git state as usual.
+
+```powershell
+# Run from the authorized agent session after the preceding checks.
+python -B "$atlasSrc/studio_delivery.py" $taskId apk $apk --apk-build $record
+if ($LASTEXITCODE) { throw "Reconcile the receipt before resuming delivery" }
+```
+
+Re-read the card by ID after a timeout. Compare the attachment digest
+and size before retrying. Resume the same upload from its confirmed offset.
+Keep one uploader. Never change transport midway, overwrite another version,
+insert a marker into an existing signed APK or rebuild to get a progress
+update. If the original workflow requires MCP, keep the explicit chunked
+transfer and verify every returned offset and revision. When the handoff
+requires download verification, read the complete stored file, verify its
+SHA-256 and size and confirm the download against the original file revision.
+A build receipt grants no installation, publication or acceptance permission.
+
 ## After redesign integration
 
 1. Identify the largest shipped assets using the last comparable build artifact and its

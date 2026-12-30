@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.90] - 2026-12-30
+
+- Plan signed Android delivery before export and use the existing resumable binary transport where available.
+
 ## [3.19.89] - 2026-12-30
 
 - Recognize quoted Unity import worker names, including HW workers, and check parent process order.
