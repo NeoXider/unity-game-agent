@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).with_name("verification-scope.py")
 tool = runpy.run_path(str(SCRIPT))
@@ -548,6 +549,34 @@ class VerificationPlan(unittest.TestCase):
         self.assertEqual(prepare(plan, inventory, [good])["routes"], {"gameview-1": ["win"]})
         with self.assertRaises(ValueError):
             prepare(plan, inventory, retry=good)
+
+    @patch.dict("os.environ", {"GIT_CONFIG_COUNT": "0"})
+    def test_release_gameview_checks_the_committed_source_before_using_the_editor(self):
+        from unittest.mock import Mock
+
+        git = ["git", "-C", str(self.root), "-c", "user.name=Fixture",
+               "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false"]
+        settings = self.root / "ProjectSettings" / "EditorSettings.asset"
+        settings.parent.mkdir()
+        settings.write_text("m_EnterPlayModeOptions: 0\n", encoding="utf-8")
+        for args in (["init", "-q"], ["add", "ProjectSettings"], ["commit", "-qm", "Fixture"]):
+            subprocess.check_output(git + args)
+        revision = subprocess.check_output(git + ["rev-parse", "HEAD"], text=True).strip()
+        result = dict(lane="gameview", status="ready", revision=revision, ship_proof={"cases": ["Ship"]})
+        queue = ["gameview-tablet/battle"]
+        editor = Mock(return_value={"pid": 45})
+        dispatch = tool["check_live_queue"]
+        with patch.object(Path, "cwd", return_value=self.root), patch.object(
+                runpy, "run_path", return_value={"gameview_editor": editor}):
+            dispatch(result, queue, 45)
+            editor.assert_called_once_with(45, self.root)
+            editor.reset_mock()
+            with self.assertRaisesRegex(ValueError, "expected revision"):
+                dispatch(dict(result, revision="b" * 40), queue, 45)
+            settings.write_text("m_EnterPlayModeOptions: 1\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "uncommitted Unity inputs"):
+                dispatch(result, queue, 45)
+            editor.assert_not_called()
 
     def test_mixed_xml_is_a_retry_filter_and_never_accepted_by_the_verdict(self):
         key = prepare(self.plan, self.tests)["scope_key"]

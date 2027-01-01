@@ -467,6 +467,13 @@ routes. Use one checked dispatch for each run and record its `dispatch_id` in
 the batch start record when launching it. The ID changes even if the exact same
 queue is dispatched again.
 
+For a live dispatch with `--ship-proof`, launch the queue from the approved
+Unity repository. The preflight compares its current Git revision and checks
+`Assets`, `Packages` and `ProjectSettings` for local changes before binding the
+Editor. If the check reports changed inputs, reconcile them under the assigned
+lease before capturing final evidence. Planning and same-context evidence
+reuse stay read-only and do not need a live source check.
+
 ```powershell
 python -B "$tools/verification-scope.py" plan.json inventory.json --check-queue resolved.json --gameview-pid $editorPid | Set-Content -Encoding utf8 dispatch.json
 if ($LASTEXITCODE) { throw "Check the planned GameView queue and Editor" }

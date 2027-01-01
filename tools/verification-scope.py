@@ -15,6 +15,7 @@ from uuid import uuid4
 
 scope = runpy.run_path(str(Path(__file__).with_name("playmode-scope.py")))
 history = runpy.run_path(str(Path(__file__).with_name("verified_history.py")))
+source = runpy.run_path(str(Path(__file__).with_name("unity-source.py")))
 LANES = {"editmode", "playmode", "gameview"}
 
 
@@ -531,9 +532,13 @@ def check_live_queue(result, queue, pid):
             raise ValueError("paired GameView dispatch requires --gameview-pid for the assigned interactive Editor")
         return
     import subprocess
+    root = Path.cwd()
+    if "ship_proof" in result:
+        source["verify_source"](root, result["revision"])
+        result["source_checked"] = True
     slot = runpy.run_path(str(Path(__file__).with_name("unity-slot.py")))
     try:
-        result["editor"] = slot["gameview_editor"](pid, Path.cwd())
+        result["editor"] = slot["gameview_editor"](pid, root)
     except (OSError, RuntimeError, subprocess.TimeoutExpired):
         raise ValueError("cannot verify the selected GameView Editor on this computer") from None
 

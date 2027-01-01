@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.117] - 2027-01-01
+
+- Check the exact clean Unity source before dispatching live release GameView captures.
+
 ## [3.19.116] - 2027-01-01
 
 - Check the final delivery card's exact Unity clearance before retrying an Android export.

@@ -16,6 +16,7 @@ motion = runpy.run_path(str(Path(__file__).with_name("motion-parity.py")))
 ui = runpy.run_path(str(Path(__file__).with_name("ui-review.py")))
 apk = runpy.run_path(str(Path(__file__).with_name("apk-check.py")))
 playmode = runpy.run_path(str(Path(__file__).with_name("playmode-scope.py")))
+source = runpy.run_path(str(Path(__file__).with_name("unity-source.py")))
 required = ui["required"]
 AREAS = {"tz", "gameplay", "audio", "animation", "vfx", "android", "build"}
 PACKAGE = re.compile(r"[a-zA-Z]\w*(?:\.[a-zA-Z]\w*)+", re.ASCII)
@@ -88,24 +89,11 @@ def freeze(plan):
 
 def verify_project(repo, revision, package, *, origin_branch=None):
     """Only final game acceptance needs a complete, committed Unity checkout."""
-    root = repo.resolve(strict=True)
+    root = source["verify_source"](repo, None if revision == "HEAD" else revision)
 
     def git(*args):
-        result = subprocess.run(["git", "-C", root, *args], capture_output=True,
-                                encoding="utf-8", errors="replace", timeout=120)
-        if result.returncode:
-            raise ValueError(f"git {args[0]} failed: {result.stderr.strip()}")
-        return result.stdout.rstrip("\r\n")
+        return source["read_git"](root, *args)
 
-    if Path(git("rev-parse", "--show-toplevel")).resolve() != root:
-        raise ValueError("--repo must be both the Unity root and Git top level")
-    if revision != "HEAD":
-        if not re.fullmatch("[0-9a-f]{40}", revision) or git("rev-parse", "--verify", "HEAD^{commit}") != revision:
-            raise ValueError("expected revision must be the full current Git commit")
-        dirty = git("status", "--porcelain=v1", "--untracked-files=normal", "--ignore-submodules=none",
-                    "--", "Assets", "Packages", "ProjectSettings")
-        if dirty:
-            raise ValueError(f"uncommitted Unity inputs: {dirty.splitlines()[:5]}")
     if origin_branch is not None:
         if revision == "HEAD":
             raise ValueError("provide a full expected revision with an origin branch")
