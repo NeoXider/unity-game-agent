@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.109] - 2027-01-01
+
+- Check approved pixel ranges between reward icons and their amounts on the specified viewport. Bind measurements to the exact captured frame.
+
 ## [3.19.108] - 2027-01-01
 
 - Forecast LogicAtlas attachment capacity with a warning and the minimum setting needed for the planned delivery. Keep a separate capacity check at handoff.

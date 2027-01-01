@@ -249,6 +249,33 @@ def geometry(path, measured):
     return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=distinct_keys)
 
 
+def frame_geometry(case, base, *, sync=False, image_bytes=None, measured=None):
+    if not case.get("measurements"):
+        if sync:
+            raise ValueError("missing synchronized frame measurements")
+        return None
+    path = (base / required(case, "measurements")).resolve()
+    if path != (base / required(case, "image")).with_suffix(".json").resolve():
+        raise ValueError("measurements must accompany the same captured image")
+    data = geometry(path, measured)
+    if not isinstance(data, dict):
+        raise ValueError("invalid frame geometry")
+    if sync or "pngSha256" in data:
+        frame = data.get("frame")
+        if type(frame) is not int or frame < 0:
+            raise ValueError("missing render frame in measurements")
+        if sync or "frame" in case:
+            if type(case.get("frame")) is not int or case["frame"] != frame:
+                raise ValueError("capture and geometry refer to different render frames")
+        if image_bytes is None:
+            image_bytes = (base / required(case, "image")).read_bytes()
+        if not image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError("synchronized measurements require the original PNG")
+        if data.get("pngSha256") != hashlib.sha256(image_bytes).hexdigest():
+            raise ValueError("measured frame does not match the captured PNG bytes")
+    return data
+
+
 def edge_issues(rgb, case, spec, viewport, base, *, image_bytes=None, measured=None):
     """Report a flat gutter at an inset or a sharply truncated soft shadow."""
     w, h = rgb.size
@@ -277,30 +304,9 @@ def edge_issues(rgb, case, spec, viewport, base, *, image_bytes=None, measured=N
     sync = spec.get("frame_sync", False)
     if type(sync) is not bool:
         raise ValueError("frame_sync must be a boolean")
-    if not case.get("measurements"):
-        if sync:
-            raise ValueError("missing synchronized frame measurements")
+    data = frame_geometry(case, base, sync=sync, image_bytes=image_bytes, measured=measured)
+    if data is None:
         return
-    path = (base / required(case, "measurements")).resolve()
-    if path != (base / required(case, "image")).with_suffix(".json").resolve():
-        raise ValueError("measurements must accompany the same captured image")
-    data = geometry(path, measured)
-    if not isinstance(data, dict):
-        raise ValueError("invalid geometry for edge inspection")
-    if sync or "pngSha256" in data:
-        frame = data.get("frame")
-        if type(frame) is not int or frame < 0:
-            raise ValueError("missing render frame in measurements")
-        if sync or "frame" in case:
-            if type(case.get("frame")) is not int or case["frame"] != frame:
-                raise ValueError("capture and geometry refer to different render frames")
-        if image_bytes is None:
-            image_bytes = (base / required(case, "image")).read_bytes()
-        if not image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
-            raise ValueError("synchronized shadow checks require the original PNG")
-        digest = hashlib.sha256(image_bytes).hexdigest()
-        if data.get("pngSha256") != digest:
-            raise ValueError("measured frame does not match the captured PNG bytes")
     if probes:
         for field in ("revision", "state", "profile"):
             if required(case, field) != required(data, field):
@@ -369,6 +375,7 @@ def plan_key(plan):
     for state in plan["states"]:
         shadow_contract(state)
         tutorial_pointer_contract(state)
+        counter_rules(state)
     scope = {k: plan[k] for k in ("states", "profiles")}
     data = json.dumps(scope, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
@@ -895,28 +902,57 @@ def icon_ink(path, quad):
                 top - sy * box[1]]
 
 
-def counter_group_issues(case, spec, profile):
-    """Check visible icon/number rows as one group inside the actual rim."""
+def counter_rules(spec, profiles=None):
     rules = spec.get("counter_groups", {})
-    measured = case.get("counter_groups", {})
-    if not isinstance(rules, dict) or not isinstance(measured, dict):
-        raise ValueError("counter_groups must map controls to rows")
-    if set(measured) - set(rules):
-        yield "counter_groups: unplanned counter measurement"
-    safe = profile.get("safeArea", [0, 0, *profile["size"]])
+    if not isinstance(rules, dict):
+        raise ValueError("counter_groups must map controls to rules")
+    required_fields = {"order", "insets", "gap"}
     for name, rule in rules.items():
         if (name not in spec["controls"] or not isinstance(rule, dict)
-                or set(rule) != {"order", "insets", "gap"}):
+                or not required_fields <= rule.keys() <= required_fields | {"icon_value_gap_px"}):
             raise ValueError(f"{name}: invalid counter group contract")
         order, ratios, gap = rule["order"], rule["insets"], rule["gap"]
         if (not isinstance(order, list) or not order or not all(isinstance(k, str) and k.strip() for k in order)
                 or len(set(order)) != len(order) or not isinstance(ratios, list) or len(ratios) != 2
                 or not all(type(v) in (float, int) and 0 < v < .5 for v in (*ratios, gap))):
             raise ValueError(f"{name}: invalid counter order, insets or gap")
+        if "icon_value_gap_px" not in rule:
+            continue
+        limits = rule["icon_value_gap_px"]
+        if not isinstance(limits, dict) or not limits:
+            raise ValueError(f"{name}: specify pixel gap ranges by viewport")
+        if profiles is not None:
+            planned = {"x".join(map(str, profiles[target]["size"])) for target in spec.get("profiles", profiles)}
+            if limits.keys() - planned:
+                raise ValueError(f"{name}: pixel gap viewport is outside the state plan")
+        for size, limits_px in limits.items():
+            if (not re.fullmatch(r"[1-9][0-9]*x[1-9][0-9]*", size)
+                    or not isinstance(limits_px, list) or len(limits_px) != 2
+                    or not all(type(v) in (int, float) for v in limits_px)
+                    or not 0 < limits_px[0] <= limits_px[1] <= int(size.split("x", 1)[0])):
+                raise ValueError(f"{name}: invalid icon and value pixel gap range")
+    return rules
+
+
+def counter_group_issues(case, spec, profile):
+    """Check visible icon/number rows as one group inside the actual rim."""
+    rules = counter_rules(spec)
+    measured = case.get("counter_groups", {})
+    if not isinstance(measured, dict):
+        raise ValueError("counter_groups must map controls to measured rows")
+    if set(measured) - set(rules):
+        yield "counter_groups: unplanned counter measurement"
+    safe = profile.get("safeArea", [0, 0, *profile["size"]])
+    viewport = "x".join(map(str, profile["size"]))
+    for name, rule in rules.items():
+        order, ratios, gap = rule["order"], rule["insets"], rule["gap"]
+        pixel_range = rule.get("icon_value_gap_px", {}).get(viewport)
         group = measured.get(name)
         if not isinstance(group, dict) or not isinstance(group.get("items"), dict):
             yield f"{name}: missing counter group"
             continue
+        if "icon_value_gap_px" in group:
+            yield f"{name}: pixel gap rules belong only in the state plan"
         items, inner = group["items"], group.get("inner")
         if set(items) != set(order):
             yield f"{name}: visible rewards differ from planned row"
@@ -947,13 +983,33 @@ def counter_group_issues(case, spec, profile):
                     yield f"{name}.{key}.{tag}: counter too close to the inner rim"
                 if not centred(rect, inner, (1,)):
                     yield f"{name}.{key}.{tag}: counter off the vertical centre"
-                if previous is not None and left - previous + 1e-6 < gap * height:
+                if tag == "ink" and pixel_range is not None:
+                    low, high = pixel_range
+                    actual = left - previous
+                    if not low - 1e-6 <= actual <= high + 1e-6:
+                        yield (f"{name}.{key}: icon/value gap {actual:.2f} px outside "
+                               f"{low:g} to {high:g} px at {viewport}")
+                elif previous is not None and left - previous + 1e-6 < gap * height:
                     yield f"{name}.{key}.{tag}: insufficient counter gap or overlap"
                 previous = right
         else:
             offset = (first + previous - inner[0] - inner[2]) / 2
             if abs(offset) > 1:
                 yield f"{name}: visible counter group off centre by {offset:.2f} px"
+
+
+def counter_frame(case, controls, size, base, *, image_bytes, measured):
+    data = frame_geometry(case, base, sync=True, image_bytes=image_bytes, measured=measured)
+    if data.get("size") != size or any(data.get(field) != case[field] for field in ("state", "profile", "revision")):
+        raise ValueError("counter measurements refer to a different state, profile, revision or viewport")
+    for field in ("bounds", "counter_groups"):
+        captured, observed = data.get(field), case.get(field)
+        if not isinstance(captured, dict) or not isinstance(observed, dict):
+            raise ValueError(f"missing synchronized counter {field}")
+        for name in controls:
+            if name not in captured or captured[name] != observed.get(name):
+                raise ValueError(f"{name}: counter evidence differs from the synchronized {field}")
+    return data
 
 
 def layout_issues(case, spec, profile, base):
@@ -1555,12 +1611,13 @@ class PlayerIndex:
 
 
 def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=None, sweep_overlays=False,
-          cutout_profiles=(), require_interactions=False, player_index=None):
+          cutout_profiles=(), require_interactions=False, player_index=None, inherited_profiles=None):
     plan = restore_icon_paths(plan)
     revision = required(plan, "revision")
     profiles = plan["profiles"]
     if not isinstance(profiles, dict) or not profiles:
         raise ValueError("profiles must be a nonempty object")
+    contract_profiles = {**(inherited_profiles or {}), **profiles}
     if gameview_only:
         if not redesign:
             raise ValueError("--gameview-only requires --redesign")
@@ -1609,6 +1666,7 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
             raise ValueError(f"{state}: missing cutout profile")
         if gameview_only and set(targets) != profiles.keys():
             raise ValueError(f"{state}: require every GameView and Android profile")
+        counter_rules(item, contract_profiles)
         for profile in targets:
             if (state, profile) in expected or not isinstance(profile, str) or not profile.strip():
                 raise ValueError(f"{state}: invalid or duplicate profile {profile}")
@@ -1664,6 +1722,8 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
         if not case:
             issues.append("capture missing")
             continue
+        if isinstance(case.get("measurements"), str) and case["measurements"].strip():
+            row["measurements"] = (base / case["measurements"].strip()).resolve()
         viewport = profiles[profile]
         encoded = measured = None
         if player_index is not None:
@@ -1704,13 +1764,20 @@ def audit(plan, base, *, redesign=False, gameview_only=False, overlay_guards=Non
             issues.extend(layout_issues(case, spec, viewport, base))
         if case.get("revision") != revision:
             issues.append("stale or unknown revision")
+        dimensions = "x".join(map(str, viewport["size"]))
+        pixel_counters = [name for name, rule in spec.get("counter_groups", {}).items()
+                          if dimensions in rule.get("icon_value_gap_px", {})]
         try:
             path = (base / required(case, "image")).resolve()
-            if encoded is None and redesign and spec.get("frame_sync"):
+            if encoded is None and (pixel_counters or redesign and spec.get("frame_sync")):
                 encoded = path.read_bytes()
             def check_edges(rgb):
+                snapshot = measured
+                if pixel_counters:
+                    snapshot = counter_frame(case, pixel_counters, viewport["size"], base,
+                                             image_bytes=encoded, measured=measured)
                 if redesign:
-                    issues.extend(edge_issues(rgb, case, spec, viewport, base, image_bytes=encoded, measured=measured))
+                    issues.extend(edge_issues(rgb, case, spec, viewport, base, image_bytes=encoded, measured=snapshot))
             size, digest = inspect(io.BytesIO(encoded) if encoded is not None else path, check_edges)
             row.update(image=path, size=size, digest=digest)
             if size != profiles[profile]["size"]:
@@ -1846,7 +1913,8 @@ def audit_cutout(plan, path, key, guards=None, apk_sha256=None, *, player_index=
         if apk_sha256 and case.get("apk_sha256") != apk_sha256:
             raise ValueError("cutout capture is not paired with the tested APK")
     return audit(extra, path.resolve().parent, redesign=True, overlay_guards=guards,
-                 sweep_overlays=True, cutout_profiles=set(profiles), player_index=player_index)
+                 sweep_overlays=True, cutout_profiles=set(profiles), player_index=player_index,
+                 inherited_profiles=plan["profiles"])
 
 
 def print_failures(rows, compact):
@@ -1960,13 +2028,13 @@ def main():
         if (args.cutout_review or args.cutout_key is not None) and not (args.gameview_only and args.plan_key):
             raise ValueError("supplemental cutout review requires a frozen GameView plan")
         extra = audit_cutout(plan, args.cutout_review, args.cutout_key, guards, player_index=player_index)
-        evidence = {row.get(field) for row in rows + extra for field in ("reference", "trace", "image")}
+        evidence = {row.get(field) for row in rows + extra for field in ("reference", "trace", "image", "measurements")}
         if args.cutout_review:
             evidence.add(args.cutout_review.resolve())
         if args.gameview_only:
-            # The editor sheet must also preserve Android traces outside this pass.
+            # The editor sheet must also preserve Android evidence outside this pass.
             for case in plan.get("captures", []):
-                for field in ("trace", "image"):
+                for field in ("trace", "image", "measurements"):
                     if isinstance(case.get(field), str):
                         evidence.add((base / case[field].strip()).resolve())
                 if case.get("target") == "gameview":
@@ -1979,7 +2047,10 @@ def main():
                 for frame in reveal.get("frames", []):
                     if isinstance(frame, dict) and isinstance(frame.get("image"), str):
                         evidence.add((base / frame["image"].strip()).resolve())
-        if output.resolve() in evidence:
+        target = output.resolve()
+        linked_output = target.is_file() and target.stat().st_nlink > 1
+        if target in evidence or (linked_output and any(
+                path and path.is_file() and target.samefile(path) for path in evidence)):
             raise ValueError("output must not replace evidence")
         html = render(rows + extra, plan["revision"], output.resolve().parent,
                       gameview_only=args.gameview_only, handoff_block=handoff_block)

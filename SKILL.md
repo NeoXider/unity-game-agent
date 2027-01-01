@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.108
+  version: 3.19.109
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -139,7 +139,9 @@ have a separate integrity check. Verify the actual outcome and motion independen
 For [reward counters](tools/ui-review.md#numbers-with-icons-inside-a-shared-frame)
 declare `counter_groups` on new plans. Centre the visible icons and amounts
 together inside the rim. Test hidden and visible secondary rewards, long
-numbers and animation peaks. Preserve earlier frozen plans.
+numbers and animation peaks. If the design specifies a pixel range, freeze it
+for that viewport and bind the actual measurements to the captured PNG.
+Preserve earlier frozen plans.
 For icon and label buttons plan [action_part_gaps](tools/ui-review.md#gaps-inside-one-action).
 Check locked two-line captions, selected tabs and long prices against the
 visible icon rim and peak glow. Shared hit areas can hide overlaps.

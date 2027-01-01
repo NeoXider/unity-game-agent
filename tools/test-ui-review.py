@@ -1244,6 +1244,34 @@ class ReviewTests(unittest.TestCase):
         extra["profiles"] = {"gameview-0": dict(size=[80, 120], locale="en")}
         self.assertEqual(run().returncode, 2)
 
+    def test_extra_cutout_keeps_primary_counter_pixel_contract(self):
+        rule = dict(order=["ticket"], insets=[.05, .1], gap=.15, icon_value_gap_px={"80x120": [10, 12]})
+        state = dict(id="shop", controls=["tickets"], art={}, counter_groups={"tickets": rule})
+        revision = "a" * 40
+        primary = dict(revision=revision, states=[state], profiles={"gameview-0": dict(size=[80, 120], locale="en")})
+        profile = "gameview-cutout"
+        frame = Image.new("RGB", (80, 130), "navy")
+        frame.paste("gold", (10, 10, 18, 19))
+        frame.save(self.folder / "counter.png")
+        (self.folder / "counter.json").write_text(json.dumps(dict(
+            revision=revision, state="shop", profile=profile, size=[80, 130],
+            safeArea=[0, 3, 80, 110], safe=[0, 3, 80, 110])))
+        case = dict(self.entry, profile=profile, locale="en", revision=revision, image="counter.png", target="gameview",
+                    checks=dict.fromkeys(ui["DESIGN_CHECKS"], "pass"), measurements="counter.json",
+                    bounds={"tickets": [5, 10, 75, 60]}, counter_groups={"tickets": dict(
+                        inner=[7, 12, 73, 58], items={"ticket": dict(
+                            value="1000", icon_ink=[21, 27, 33, 43], ink=[42, 28, 59, 42])})})
+        extra = dict(primary, profiles={profile: dict(size=[80, 130], locale="en")}, captures=[case])
+        path = self.folder / "cutout.json"
+        path.write_text(json.dumps(extra))
+        rows = ui["audit_cutout"](primary, path, ui["plan_key"](extra))
+        self.assertEqual(rows[0]["issues"], [])
+        changed = deepcopy(extra)
+        del changed["states"][0]["counter_groups"]["tickets"]["icon_value_gap_px"]
+        path.write_text(json.dumps(changed))
+        with self.assertRaisesRegex(ValueError, "states differ"):
+            ui["audit_cutout"](primary, path, ui["plan_key"](changed))
+
     def test_compact_preserves_all_failures_and_gate(self):
         key = self.paired_plan()
         for case in self.plan["captures"]:
@@ -1371,6 +1399,69 @@ class ReviewTests(unittest.TestCase):
             plan["counter_groups"]["rewards"] = dict(rule, **invalid)
             with self.assertRaises(ValueError):
                 check()
+
+    def test_counter_icon_value_gap_uses_the_planned_viewport_range(self):
+        rule = dict(order=["ticket"], insets=[.06, .10], gap=.15)
+        spec = dict(id="battle", controls=["tickets"], counter_groups={"tickets": rule})
+        profile = dict(size=[1200, 1600])
+        part = dict(value="1000")
+        group = dict(inner=[104, 202, 296, 254], items={"ticket": part})
+        case = dict(bounds={"tickets": [100, 200, 300, 256]}, counter_groups={"tickets": group})
+
+        def issues(gap, viewport=profile):
+            left = 200 - (70 + gap) / 2
+            part.update(icon_ink=[left, 216, left + 30, 240], ink=[left + 30 + gap, 217, left + 70 + gap, 239])
+            return list(ui["counter_group_issues"](case, spec, viewport))
+
+        self.assertEqual(issues(9), [])  # The old relative floor is only 7.8 px.
+        rule["icon_value_gap_px"] = {"1200x1600": [10, 12]}
+        for gap in (9, 13):
+            self.assertIn("10 to 12 px", " ".join(issues(gap)))
+        for gap in (10, 11, 12):
+            self.assertEqual(issues(gap), [])
+        self.assertEqual(issues(9, dict(size=[1080, 1920])), [])
+
+    def test_counter_pixel_gate_rejects_unsynchronized_or_changed_geometry(self):
+        import hashlib
+        import os
+
+        rule = dict(order=["ticket"], insets=[.05, .1], gap=.15, icon_value_gap_px={"80x120": [10, 12]})
+        self.plan["states"][0].update(controls=["tickets"], counter_groups={"tickets": rule})
+        self.entry["bounds"] = {"tickets": [5, 10, 75, 60]}
+        self.entry["counter_groups"] = {"tickets": dict(inner=[7, 12, 73, 58], items={
+            "ticket": dict(value="1000", icon_ink=[21, 27, 33, 43], ink=[43, 28, 59, 42])})}
+
+        def check():
+            return " ".join(ui["audit"](self.plan, self.folder)[0]["issues"])
+
+        self.assertIn("missing synchronized frame measurements", check())
+        measurements = self.frame.with_suffix(".json")
+        self.entry.update(measurements=measurements.name, frame=10)
+        geometry = dict(state="shop", profile="phone", revision="v2", frame=10, size=[80, 120],
+                        pngSha256=hashlib.sha256(self.frame.read_bytes()).hexdigest(),
+                        bounds=deepcopy(self.entry["bounds"]), counter_groups=deepcopy(self.entry["counter_groups"]))
+        measurements.write_text(json.dumps(geometry), encoding="utf-8")
+        self.assertEqual(check(), "")
+        saved = measurements.read_bytes()
+        (self.folder / "review.json").write_text(json.dumps(self.plan), encoding="utf-8")
+        linked_report = self.folder / "report.html"
+        os.link(measurements, linked_report)
+        overwritten = self.run_tool("ui-review.py", "review.json", "--out", linked_report.name)
+        self.assertEqual(overwritten.returncode, 2, overwritten.stdout + overwritten.stderr)
+        self.assertEqual(measurements.read_bytes(), saved)
+        self.entry["counter_groups"]["tickets"]["items"]["ticket"]["value"] = "9999"
+        self.assertIn("counter evidence differs", check())
+        self.entry["counter_groups"] = deepcopy(geometry["counter_groups"])
+        measurements.write_text(json.dumps(dict(geometry, pngSha256="0" * 64)), encoding="utf-8")
+        self.assertIn("does not match the captured PNG", check())
+        for bad in ({"80x120": [12, 10]}, {"80x120": []}):
+            rule["icon_value_gap_px"] = bad
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                ui["plan_key"](self.plan)
+        rule["icon_value_gap_px"] = {"81x120": [10, 12]}
+        ui["plan_key"](self.plan)
+        with self.assertRaisesRegex(ValueError, "outside the state plan"):
+            check()
 
     def test_group_substitutes_only_an_inferred_counter_and_requires_digits(self):
         rule = dict(order=["ticket"], insets=[.05, .1], gap=.05)

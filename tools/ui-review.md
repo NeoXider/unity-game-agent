@@ -645,6 +645,22 @@ is not a glyph measurement. On masked controls also record `clip_bounds`.
 
 In this example the 54 px interior requires 9.72 px of air. A centered row
 with only 5 px of separation fails. The 11 px gap passes on this frame.
+If the approved design specifies an exact range, put it in `icon_value_gap_px`
+on the planned counter rule. For example, `{"1200x1600": [10, 12]}` requires
+10 to 12 px between each visible reward icon and its amount at that viewport.
+Use the plan's actual width and height in pixels. The planned fraction still
+sets the gap between reward pairs and the gaps at other resolutions.
+
+For a pixel range, keep the original PNG and its adjacent `measurements` JSON.
+Both the capture entry and the measurement must carry the same `state`,
+`profile`, `revision` and render `frame`. The measurement supplies `size`,
+`pngSha256` and the measured `bounds` and `counter_groups` from that frame.
+Use the same counter data in the capture entry. Inspect the actual icon ink and
+visible glyphs in the matching image. Check an in-range control and the failed
+viewport before expanding the queue.
+Keep the primary state's rule unchanged when freezing a supplemental cutout.
+Only the matching viewport applies the pixel range.
+
 For a second reward add its ID to the planned order and its icon and number
 to the matching capture. Never include a placeholder for a hidden reward.
 Check zero, one, digit transitions, the largest supported count and the
