@@ -32,8 +32,8 @@ class MotionTests(unittest.TestCase):
         self.report = dict(events=[self.row], author="dev", reviewer="qa", revision=self.rev, plan=self.key)
 
     def verify(self, frames=("a", "b", "a")):
-        return tool["audit"](self.plan, self.report, self.key, self.rev, self.root,
-                             lambda path, times: frames)
+        decode = frames if callable(frames) else lambda path, times: frames
+        return tool["audit"](self.plan, self.report, self.key, self.rev, self.root, decode)
 
     def test_chest_opening_is_not_transferable_between_claim_routes(self):
         source = self.plan["events"][0]
@@ -85,7 +85,7 @@ class MotionTests(unittest.TestCase):
             tool["freeze"](self.plan)
         chest["chest_route"] = "level.chest"
         self.key = self.report["plan"] = tool["freeze"](self.plan)
-        self.assertEqual(self.verify(("start", "peak", "prize")), {})
+        self.assertEqual(self.verify(lambda path, times: times), {})
 
     def test_reward_coverage_requires_each_claim_and_a_distinct_peak(self):
         self.setup_rewards()
@@ -98,7 +98,20 @@ class MotionTests(unittest.TestCase):
         self.assertIn("peak", self.verify(("start", "peak", "land"))["daily.free"])
         daily["seconds"] = [2, 2.2, 2.5]
         self.assertIn("distinct", self.verify(("start", "start", "land"))["shop.free"])
-        self.assertEqual(self.verify(("start", "peak", "land")), {})
+        self.assertEqual(self.verify(lambda path, times: times), {})
+
+    def test_reward_coverage_rejects_repackaged_reveal_frames(self):
+        self.setup_rewards()
+        self.key = self.report["plan"] = tool["freeze"](self.plan)
+        (self.root / "remux.mp4").write_bytes(b"other container bytes")
+        self.report["events"][2]["clip"] = "remux.mp4"
+
+        def decode(path, times):
+            if times[0] == 1:
+                return ("shop", "spark", "wallet")
+            return ("level", "reveal", "grant")
+
+        self.assertIn("reused", self.verify(decode)["daily.free"])
 
     def test_articulation_and_whole_sprite_transforms(self):
         self.assertEqual(self.verify(), {})

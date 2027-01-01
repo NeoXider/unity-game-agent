@@ -94,14 +94,45 @@ Add `reward_route` to every corresponding planned event and to its captured
 report row. Chest events also carry `chest_route` with the same ID. Add separate
 routes for variants using different claim handlers or reveal branches.
 The plan checker requires every declared route to have an event. A report
-must show a distinct reveal peak for every route. Record the real claim in
+must show the reveal for each actual claim. Record the real claim in
 the event trace with the route and the change in balance or inventory. Watch
 the item appear, move and settle, with an appropriate local effect. Check
 repeat taps, cancellation and closing during the effect without a second grant.
+Sample the actual claim, reveal and settled reward so different routes have their
+own evidence. Repackaging a clip with the same three decoded samples supplies
+the original comparison. The checker rejects that reuse across reward routes.
 Use `reveal_steps` and `chest_fx` for actual chests, including lateral light and
 particles. A prize without a chest can use a brief shimmer or pulse. Confirm
 motion on the prize itself. Three changed frames only establish that the
 recording changed. They still need visual inspection and a grant trace.
+
+### Runtime claim evidence
+
+Run the motion check with `--require-claim-traces` for new reward coverage.
+The final motion gate uses this check. On each reviewed reward event add
+`"claim_trace":{"path":"daily-claim.json","sha256":"<JSON file SHA-256>"}`.
+Export the trace from the player action and the same reviewed clip.
+
+```json
+{
+  "id": "run-42:claim-7",
+  "target": "android",
+  "revision": "<source SHA>",
+  "apk_sha256": "<tested APK SHA-256>",
+  "clip_sha256": "<reviewed clip SHA-256>",
+  "reward_route": "daily.bonus",
+  "source": "Calendar.ClaimBonus",
+  "claim": {"frame": 221, "clip_seconds": 1.4, "grants": 1},
+  "repeat": {"frame": 250, "grants": 0}
+}
+```
+
+Count grant transactions. A single transaction may deliver several items.
+Record the later attempt to claim the same reward. Use a distinct runtime
+claim ID for another route. Record `clip_seconds` from the start of the actual
+recording. Each selected onset-to-recovery window includes its own claim and
+excludes other claims in that clip. Use `target: gameview` with the reviewed
+Unity source SHA for editor proof. Keep the approved source and visit the real handler.
 
 ## Chest opening
 

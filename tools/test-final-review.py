@@ -143,6 +143,122 @@ class FinalTests(unittest.TestCase):
         calls = self.verify(2, "missing project", project_error="missing project")
         self.assertEqual(len(calls), 1)
 
+    def motion_scope(self):
+        reference = b"reviewed source clip"
+        (self.root / "reference.mp4").write_bytes(reference)
+        routes = {"level.chest": {"source": "Levels.Claim", "kind": "chest"},
+                  "daily.tasks": {"source": "Daily.Claim", "kind": "chest"}}
+        events = [dict(id=route, reward_route=route, chest_route=route, kind="effect",
+                       scenario=route, expected="visible reveal and grant", reference="source clip",
+                       reference_sha256=hashlib.sha256(reference).hexdigest()) for route in routes]
+        plan = dict(events=events, reward_routes=routes)
+        key = hashlib.sha256(json.dumps(plan, sort_keys=True, ensure_ascii=False,
+                                        separators=(",", ":")).encode()).hexdigest()
+        self.plan["motion"] = dict(key=key, reward_routes={name: route["kind"] for name, route in routes.items()})
+        return plan
+
+    def test_freeze_compares_motion_with_the_approved_reward_routes(self):
+        self.verify(2, "requires a frozen motion scope", freeze=True, extra=("--require-motion",))
+        motion = self.motion_scope()
+        self.verify(2, "provide --motion-plan", freeze=True)
+        path = self.root / "motion.json"
+        path.write_text(json.dumps(motion), encoding="utf-8")
+        routes = self.plan["motion"]["reward_routes"]
+        routes["daily.free"] = "prize"
+        self.verify(2, "daily.free", freeze=True, extra=("--motion-plan", str(path)))
+        del routes["daily.free"]
+        routes["daily.tasks"] = "prize"
+        self.verify(2, "changed kinds=['daily.tasks']", freeze=True, extra=("--motion-plan", str(path)))
+        routes["daily.tasks"] = "chest"
+        self.verify(0, "Final plan:", freeze=True, extra=("--motion-plan", str(path), "--require-motion"))
+
+    def test_final_review_checks_reward_motion_on_the_tested_apk(self):
+        motion = self.motion_scope()
+        self.key = tool["freeze"](self.plan)[0]
+        self.assertEqual(len(self.verify(2, "missing motion evidence")), 1)
+        (self.root / "motion.json").write_text(json.dumps(motion), encoding="utf-8")
+        report_path = self.root / "motion-report.json"
+        self.run_data["motion"] = dict(plan="motion.json", report=report_path.name)
+        observations = []
+        for event in motion["events"]:
+            path = self.root / (event["id"] + ".mp4")
+            path.write_bytes(event["id"].encode())
+            observations.append(dict(id=event["id"], reward_route=event["id"], clip=path.name,
+                                     reference_evidence="reference.mp4", observations="reviewed claim",
+                                     timing="equal", readability="better", feedback="equal", comparison="equal",
+                                     seconds=[0, .2, .5]))
+        report = dict(plan=self.plan["motion"]["key"], revision=REV, target="android",
+                      apk_sha256=self.receipt["sha256"], author="developer", reviewer="qa", events=observations)
+
+        def save(update=None):
+            report_path.write_text(json.dumps(dict(report, **(update or {}))), encoding="utf-8")
+
+        for change in (dict(target="gameview"), dict(apk_sha256="0" * 64)):
+            with self.subTest(change=change):
+                save(change)
+                self.assertEqual(len(self.verify(2, "motion evidence for the tested Android APK")), 1)
+        save(dict(revision="0" * 40))
+        self.assertEqual(len(self.verify(2, "wrong delivery revision")), 1)
+        save(dict(events=observations[:1]))
+        self.assertEqual(len(self.verify(2, "event inventory differs")), 1)
+        save()
+        with patch.dict(tool["motion"]["audit"].__globals__,
+                        frame_hashes=lambda path: self.fail("decoded footage without claim traces")):
+            self.assertEqual(len(self.verify(1, "missing runtime claim trace")), 1)
+
+        def claim(event, **changes):
+            route = event["reward_route"]
+            trace = dict(id="run:" + route, target="android", reward_route=route,
+                         source=motion["reward_routes"][route]["source"], revision=REV,
+                         apk_sha256=self.receipt["sha256"],
+                         clip_sha256=hashlib.sha256((self.root / event["clip"]).read_bytes()).hexdigest(),
+                         claim=dict(frame=3, clip_seconds=.1, grants=1), repeat=dict(frame=18, grants=0))
+            path = self.root / (route + "-claim.json")
+            raw = json.dumps(dict(trace, **changes)).encode()
+            path.write_bytes(raw)
+            event["claim_trace"] = dict(path=path.name, sha256=hashlib.sha256(raw).hexdigest())
+
+        for event in observations:
+            claim(event)
+        claim(observations[1], repeat=dict(frame=18, grants=1))
+        save()
+        self.assertEqual(len(self.verify(1, "one claim grant and no repeated grant")), 1)
+        claim(observations[1], id="run:level.chest")
+        save()
+        self.assertEqual(len(self.verify(1, "claim trace is reused")), 1)
+        claim(observations[1], clip_sha256="0" * 64)
+        save()
+        self.assertEqual(len(self.verify(1, "trace does not match the reviewed capture")), 1)
+        claim(observations[1])
+        save()
+        with patch.dict(tool["motion"]["audit"].__globals__, frame_hashes=lambda path: ("same",) * 20):
+            self.assertEqual(len(self.verify(1, "motion daily.tasks: unchanged video samples")), 1)
+        def frames_with_shared_peak(path):
+            return tuple("same effect peak" if i == 6 else (path.name, i) for i in range(20))
+
+        with patch.dict(tool["motion"]["audit"].__globals__, frame_hashes=frames_with_shared_peak):
+            self.verify(0, "Final-Review:", extra=("--require-motion",))
+
+        observations[1]["clip"] = observations[0]["clip"]
+        observations[1]["seconds"] = [1, 1.3, 1.6]
+        claim(observations[1], claim=dict(frame=36, clip_seconds=1.2, grants=1), repeat=dict(frame=50, grants=0))
+        save()
+        with patch.dict(tool["motion"]["audit"].__globals__, frame_hashes=lambda path: tuple(range(60))):
+            self.verify(0, "Final-Review:")
+        observations[1]["seconds"] = [.02, .25, .6]
+        save()
+        with patch.dict(tool["motion"]["audit"].__globals__,
+                        frame_hashes=lambda path: self.fail("decoded footage for the wrong claim window")):
+            self.assertEqual(len(self.verify(1, "claim is outside its sampled clip window")), 1)
+        observations[1]["seconds"] = [1, 1.3, 1.6]
+        observations[0]["seconds"] = [0, .8, 1.4]
+        save()
+        self.assertEqual(len(self.verify(1, "clip window includes another recorded claim")), 1)
+
+        self.run_data["results"][0]["status"] = "fail"
+        with patch.dict(tool["motion"], audit=lambda *args: self.fail("decoded clips for an already failed review")):
+            self.assertEqual(len(self.verify(1, "android: fail")), 1)
+
     def test_signed_size_receipt_and_frozen_scope(self):
         opts = ["--size-budget", "70-100"]
         original = self.key

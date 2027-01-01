@@ -1,5 +1,6 @@
 """Audit event-by-event motion comparisons. Never launches Unity or grants a QA verdict."""
 import argparse
+from collections import defaultdict
 from functools import lru_cache
 import hashlib
 import json
@@ -175,6 +176,74 @@ def file_hash(path):
     return digest.hexdigest()
 
 
+def reviewed_claim(row, route, source, report, base, digest):
+    receipt = row.get("claim_trace")
+    if not isinstance(receipt, dict) or set(receipt) != {"path", "sha256"}:
+        raise ValueError("missing runtime claim trace")
+    raw = (base / required(receipt, "path")).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != required(receipt, "sha256"):
+        raise ValueError("runtime claim trace hash mismatch")
+    trace = json.loads(raw, object_pairs_hook=distinct)
+    target = report.get("target", "gameview")
+    expected = dict(target=target, reward_route=route, source=source, revision=report["revision"],
+                    clip_sha256=digest(base / required(row, "clip")))
+    if target == "android":
+        expected["apk_sha256"] = required(report, "apk_sha256")
+    if (target not in ("gameview", "android") or not isinstance(trace, dict)
+            or any(trace.get(key) != value for key, value in expected.items())):
+        raise ValueError("runtime claim trace does not match the reviewed capture, route or build")
+    first, repeat = trace.get("claim"), trace.get("repeat")
+    if (not all(isinstance(step, dict) and type(step.get("frame")) is int for step in (first, repeat))
+            or not 0 <= first["frame"] < repeat["frame"]):
+        raise ValueError("need an observed claim and a later repeat frame")
+    if (type(first.get("grants")) is not int or first["grants"] != 1
+            or type(repeat.get("grants")) is not int or repeat["grants"] != 0):
+        raise ValueError("need one claim grant and no repeated grant")
+    position = first.get("clip_seconds")
+    if type(position) not in (int, float) or not 0 <= position < 30:
+        raise ValueError("need the actual claim time in the reviewed clip")
+    return required(trace, "id"), expected["clip_sha256"], round(position * 30)
+
+
+def claim_issues(plan, report, expected, actual, base, digest):
+    problems, claims = {}, {}
+    windows, clip_claims = [], defaultdict(dict)
+    routes = plan.get("reward_routes", {})
+    for name, spec in expected.items():
+        route = spec.get("reward_route")
+        if route is None:
+            if "chest_route" in spec:
+                problems[name] = "declare the chest claim in reward_routes"
+            continue
+        try:
+            onset, _, recovery = phase_times(actual[name])
+            event, clip, at = reviewed_claim(actual[name], route, required(routes[route], "source"),
+                                             report, base, digest)
+            if claims.setdefault(event, route) != route:
+                raise ValueError("runtime claim trace is reused across reward routes")
+            if clip_claims[clip].setdefault(event, at) != at:
+                raise ValueError("runtime claim has conflicting times in the same clip")
+            start, end = round(onset * 30), round(recovery * 30)
+            if not start <= at <= end:
+                raise ValueError("claim is outside its sampled clip window")
+            windows.append((name, clip, event, start, end))
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            problems[name] = str(exc)
+    for name, clip, event, start, end in windows:
+        if any(other != event and start <= at <= end for other, at in clip_claims[clip].items()):
+            problems[name] = "clip window includes another recorded claim"
+    return problems
+
+
+def phase_times(row):
+    times = row["seconds"]
+    if (not isinstance(times, list) or len(times) != 3
+            or not all(type(v) in (float, int) and math.isfinite(v) for v in times)
+            or not 0 <= times[0] < times[1] < times[2] < 30):
+        raise ValueError("need ordered onset, peak and recovery times under 30 seconds")
+    return times
+
+
 def check_pair(row, spec, base, decode, digest):
     route = spec.get("reward_route")
     if route and row.get("reward_route") != route:
@@ -186,11 +255,7 @@ def check_pair(row, spec, base, decode, digest):
     reference = base / required(row, "reference_evidence")
     if not reference.is_file() or not reference.stat().st_size or digest(reference) != spec["reference_sha256"]:
         raise ValueError("missing or changed reference evidence")
-    times = row["seconds"]
-    if (not isinstance(times, list) or len(times) != 3
-            or not all(type(v) in (float, int) and math.isfinite(v) for v in times)
-            or not 0 <= times[0] < times[1] < times[2] < 30):
-        raise ValueError("need ordered onset, peak and recovery times under 30 seconds")
+    times = phase_times(row)
     clip = base / required(row, "clip")
     if not clip.is_file() or not clip.stat().st_size or digest(clip) == spec["reference_sha256"]:
         raise ValueError("missing capture or copy of reference")
@@ -202,10 +267,10 @@ def check_pair(row, spec, base, decode, digest):
     if route or "chest_route" in spec:
         if len(set(frames)) != 3:
             raise ValueError("need distinct onset, reveal and reward frames")
-        return digest(clip), round(times[1] * 30)
+        return (digest(clip), round(times[1] * 30)), tuple(frames)
 
 
-def audit(plan, report, key, revision, base, decode=None):
+def audit(plan, report, key, revision, base, decode=None, *, require_claim_traces=False):
     if key != freeze(plan) or report.get("plan") != key:
         raise ValueError("changed event plan")
     if not re.fullmatch("[0-9a-f]{40}", revision) or report.get("revision") != revision:
@@ -217,16 +282,23 @@ def audit(plan, report, key, revision, base, decode=None):
     if expected.keys() != actual.keys():
         raise ValueError("event inventory differs from plan")
     digest = cached_file(file_hash, 1024)
+    if require_claim_traces:
+        issues = claim_issues(plan, report, expected, actual, base, digest)
+        if issues:
+            return issues
     if decode is None:
         decode = sample_frames(cached_file(frame_hashes, 16))
-    issues, peaks = {}, {}
+    issues, peaks, reveals = {}, {}, {}
     for name, spec in expected.items():
         try:
-            peak = check_pair(actual[name], spec, base, decode, digest)
-            if peak is not None:
+            evidence = check_pair(actual[name], spec, base, decode, digest)
+            if evidence is not None:
+                peak, frames = evidence
                 route = spec.get("reward_route") or required(spec, "chest_route")
                 if peaks.setdefault(peak, route) != route:
                     raise ValueError("different claims reuse the same reveal peak")
+                if "reward_route" in spec and reveals.setdefault(frames, route) != route:
+                    raise ValueError("different claims reused the same reveal frames")
         except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
             issues[name] = str(exc)
     return issues
@@ -240,15 +312,19 @@ def main():
     mode.add_argument("--report", type=Path)
     parser.add_argument("--plan-key")
     parser.add_argument("--revision")
+    parser.add_argument("--require-claim-traces", action="store_true", help="verify the runtime claim for each reward")
     args = parser.parse_args()
     try:
         plan = read(args.plan)
         if args.freeze:
+            if args.require_claim_traces:
+                raise ValueError("use --require-claim-traces with --report")
             print("Scope only:", freeze(plan), len(plan["events"]))
             return 0
         if not args.revision or not args.plan_key:
             raise ValueError("provide --plan-key and --revision")
-        errors = audit(plan, read(args.report), args.plan_key, args.revision, args.report.parent)
+        errors = audit(plan, read(args.report), args.plan_key, args.revision, args.report.parent,
+                       require_claim_traces=args.require_claim_traces)
         print(json.dumps({"events": len(plan["events"]), "issues": errors}, ensure_ascii=False))
         return int(bool(errors))
     except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:

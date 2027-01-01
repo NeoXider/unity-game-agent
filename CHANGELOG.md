@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.110] - 2027-01-01
+
+- Pin the reviewed motion plan and reward inventory before final acceptance. Check motion and runtime claim traces against the tested APK.
+- Reject reused decoded reveal samples across distinct reward routes, including clips repackaged under another name.
+
 ## [3.19.109] - 2027-01-01
 
 - Check approved pixel ranges between reward icons and their amounts on the specified viewport. Bind measurements to the exact captured frame.

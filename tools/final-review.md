@@ -338,6 +338,36 @@ before the Unity verdict and again on the final device version. Include a distin
 record for every actor and board interaction in scope. Layout checks alone do not
 establish movement quality. Keep missing or inferior events open.
 
+For new deliveries with movement or reward effects, freeze their motion key and
+the approved reward inventory in the final plan. Record the route IDs and chest
+or prize type from the specification and actual claim handlers before collecting
+clips. A release check for a level chest and a daily task chest can use this scope.
+
+```json
+{
+  "motion": {
+    "key": "<key from motion-parity.py --freeze>",
+    "reward_routes": {"level.chest": "chest", "daily.tasks": "chest"}
+  }
+}
+```
+
+Pass `--motion-plan motion-plan.json --require-motion` when freezing the final
+plan, alongside any required UI and project preflight arguments. The approved
+inventory must match the typed routes in the motion plan. Provide an empty map
+for a scoped movement review with no reward routes. Keep earlier plan keys and
+record any additional approved scope as a new plan.
+
+During final verification add `--require-motion`. The run manifest carries
+`"motion":{"plan":"motion-plan.json","report":"android-motion.json"}`.
+The independent motion report identifies its reviewed revision, `target` as
+`android`, and the tested `apk_sha256`. Keep the actual capture and reference
+clips alongside it. The tool rechecks the frozen inventory, scope, revision,
+tested APK and [runtime claims](motion-parity.md#runtime-claim-evidence).
+Reuse the earlier GameView report for the Unity
+decision. The final gate uses evidence from its authorized Android test. It
+decodes the clips after the other offline checks pass and before device queries.
+
 ## Rewarded video boundaries in Play Mode
 
 For capped inventory or daily rewards, check the [lifecycle traces](rewarded-boundaries.md)

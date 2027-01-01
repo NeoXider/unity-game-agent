@@ -12,6 +12,7 @@ import zlib
 
 
 prevention = runpy.run_path(str(Path(__file__).with_name("prevention.py")))
+motion = runpy.run_path(str(Path(__file__).with_name("motion-parity.py")))
 ui = runpy.run_path(str(Path(__file__).with_name("ui-review.py")))
 apk = runpy.run_path(str(Path(__file__).with_name("apk-check.py")))
 playmode = runpy.run_path(str(Path(__file__).with_name("playmode-scope.py")))
@@ -36,6 +37,15 @@ def freeze(plan):
         raise ValueError("expected ui plan key:count")
     if "playmode_cases" in plan:
         playmode["inventory"](plan["playmode_cases"])
+    if "motion" in plan:
+        scope = plan["motion"]
+        if (not isinstance(scope, dict) or set(scope) != {"key", "reward_routes"}
+                or not re.fullmatch(r"[0-9a-f]{64}", required(scope, "key"))):
+            raise ValueError("freeze the motion key and approved reward routes")
+        routes = scope["reward_routes"]
+        if (not isinstance(routes, dict) or any(not name.strip() or name.strip() != name
+                or kind not in ("chest", "prize") for name, kind in routes.items())):
+            raise ValueError("map the approved reward route IDs to chest or prize")
     devices = plan["android_profiles"]
     if (not isinstance(devices, list) or not devices
             or not all(isinstance(d, str) and d.strip() for d in devices) or len(set(devices)) != len(devices)):
@@ -240,6 +250,34 @@ def verify_ui_scope(plan, review):
         raise ValueError("UI plan changed")
 
 
+def verify_motion_scope(scope, plan):
+    if motion["freeze"](plan) != scope["key"]:
+        raise ValueError("motion plan changed")
+    routes = {name: route["kind"] for name, route in plan.get("reward_routes", {}).items()}
+    expected = scope["reward_routes"]
+    if routes != expected:
+        missing = sorted(expected.keys() - routes.keys())
+        extra = sorted(routes.keys() - expected.keys())
+        changed = sorted(name for name in routes.keys() & expected.keys() if routes[name] != expected[name])
+        raise ValueError(f"motion reward routes differ from the approved scope: missing={missing}, "
+                         f"extra={extra}, changed kinds={changed}")
+    if not routes and any("chest_route" in event for event in plan["events"]):
+        raise ValueError("declare all chest claims in the approved reward routes")
+
+
+def motion_evidence(scope, run, base, digest):
+    entry = run.get("motion")
+    if not isinstance(entry, dict) or set(entry) != {"plan", "report"}:
+        raise ValueError("missing motion evidence for the frozen scope")
+    plan = motion["read"](base / required(entry, "plan"))
+    verify_motion_scope(scope, plan)
+    report_path = base / required(entry, "report")
+    report = motion["read"](report_path)
+    if report.get("target") != "android" or report.get("apk_sha256") != digest:
+        raise ValueError("require motion evidence for the tested Android APK")
+    return plan, report, report_path.parent
+
+
 def verify_size_receipt(receipt, actual_bytes, budget):
     target, ceiling = apk["SIZE_BUDGETS"][budget]
     required = actual_bytes > target
@@ -272,6 +310,7 @@ def verify(args, plan, key, expected):
         raise ValueError("missing, unsigned or mismatched apk-check receipt")
     if budget := plan.get("size_budget") or args.size_budget:
         verify_size_receipt(receipt, package_info["bytes"], budget)
+    motion_files = motion_evidence(plan["motion"], run, base, digest) if "motion" in plan else None
 
     path = base / required(run, "review")
     review = load(path)
@@ -319,10 +358,16 @@ def verify(args, plan, key, expected):
     for row in rows:
         if row["issues"]:
             issues.append(f"{row['state']} {row['profile']}: " + " | ".join(row["issues"]))
-    try:
-        installed(args.adb, args.serial, plan["package"], digest)
-    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
-        issues.append(f"android-install: {exc}")
+    if motion_files is not None and not issues:
+        event_plan, event_report, event_base = motion_files
+        motion_issues = motion["audit"](event_plan, event_report, plan["motion"]["key"], revision, event_base,
+                                        require_claim_traces=True)
+        issues.extend(f"motion {name}: {issue}" for name, issue in motion_issues.items())
+    if not issues or motion_files is None:
+        try:
+            installed(args.adb, args.serial, plan["package"], digest)
+        except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+            issues.append(f"android-install: {exc}")
     if issues:
         for issue in issues:
             print(issue)
@@ -353,6 +398,8 @@ def main(argv=None):
     parser.add_argument("--require-prevention", action="store_true",
                         help="require a frozen regression mapping and strict UI evidence on known returns")
     parser.add_argument("--ui-plan", type=Path, help="cross-check the paired UI scope during --freeze")
+    parser.add_argument("--motion-plan", type=Path, help="cross-check the approved motion and rewards during --freeze")
+    parser.add_argument("--require-motion", action="store_true", help="require a frozen motion scope and APK evidence")
     parser.add_argument("--overlay-guards", type=Path, help="supplemental guards used during GameView QA")
     parser.add_argument("--overlay-sha256", help="guard SHA-256 recorded before QA")
     args = parser.parse_args(argv)
@@ -361,6 +408,8 @@ def main(argv=None):
         key, expected = freeze(plan)
         if args.require_prevention and not (plan.get("prevention") and plan.get("require_interactions")):
             raise ValueError("freeze prevention and require_interactions on returned work")
+        if args.require_motion and "motion" not in plan:
+            raise ValueError("this delivery requires a frozen motion scope")
         if args.freeze and plan.get("require_interactions") and not args.ui_plan:
             raise ValueError("provide --ui-plan to preflight the interaction scope")
         if args.size_budget and plan.get("size_budget") not in (None, args.size_budget):
@@ -377,6 +426,12 @@ def main(argv=None):
                 raise ValueError("supplemental overlays require a verification run")
             if args.ui_plan:
                 verify_ui_scope(plan, load(args.ui_plan))
+            if "motion" in plan:
+                if not args.motion_plan:
+                    raise ValueError("provide --motion-plan to preflight the reward and movement scope")
+                verify_motion_scope(plan["motion"], motion["read"](args.motion_plan))
+            elif args.motion_plan:
+                raise ValueError("pin the motion scope inside the final plan before freezing")
             if args.repo:
                 verify_project(args.repo, args.expect_revision or "HEAD", plan["package"],
                                origin_branch=args.origin_branch)
@@ -386,6 +441,8 @@ def main(argv=None):
             return 0
         if args.ui_plan:
             raise ValueError("--ui-plan is only for --freeze, verification uses the run's review")
+        if args.motion_plan:
+            raise ValueError("--motion-plan is only for --freeze, verification uses the run's motion evidence")
         if key != args.plan_key:
             raise ValueError("final plan changed")
         if not all((args.run, args.repo, args.apk, args.serial)):
