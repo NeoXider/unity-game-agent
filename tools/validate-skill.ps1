@@ -133,6 +133,8 @@ $requiredScripts = @(
     "tools/unity-source.py",
     "tools/git-handoff-check.py",
     "tools/test-git-handoff-check.py",
+    "tools/gdd-config-audit.py",
+    "tools/test-gdd-config-audit.py",
     "tools/rewarded-boundaries.py",
     "tools/rewarded-boundaries.md",
     "tools/test-rewarded-boundaries.py",

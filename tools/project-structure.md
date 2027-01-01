@@ -41,6 +41,21 @@ Keep existing workstation TZ paths as aliases to the approved version in the gam
 Check the alias resolves to the same content. Report any divergence before overwriting either
 version. Keep repository links portable. Until GDD work and specification approval are complete,
 track the actual stage and leave the future TZ pending. Never invent approval or placeholders.
+
+Before using embedded config values in a TZ, record the asset revision, the
+key used by the active code path and its trigger. Keep unassigned arrays and
+inactive placements in GDD coverage. For a tracked Unity config asset, use
+`gdd-config-audit.py` with the optional PyYAML reader to inspect selected
+keys, nested JSON shapes and literal C# references at an exact commit.
+
+```powershell
+python -B tools/gdd-config-audit.py --repo $game --revision $sha --asset Assets/Resources/RemoteConfigSettings.asset --source-root Assets/Scripts levels level_models
+```
+
+Follow the reference to the loader and distinguish embedded defaults from
+the behavior observed in the original runtime. Early asset preparation can
+continue with the existing GDD and coverage record.
+
 Apply the full check at [final game acceptance](final-review.md). Ordinary non-Git work,
 narrow fixes and UI-only reviews do not require Git initialization or moving an existing root.
 

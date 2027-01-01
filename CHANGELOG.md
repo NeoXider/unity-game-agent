@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.119] - 2027-01-01
+
+- Audit embedded Unity config shapes and literal C# references before using balance or placement data in a game specification.
+
 ## [3.19.118] - 2027-01-01
 
 - Check the Unity trees and required game documents in customer Git snapshots without checking out a second Unity project.
