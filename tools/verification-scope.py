@@ -1,6 +1,7 @@
 """Plan one bounded Unity verification lane. Read only. No Unity launch or QA verdict."""
 import argparse
 from collections import Counter
+from datetime import datetime, timezone
 import math
 import os
 import xml.etree.ElementTree as ET
@@ -10,6 +11,7 @@ from pathlib import Path
 import re
 import runpy
 import sys
+from uuid import uuid4
 
 scope = runpy.run_path(str(Path(__file__).with_name("playmode-scope.py")))
 history = runpy.run_path(str(Path(__file__).with_name("verified_history.py")))
@@ -131,8 +133,7 @@ def estimate(history, lane, pending):
                 slowest=sorted(costs, key=costs.get, reverse=True)[:3])
 
 
-def gameview_results(raw, key, catalog, outcome):
-    report = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique)
+def gameview_results(report, key, catalog, outcome):
     if report["scope_key"] != key:
         raise ValueError("wrong GameView report scope")
     verified_routes = report["verified_routes"]
@@ -152,15 +153,39 @@ def gameview_results(raw, key, catalog, outcome):
     return passed, failed, start, end
 
 
+def require_gameview_dispatch(record, manifest, start):
+    dispatch_id = record.get("dispatch_id")
+    checked = history["attempt_time"](record.get("checked_at_utc"))
+    if (not isinstance(dispatch_id, str) or not history["GAMEVIEW_DISPATCH"].fullmatch(dispatch_id)
+            or manifest.get("dispatch_id") != dispatch_id or checked is None
+            or start is None or start < checked):
+        raise ValueError("GameView attempt does not match the checked dispatch and its time")
+    return dispatch_id
+
+
+def dispatch_digest(report):
+    fields = {name: value for name, value in report.items() if name != "dispatch_sha256"}
+    return hashlib.sha256(json.dumps(fields, sort_keys=True).encode("utf-8")).hexdigest()
+
+
 def completed(files, key, lane, catalog, *, archived=(), plan=None):
     done = set()
     attempts = []
+    dispatches = {}
     for path in files:
         receipt = read(path)
         raw = receipt_data(path, key, plan=plan, receipt=receipt)
         outcome = receipt.get("outcome", "passed")
         if lane == "gameview":
-            passed, failed, start, end = gameview_results(raw, key, catalog, outcome)
+            manifest = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique)
+            passed, failed, start, end = gameview_results(manifest, key, catalog, outcome)
+            if path in archived:
+                dispatch_id = require_gameview_dispatch(receipt, manifest, start)
+                if dispatches.setdefault(dispatch_id, receipt["sha256"]) != receipt["sha256"]:
+                    raise ValueError("conflicting GameView archives for one dispatch")
+                attempted = names(receipt["attempted_routes"])
+                if receipt["cases"] != len(passed | failed) or not (passed | failed) <= attempted <= catalog:
+                    raise ValueError(f"invalid archived GameView receipt {path}: routes differ from the dispatch")
             attempts.extend(((True, passed, start), (False, failed, end)))
         else:
             if outcome != "passed":
@@ -169,10 +194,44 @@ def completed(files, key, lane, catalog, *, archived=(), plan=None):
             root = ET.fromstring(raw)
             require_platform(root, lane)
             require_suite_success(root, strict=path in archived, lane=lane)
-        if not passed <= catalog:
-            raise ValueError("receipt contains checks outside the inventory")
+            if not passed <= catalog:
+                raise ValueError("receipt contains checks outside the inventory")
         done.update(passed)
     return done, history["unresolved"](attempts)
+
+
+def archive_gameview(source, dispatch, plan, catalog, destination):
+    key = identity(plan, catalog)
+    if plan["lane"] != "gameview":
+        raise ValueError("GameView archives require a GameView plan")
+    scope_fields = dict(scope_key=key, revision=plan["revision"], role=plan["role"], lane=plan["lane"])
+    if (dispatch.get("status") != "ready" or dispatch.get("queue_checked") is not True
+            or any(dispatch.get(k) != value for k, value in scope_fields.items())
+            or dispatch.get("dispatch_sha256") != dispatch_digest(dispatch)):
+        raise ValueError("use the checked GameView dispatch report for this attempt")
+    groups = dispatch["routes"]
+    if not isinstance(groups, dict):
+        raise ValueError("invalid dispatched GameView route groups")
+    attempted = names([f"{profile}/{route}" for profile, group in groups.items() for route in names(group)])
+    known = set(catalog)
+    if not attempted <= known or ("select" in plan and not attempted <= set(plan["select"])):
+        raise ValueError("dispatched GameView routes differ from the original plan")
+
+    source = source.resolve(strict=True)
+    before = source.stat()
+    raw = source.read_bytes()
+    manifest = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique)
+    outcome = "diagnostic" if manifest.get("failed_routes") else "passed"
+    passed, failed, start, _ = gameview_results(manifest, key, known, outcome)
+    require_gameview_dispatch(dispatch, manifest, start)
+    reviewed = passed | failed
+    if not reviewed <= attempted:
+        raise ValueError("reviewed GameView routes are outside the checked dispatch")
+    after = source.stat()
+    if before.st_mtime_ns != after.st_mtime_ns or not os.path.samestat(before, after) or raw != source.read_bytes():
+        raise ValueError("GameView manifest changed during archiving")
+    saved = history["save_gameview"](destination, scope_fields, dispatch, raw, outcome, reviewed, attempted)
+    return dict(saved, pending_routes=sorted(attempted - passed))
 
 
 def archive_playmode(xml, selection, destination):
@@ -358,12 +417,12 @@ def prepare(plan, catalog, receipts=(), queue=None, *, retry=None, timings=None,
     first = names(plan["first"]) if "first" in plan else set()
     if first and ("full" in plan or not first < set(chosen)):
         raise ValueError("first must be a strict subset of the focused selection")
-    if histories and (lane != "playmode" or not history_plan):
-        raise ValueError("automatic receipt archives require a Play Mode plan path")
+    if histories and (lane not in ("playmode", "gameview") or not history_plan):
+        raise ValueError("automatic receipt archives require a Play Mode or GameView plan path")
     automatic, invalidated = [], set()
     if archive_xml is not None and (queue is None or lane != "playmode"):
         raise ValueError("archive requires the exact Play Mode queue")
-    if history_plan and lane == "playmode":
+    if history_plan and lane in ("playmode", "gameview"):
         automatic, invalidated = history["resolve"](history_plan, plan, key, roots=histories)
         if not invalidated <= known:
             raise ValueError("diagnostic archive references unknown cases")
@@ -484,12 +543,15 @@ def main():
     parser.add_argument("plan", type=Path)
     parser.add_argument("inventory", type=Path, help="complete JSON list, *_cases inventory or verified baseline XML")
     parser.add_argument("--prior", type=Path, action="append", default=[], help="same-context evidence receipt")
-    parser.add_argument("--history", type=Path, action="append", default=[], help="additional Play Mode archive root")
+    parser.add_argument("--history", type=Path, action="append", default=[], help="additional QA archive root")
     parser.add_argument("--check-queue", type=Path, help="JSON list of resolved names from the adapter before execution")
     parser.add_argument("--gameview-pid", type=int, help="verify the live interactive Editor from this Unity root")
     parser.add_argument("--retry", type=Path, help="same-context receipt for a mixed focused NUnit XML")
-    parser.add_argument("--archive-xml", type=Path, help="copy the settled Play Mode result before a retry")
-    parser.add_argument("--archive-dir", type=Path, help="independent evidence directory for --archive-xml")
+    archives = parser.add_mutually_exclusive_group()
+    archives.add_argument("--archive-xml", type=Path, help="copy the settled Play Mode result before a retry")
+    archives.add_argument("--archive-gameview", type=Path, help="archive the reviewed GameView outcomes")
+    parser.add_argument("--dispatch-report", type=Path, help="saved result of the original GameView --check-queue")
+    parser.add_argument("--archive-dir", type=Path, help="independent archive root for QA outcomes")
     parser.add_argument("--ship-proof", type=Path, help="Play Mode receipt covering the planned release-default tests")
     parser.add_argument("--timings", type=Path, help="qa-timing.py JSON for estimates only, never coverage")
     args = parser.parse_args()
@@ -503,6 +565,17 @@ def main():
             catalog = read(args.inventory)
             if isinstance(catalog, dict):
                 catalog = catalog[plan["lane"] + "_cases"]
+        if args.archive_gameview:
+            if (not args.archive_dir or not args.dispatch_report
+                    or any((args.check_queue, args.gameview_pid, args.retry, args.ship_proof,
+                            args.timings, args.prior, args.history))):
+                parser.error("archive GameView with --dispatch-report and --archive-dir instead of resolving a queue")
+            saved = archive_gameview(args.archive_gameview, read(args.dispatch_report), plan, catalog,
+                                     args.archive_dir)
+            print(json.dumps(saved, sort_keys=True))
+            return 1 if saved["pending_routes"] else 0
+        if args.dispatch_report:
+            parser.error("--dispatch-report requires --archive-gameview")
         queue = read(args.check_queue) if args.check_queue else None
         if args.check_queue and queue is None:
             raise ValueError("empty resolved queue")
@@ -510,6 +583,11 @@ def main():
                          ship_proof=args.ship_proof, history_plan=args.plan, histories=args.history,
                          archive_xml=args.archive_xml)
         check_live_queue(result, queue, args.gameview_pid)
+        if result["lane"] == "gameview" and result["status"] == "ready" and queue is not None:
+            result["queue_checked"] = True
+            result["dispatch_id"] = uuid4().hex
+            result["checked_at_utc"] = datetime.now(timezone.utc).isoformat()
+            result["dispatch_sha256"] = dispatch_digest(result)
         if args.archive_xml or args.archive_dir:
             if not args.archive_xml or not args.archive_dir or not args.check_queue:
                 parser.error("archive with the exact --check-queue, --archive-xml and --archive-dir")

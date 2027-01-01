@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.107] - 2027-01-01
+
+- Archive reviewed GameView outcomes against the original checked dispatch. Automatically recover covered, failed and unfinished routes in the same scope after an interruption.
+
 ## [3.19.106] - 2027-01-01
 
 - Reopen individual GameView profile and route checks on reviewed failures in the same scope. Use the actual attempt times so older or overlapping passes cannot clear the failure.

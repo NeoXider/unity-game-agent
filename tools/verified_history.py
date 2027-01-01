@@ -1,4 +1,4 @@
-"""Discover archived Play Mode receipts under one already computed verification key."""
+"""Discover stable QA archives under an exact Unity verification key."""
 from collections import Counter
 from datetime import datetime
 import hashlib
@@ -6,10 +6,12 @@ import json
 from pathlib import Path
 import re
 import stat
+import tempfile
 import xml.etree.ElementTree as ET
 
 
 _DIGEST = re.compile("[a-f0-9]{64}")
+GAMEVIEW_DISPATCH = re.compile("[a-f0-9]{32}")
 
 
 def _linked(info):
@@ -79,16 +81,23 @@ def unresolved(attempts):
             if end is None or name not in latest_pass or latest_pass[name] <= end}
 
 
-def _attempt(path, expected):
-    digest = path.parent.name
+def _archive_payload(path, expected):
     record = json.loads(_read(path).decode("utf-8-sig"), object_pairs_hook=_unique)
+    archive_key = "dispatch_id" if expected["lane"] == "gameview" else "sha256"
     if (not isinstance(record, dict) or any(record.get(k) != v for k, v in expected.items())
-            or record.get("sha256") != digest or record.get("outcome") not in ("passed", "diagnostic")
+            or record.get(archive_key) != path.parent.name
+            or not isinstance(record.get("sha256"), str) or not _DIGEST.fullmatch(record["sha256"])
+            or record.get("outcome") not in ("passed", "diagnostic")
             or type(record.get("cases")) is not int or record["cases"] < 1):
         raise ValueError("inconsistent receipt identity, outcome or count")
     raw = _read(path.parent / expected["evidence"])
-    if hashlib.sha256(raw).hexdigest() != digest:
+    if hashlib.sha256(raw).hexdigest() != record["sha256"]:
         raise ValueError("evidence digest changed")
+    return record, raw
+
+
+def _attempt(path, expected):
+    record, raw = _archive_payload(path, expected)
     root = ET.fromstring(raw)
     cases = root.findall(".//test-case")
     results = {case.get("fullname"): case.get("result") for case in cases}
@@ -115,21 +124,25 @@ def _attempt(path, expected):
 
 
 def resolve(plan_path, plan, key, roots=()):
-    """Return candidate receipts and names to remove after completed() merges prior evidence."""
-    if plan.get("lane") != "playmode":
+    """Return stable receipts for this scope and invalidated Play Mode cases."""
+    lane = plan.get("lane")
+    if lane not in ("playmode", "gameview"):
         return [], set()
     if (not _DIGEST.fullmatch(key) or plan.get("role") not in ("author", "independent")
             or not re.fullmatch("[a-f0-9]{40}", plan["revision"])):
-        raise ValueError("invalid archived Play Mode scope")
-    expected = dict(scope_key=key, revision=plan["revision"], role=plan["role"], lane="playmode",
-                    evidence=f"PlayMode-{plan['revision']}.xml")
+        raise ValueError("invalid QA archive scope")
+    gameview = lane == "gameview"
+    label, extension = ("GameView", "json") if gameview else ("Play Mode", "xml")
+    expected = dict(scope_key=key, revision=plan["revision"], role=plan["role"], lane=lane,
+                    evidence=f"{label.replace(' ', '')}-{plan['revision']}.{extension}")
     base = Path(plan_path).absolute().parent
     locations = [base / "archives", base.parent / "archives", *(Path(root).absolute() for root in roots)]
     folders = {folder for root in dict.fromkeys(locations) for folder in _folders(root, key)}
     receipts, attempts = [], []
+    archive_name = GAMEVIEW_DISPATCH if gameview else _DIGEST
     for folder in sorted(folders):
         for directory in sorted(folder.iterdir()):
-            if not _DIGEST.fullmatch(directory.name):
+            if not archive_name.fullmatch(directory.name):
                 if stat.S_ISREG(directory.lstat().st_mode):
                     continue
                 raise ValueError(f"unexpected archive entry in this scope: {directory}")
@@ -137,12 +150,48 @@ def resolve(plan_path, plan, key, roots=()):
             try:
                 if not _directory(directory):
                     raise ValueError("missing digest directory")
-                attempt = _attempt(path, expected)
+                if gameview:
+                    _archive_payload(path, expected)
+                    receipts.append(path)
+                else:
+                    attempt = _attempt(path, expected)
+                    attempts.append(attempt)
+                    if attempt[0]:
+                        receipts.append(path)
             except (OSError, ValueError, LookupError, ET.ParseError) as exc:
-                raise ValueError(f"invalid archived Play Mode receipt {path}: {exc}") from exc
-            attempts.append(attempt)
-            if attempt[0]:
-                receipts.append(path)
+                raise ValueError(f"invalid archived {label} receipt {path}: {exc}") from exc
     # File times cannot prove order. A successful attempt must start strictly
     # after every conflicting run ended, even across different groups.
     return receipts, unresolved(attempts)
+
+
+def save_gameview(destination, scope, dispatch, raw, outcome, reviewed_routes, attempted_routes):
+    """Publish the manifest and receipt together after validation by the planner."""
+    digest = hashlib.sha256(raw).hexdigest()
+    filename = f"GameView-{scope['revision']}.json"
+    expected = dict(scope, evidence=filename)
+    record = dict(expected, sha256=digest, outcome=outcome, cases=len(reviewed_routes),
+                  dispatch_id=dispatch["dispatch_id"], checked_at_utc=dispatch["checked_at_utc"],
+                  attempted_routes=sorted(attempted_routes))
+    root = destination.resolve()
+    scope_folder = root / scope["scope_key"]
+    scope_folder.mkdir(parents=True, exist_ok=True)
+    if not _directory(scope_folder):
+        raise ValueError("missing archive scope directory")
+    directory = scope_folder / record["dispatch_id"]
+    if not _directory(directory):
+        with tempfile.TemporaryDirectory(prefix="gameview-", dir=root) as temp:
+            staging = Path(temp) / "archive"
+            staging.mkdir()
+            (staging / filename).write_bytes(raw)
+            (staging / "receipt.json").write_text(json.dumps(record, sort_keys=True), encoding="utf-8")
+            try:
+                staging.rename(directory)
+            except OSError:
+                if not _directory(directory):
+                    raise
+    receipt = directory / "receipt.json"
+    saved, archived = _archive_payload(receipt, expected)
+    if saved != record or archived != raw:
+        raise ValueError("GameView archive collision, retain existing evidence")
+    return dict(receipt=str(receipt), **record)

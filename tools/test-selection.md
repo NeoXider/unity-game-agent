@@ -461,16 +461,29 @@ document why the proof is invalid and exclude it from the reuse set.
 
 ### Reviewed GameView outcomes
 
+At dispatch save the successful JSON output of `--check-queue`. Use the live
+Editor check required for your assigned run. A planning preview can help select
+routes. Use one checked dispatch for each run and record its `dispatch_id` in
+the batch start record when launching it. The ID changes even if the exact same
+queue is dispatched again.
+
+```powershell
+python -B "$tools/verification-scope.py" plan.json inventory.json --check-queue resolved.json --gameview-pid $editorPid | Set-Content -Encoding utf8 dispatch.json
+if ($LASTEXITCODE) { throw "Check the planned GameView queue and Editor" }
+```
+
 For each reviewed attempt keep one small manifest with the original `scope_key`,
-the actual start and end times from the runner's batch records and the exact
-profile/route identifiers. Include only outcomes corroborated by the reviewed
-frames, assertions and input or motion traces for the same revision and role.
-Leave interrupted routes without a verified outcome unlisted. Preserve the
-original evidence alongside the manifest.
+the recorded `dispatch_id`, the actual start and end of the run and exact
+profile/route identifiers. A terminated run without a batch end record can use
+the same run's terminal timestamp from the runner. Keep that record with the
+evidence. Include only outcomes corroborated by the frames, assertions and
+input or motion traces for the same revision and role. Leave interrupted routes
+without a verified outcome unlisted.
 
 ```json
 {
   "scope_key": "<key from the original profile/route plan>",
+  "dispatch_id": "<ID the runner recorded when launching the checked queue>",
   "started_utc": "2026-12-31T12:00:00Z",
   "ended_utc": "2026-12-31T12:05:00Z",
   "verified_routes": ["gameview-phone/battle-ticket-count"],
@@ -478,16 +491,29 @@ original evidence alongside the manifest.
 }
 ```
 
-Use the regular receipt wrapper with the manifest's filename and SHA-256. Set
-`outcome` to `diagnostic` for a manifest listing failed routes. A manifest with
-only verified routes uses `passed`. Pass every relevant same-scope receipt in
-the plan and again in the dispatch check. For example, in PowerShell:
+Save the outcomes after review, including the verified subset of an interrupted
+run. The archiver checks identity, timing and routes against the saved dispatch.
+It publishes one immutable manifest and receipt per dispatch. Use it with the
+Editor closed if the run has already ended.
+If the main and cutout batches share one dispatch, combine their reviewed
+outcomes into a single manifest covering the actual interval for that dispatch.
+For separate checkpoints check each batch's exact selection against the same
+full inventory and save a separate dispatch before launching it.
 
 ```powershell
-python -B "$tools/verification-scope.py" plan.json inventory.json --prior full-pass.json --prior tablet-failure.json
+python -B "$tools/verification-scope.py" plan.json inventory.json --archive-gameview review.json --dispatch-report dispatch.json --archive-dir archives
+if ($LASTEXITCODE -gt 1) { throw "Check the dispatch and reviewed outcomes" }
 ```
 
-The result lists all outstanding failures in `unresolved_routes` and the selected
+An archive exit of 0 covers the original dispatch. Exit 1 saves the manifest
+with `pending_routes` for the failed or unfinished checks in that dispatch.
+The next plan looks for `archives` beside the plan file and one level above.
+For another approved location pass `--history <directory>` on planning and
+dispatch. Existing receipts from elsewhere still work through `--prior`.
+The archive holds the manifest and receipt. Keep the referenced frames and
+traces with the original evidence.
+
+Planning lists outstanding failures in `unresolved_routes` and the selected
 ones in `reopened`. It retains coverage for the unaffected profiles. Read
 `nothing-to-launch` as an empty current selection and carry any remaining
 `unresolved_routes` into the handoff and release gate. A valid passing recheck

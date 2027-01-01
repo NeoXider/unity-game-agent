@@ -1,6 +1,7 @@
 """Selection tests exercise only the offline planner. No editor or Unity process."""
 import hashlib
 import json
+from datetime import datetime, timedelta
 from pathlib import Path
 import runpy
 import subprocess
@@ -392,6 +393,99 @@ class VerificationPlan(unittest.TestCase):
         resumed = prepare(plan, inventory, [mixed], queue=[route])
         self.assertEqual(resumed["reopened"], [route])
         self.assertEqual(resumed["covered"], [phone])
+
+    def test_gameview_archive_resumes_only_incomplete_or_failed_routes(self):
+        phone = "gameview-phone/chest"
+        tablet = "gameview-tablet/chest"
+        cutout = "gameview-cutout/chest"
+        inventory = [phone, tablet, cutout, "gameview-phone/settings"]
+        plan = dict(self.plan, lane="gameview", select={phone: "reward motion", tablet: "scale",
+                                                        cutout: "safe area"})
+        planfile = self.root / "plan.json"
+        catalog = self.root / "inventory.json"
+        queue = self.root / "queue.json"
+        dispatch = self.root / "dispatch.json"
+        manifest = self.root / "review.json"
+        for path, data in ((planfile, plan), (catalog, inventory), (queue, [phone, tablet, cutout])):
+            path.write_text(json.dumps(data), encoding="utf-8")
+        command = [sys.executable, "-B", str(SCRIPT), str(planfile), str(catalog)]
+
+        def cli(*args):
+            return subprocess.run(command + list(map(str, args)), text=True, capture_output=True)
+
+        def save_review(passed, failed, check, start):
+            end = start + timedelta(seconds=1)
+            manifest.write_text(json.dumps(dict(scope_key=key, dispatch_id=check["dispatch_id"],
+                                                verified_routes=passed, failed_routes=failed,
+                                                started_utc=start.isoformat(), ended_utc=end.isoformat())),
+                                encoding="utf-8")
+            return end
+
+        before = cli("--check-queue", queue)
+        self.assertEqual(before.returncode, 0, before.stderr)
+        dispatch.write_text(before.stdout, encoding="utf-8")
+        check = json.loads(before.stdout)
+        key = check["scope_key"]
+        start = datetime.fromisoformat(check["checked_at_utc"]) + timedelta(seconds=1)
+        end = save_review([phone], [tablet], check, start)
+        args = ("--archive-gameview", manifest, "--dispatch-report", dispatch,
+                "--archive-dir", self.root / "archives")
+        preview = cli()
+        dispatch.write_text(preview.stdout, encoding="utf-8")
+        self.assertIn("checked GameView dispatch", cli(*args).stderr)
+        altered = dict(check, routes={"gameview-phone": ["chest"]})
+        dispatch.write_text(json.dumps(altered), encoding="utf-8")
+        self.assertIn("checked GameView dispatch", cli(*args).stderr)
+        dispatch.write_text(before.stdout, encoding="utf-8")
+        save_review([inventory[-1]], [], check, start)
+        self.assertIn("outside the checked dispatch", cli(*args).stderr)
+        another_check = json.loads(cli("--check-queue", queue).stdout)
+        other_start = datetime.fromisoformat(another_check["checked_at_utc"]) + timedelta(seconds=1)
+        save_review([phone], [], another_check, other_start)
+        self.assertIn("does not match the checked dispatch", cli(*args).stderr)
+        save_review([phone], [], check, start - timedelta(seconds=2))
+        self.assertIn("does not match the checked dispatch", cli(*args).stderr)
+        save_review([phone], [], check, start)
+        without_end = json.loads(manifest.read_text(encoding="utf-8"))
+        del without_end["ended_utc"]
+        manifest.write_text(json.dumps(without_end), encoding="utf-8")
+        self.assertIn("does not match the checked dispatch", cli(*args).stderr)
+        self.assertFalse((self.root / "archives").exists())
+        save_review([phone], [tablet], check, start)
+        saved = cli(*args)
+        self.assertEqual(saved.returncode, 1, saved.stderr)
+        first = json.loads(saved.stdout)
+        self.assertEqual(first["pending_routes"], [cutout, tablet])
+        self.assertEqual(cli(*args).stdout, saved.stdout)
+        self.assertTrue(Path(first["receipt"]).is_file())
+        save_review([phone, tablet], [], check, start)
+        self.assertIn("archive collision", cli(*args).stderr)
+        manifest.unlink()
+        resumed = cli()
+        self.assertEqual(resumed.returncode, 0, resumed.stderr)
+        result = json.loads(resumed.stdout)
+        self.assertEqual(result["covered"], [phone])
+        self.assertEqual(result["reopened"], [tablet])
+        self.assertEqual(result["routes"], {"gameview-tablet": ["chest"], "gameview-cutout": ["chest"]})
+
+        isolated = cli("--check-queue", queue)
+        self.assertEqual(isolated.returncode, 2)
+        self.assertIn("extra", isolated.stderr)
+        queue.write_text(json.dumps([tablet, cutout]), encoding="utf-8")
+        later = cli("--check-queue", queue)
+        self.assertEqual(later.returncode, 0, later.stderr)
+        dispatch.write_text(later.stdout, encoding="utf-8")
+        retry = json.loads(later.stdout)
+        retry_start = max(datetime.fromisoformat(retry["checked_at_utc"]), end) + timedelta(seconds=1)
+        save_review([tablet, cutout], [], retry, retry_start)
+        self.assertEqual(cli(*args).returncode, 0)
+        self.assertEqual(json.loads(cli().stdout)["status"], "nothing-to-launch")
+
+        saved_manifest = Path(first["receipt"]).with_name(first["evidence"])
+        saved_manifest.write_text("{}", encoding="utf-8")
+        damaged = cli()
+        self.assertEqual(damaged.returncode, 2)
+        self.assertIn("invalid archived GameView receipt", damaged.stderr)
 
     def test_scoped_pilot_precedes_broad_work_and_keeps_scope(self):
         plan = dict(self.plan, first=self.tests[:1])

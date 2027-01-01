@@ -12,9 +12,9 @@ a defect, a gap in the evidence and a design choice.
 
 Collect one complete [QA summary](final-review.md#comparing-repeated-qa-cycles-in-logicatlas)
 per source card in an authorized runner session or use local history files.
-For a return in the current GameView scope, supply both outcomes to the
-[verification planner](test-selection.md#reviewed-gameview-outcomes) and rerun the
-failing profile and its affected neighbors.
+For a return in the current GameView scope, archive the reviewed outcomes from
+each attempt with the [verification planner](test-selection.md#reviewed-gameview-outcomes)
+and rerun the failing profile and its affected neighbors.
 Use UTF-8 output, for example in PowerShell 7.
 
 ```powershell
