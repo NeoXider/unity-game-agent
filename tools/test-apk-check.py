@@ -42,6 +42,17 @@ class ArtifactTests(unittest.TestCase):
         with patch.object(apk, "run", side_effect=[(0, ""), (0, BADGING), (1, UNSIGNED)]):
             apk.check(self.args, self.info)
 
+    def test_only_standalone_apk_files_are_accepted(self):
+        for suffix in (".aab", ".aab.zip"):
+            with self.subTest(suffix=suffix), self.assertRaisesRegex(ValueError, "standalone .apk"):
+                apk.archive(self.file.with_suffix(suffix))
+        for bundle_entry in ("BundleConfig.pb", "base/manifest/AndroidManifest.xml"):
+            renamed_bundle = self.file.with_name("renamed.apk")
+            with zipfile.ZipFile(renamed_bundle, "w") as package:
+                package.writestr(bundle_entry, b"bundle-metadata")
+            with self.subTest(bundle_entry=bundle_entry), self.assertRaisesRegex(ValueError, "App Bundles"):
+                apk.archive(renamed_bundle)
+
     def test_handoff_manifest_and_boot_flags(self):
         tree = "  E: manifest (line=2)\n      E: application (line=40)\n"
 

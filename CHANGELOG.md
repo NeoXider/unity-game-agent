@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.103] - 2027-01-01
+
+- Configure new games with pinned UniTask, the intended startup scene and Unity's stock splash disabled.
+- Publish one current APK per game and retire superseded binaries after verifying the replacement.
+- Reject Android App Bundles and renamed bundle archives at the APK check.
+
 ## [3.19.102] - 2026-12-30
 
 - Identify feature-owned work that the independent QA selector leaves for the parent. Preserve live reservations and queue evidence.

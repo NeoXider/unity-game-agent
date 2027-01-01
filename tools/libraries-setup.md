@@ -6,14 +6,17 @@ Instructions for the agent: how to add commonly used libraries to a Unity projec
 
 ## Discover before installing
 
-Do not install libraries by default. Discover existing project packages first, then install only for a concrete feature need, explicit user request, or approved plan item.
+Discover existing project packages first. Use the [new-game baseline](new-game-setup.md)
+when starting a Unity game. Add further dependencies for a concrete feature, user request or
+approved plan item.
 
 Also discover ready solutions before building custom systems. Check Unity built-ins, official samples, maintained UPM/GitHub packages, open-source Unity games or feature slices, Asset Store packages, reusable asset packs, shipped game references, tutorials, talks, and technical breakdowns. Prefer reuse or a thin adapter when it is smaller and safer than custom code.
 
 Classify each candidate as `direct reuse`, `adapt`, or `reference-only`. Directly import/copy when the source is usable for the project; otherwise use it to understand behavior, APIs, data layout, architecture, tuning, and edge cases, then reimplement the logic independently. If the user explicitly asks for a from-scratch implementation, do not import external code/assets; use references only to validate behavior and edge cases.
 
+**New-game baseline:** **UniTask** for timers, scene loads and operation chains.
+
 **Common candidates (install only when needed):**
-- **UniTask** — async/await for timers, scene loads, operation chains.
 - **DOTween** — tweens; if no Asset Store access, note in DEV_STATE and use Animator/code where tweens are needed.
 - **Newtonsoft.Json** — JSON saves, configs, API data; Unity package `com.unity.nuget.newtonsoft-json`.
 
@@ -64,7 +67,7 @@ Check **Packages/manifest.json** and **Assets**: if a package is already present
 2. **+** (Add) → **Add package from git URL...**.
 3. Paste URL:
    ```
-   https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask
+   https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask#2.5.11
    ```
 4. **Add**. Wait for import.
 
@@ -73,16 +76,19 @@ Check **Packages/manifest.json** and **Assets**: if a package is already present
 In `Packages/manifest.json`, inside `dependencies` add (with comma after previous entry):
 
 ```json
-"com.cysharp.unitask": "git+https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask"
+"com.cysharp.unitask": "https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask#2.5.11"
 ```
 
-Save; Unity will fetch the package on next reload/refresh.
+Save and let Unity resolve the package and regenerate `Packages/packages-lock.json`.
+Keep an existing compatible project pin. For a different Unity version, verify package
+compatibility before changing the pin.
 
 **Requirements:** Git installed. Unity 2018.4+.
 
-**Verify:** `using Cysharp.Threading.Tasks;` and types `UniTask`, `UniTaskVoid` available.
+**Verify:** Package Manager shows the resolved package and scripts compile. Add an `asmdef`
+reference to `UniTask` when a game assembly uses `Cysharp.Threading.Tasks`.
 
-**Docs:** [UniTask GitHub](https://github.com/Cysharp/UniTask#readme).
+**Docs:** [Install from Git](https://github.com/Cysharp/UniTask#install-via-git-url), [UniTask 2.5.11](https://github.com/Cysharp/UniTask/releases/tag/2.5.11).
 
 ---
 
@@ -212,4 +218,4 @@ regenerate them.
 
 - Before adding a library check **Packages/manifest.json** and **Assets** — it may already be installed.
 - After adding any library from this file record in iteration file (`Docs/DEV_LOG/`) or `Docs/AGENT_MEMORY.md` so it is not added again.
-- Add only for a concrete need (saves → Newtonsoft; tweens → DOTween; multiple languages → Localization). If the user asked for a different library or install method — follow that.
+- After the new-game baseline, add dependencies for a concrete need. Common cases are Newtonsoft for saves, DOTween for tweens, and Localization for multiple languages. Follow explicit package choices.

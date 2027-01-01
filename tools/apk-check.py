@@ -40,10 +40,14 @@ def digest_file(stream):
 
 
 def archive(path):
+    if path.suffix.lower() != ".apk":
+        raise ValueError("expected a standalone .apk file")
     with path.open("rb") as stream:
         digest = digest_file(stream)
     with zipfile.ZipFile(path) as apk:
         names = apk.namelist()
+        if "BundleConfig.pb" in names or "base/manifest/AndroidManifest.xml" in names:
+            raise ValueError("Android App Bundles are not standalone APKs")
         if len(set(names)) != len(names):
             raise ValueError("duplicate APK entries")
         if "AndroidManifest.xml" not in names:

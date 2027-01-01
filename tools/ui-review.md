@@ -541,7 +541,7 @@ receipt. Fix the issues and refresh capacity before submission. For ordinary loc
 omit all LogicAtlas flags. Reserve the two reviewer slots at developer handoff only.
 The server remains authoritative if another upload occurs.
 Budget space for the developer's
-manifest and XML, the independent XML and audit, and the final signed bundle. Use the project
+manifest and XML, the independent XML and audit, and the final signed APK. Use the project
 report for grouped screenshots. Remove only authorized superseded files after verifying active
 links and replacements. Review-locked cards must remain intact.
 

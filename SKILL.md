@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.102
+  version: 3.19.103
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -57,10 +57,10 @@ Keep developer work, independent review and release approval distinct.
 
 Before a long LogicAtlas handoff, [check attachment capacity](tools/ui-review.md#plan-room-for-the-next-handoff)
 with `evidence-preflight.py --capacity-only`. Read the current project limit.
-Free places do not prevent automatic APK replacement. Confirm retention of
-any required prior build before upload. Plan from the card counters and
-use complete, matching pages for any approved transfer. Resolve storage issues
-without repeating gameplay tests.
+Plan for [one current APK per game](tools/mobile-build-and-size.md#replace-the-current-game-apk).
+Verify the new file before replacing the current build. Use the same download
+in review cards and chat. Android game delivery is APK-only, including QA.
+Resolve storage issues without repeating gameplay tests.
 
 ## Bound local QA storage
 
@@ -638,6 +638,8 @@ Defaults:
   risk control, long-lived work, platform/build validation, and evidence. Select architecture from
   the project and problem, never from the mode name.
 - Platform: PC unless mobile/WebGL is implied.
+- New game: use the [first-launch setup](tools/new-game-setup.md) for UniTask,
+  Player settings, the first scene and a clean start.
 - UI: detect existing stack first; default to UI Toolkit for new projects.
 - MCP: discover live tools/resources and verify the target Editor. A package entry is not a connection. Install/resolve/retry only within authorized scope; use `file_only` when Editor access is unavailable or excluded and report unverified Unity-side checks.
 - Auto mode: work autonomously after the plan is approved; batch non-blocking questions.

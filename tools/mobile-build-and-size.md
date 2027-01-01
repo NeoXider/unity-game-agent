@@ -7,10 +7,9 @@ atlases alone, no art removed. Do this before the first build handed to the owne
 
 Before an **authorized** build, verify that independent Unity QA covers
 the exact clean Git revision. Confirm the task, the active lease, free space
-on each volume and a free attachment slot. The extra audit slot belongs to
-the reviewer. Keep every report and link needed for recovery. If a board
-limits attachments, identify unused older material, obtain authority and
-verify a byte-identical accessible archive before removing any attachment.
+on each volume and capacity for the new APK or the server's replacement path.
+The extra audit slot belongs to the reviewer. Keep the reports, review decisions
+and provenance needed for recovery.
 
 Prefer the installation's signed-in delivery CLI for the upload. It uses
 binary chunks sized by the server and checks the returned digest and size.
@@ -27,10 +26,10 @@ Keep the pre-build record, staging directory and output outside the source
 checkout. Use new paths and the SDK and JDK from the build. Do not reveal
 credentials or supply a different user identity.
 
-The LogicAtlas QA uploader accepts one universal APK up to 256 MiB.
-Separate ABI splits replace each other. The project's size budget still
-applies. Sign this QA build with the Android Debug certificate and check
-the expected signing fingerprint. Keep release signing separate.
+The LogicAtlas QA uploader accepts one universal APK up to 256 MiB. Include the
+required ABIs in that file. The project's size budget still applies. Sign this
+QA build with the Android Debug certificate and check the expected signing
+fingerprint. Keep release signing separate.
 
 ```powershell
 # Before export. Verify $repo and $atlasSrc.
@@ -75,18 +74,28 @@ if ($LASTEXITCODE) { throw "Reconcile the receipt before resuming delivery" }
 
 Re-read the card by ID after a timeout. Compare the attachment digest
 and size before retrying. Resume the same upload from its confirmed offset.
-Keep one uploader. LogicAtlas may retire earlier APK attachments during a new
-upload even when the card has free slots. If an earlier version must remain
-available, confirm the administrator's keep-on-replacement setting for that
-exact file before transfer. An approval to build does not resolve an open
-question about removing prior evidence. Reconcile stored candidates by hash
-after the upload. Never change transport midway, overwrite another version,
-insert a marker into an existing signed APK or rebuild to get a progress
-update. If the original workflow requires MCP, keep the explicit chunked
+Keep one uploader. Reconcile stored candidates by hash after the upload.
+Never change transport midway, insert a marker into an existing signed APK
+or rebuild to get a progress update. If the original workflow requires MCP, keep the explicit chunked
 transfer and verify every returned offset and revision. When the handoff
 requires download verification, read the complete stored file, verify its
 SHA-256 and size and confirm the download against the original file revision.
 A build receipt grants no installation, publication or acceptance permission.
+
+### Replace the current game APK
+
+1. Identify the game root and canonical review card. Check the current APK's
+   file ID and SHA-256 before building. Use one stored binary per game across
+   its cards, chats and documents. Link to it from other cards and reports.
+2. Verify the signed replacement locally as above. Switch the canonical download
+   only when the server has accepted the upload and its size and digest match.
+   Keep the current download on an interrupted or rejected upload.
+3. Keep the old build's SHA, version, verdict and reports in history. After
+   checking the new download, retire superseded APKs and duplicate copies under
+   the game's retention policy. Same-card replacement can retire unpinned files
+   during upload. Check the game-wide inventory separately, including earlier
+   review cards and archives. Use project storage or the authorized administrator
+   for files outside the uploader's scope. Report any file still occupying storage.
 
 ## After redesign integration
 
@@ -235,7 +244,10 @@ Shop, Win …) so a page loads one texture and batches its draw calls.
 
 ## 5. Building from automation
 
-- `EditorUserBuildSettings.buildAppBundle = false` for an APK, `true` for an AAB.
+- Set `EditorUserBuildSettings.buildAppBundle = false` for every game export.
+  For an exported Gradle project, use the matching `assemble` task. Game delivery
+  accepts standalone `.apk` files. Omit AABs, including `.aab.zip`, from build jobs,
+  review cards, chat, documents and QA evidence archives.
 - Watch phase, log timestamp and child activity. Check free disk on the staging, cache and
   output volumes. Read bounded tails and specific diagnostics. A quiet Editor log during
   atlas import, Bee compilation, IL2CPP or Gradle can still mean progress. Inspect the active
@@ -261,7 +273,7 @@ for the exact source revision and paired plan before building, installing or tes
 
 - The editor needs Android Build Support with the SDK, NDK and OpenJDK modules (Unity Hub, Installs, Add modules). Check the SDK and JDK paths in External Tools before the first build.
 - For an ARM64 sideload target, use IL2CPP and ARM64; add ARMv7 only when the supported devices require it. Preserve the project's agreed minimum SDK and verify the exact Editor, package and device requirements. API 26 can be a project choice, not a universal Unity 6 minimum: [Unity 6.0 requirements](https://docs.unity3d.com/6000.0/Documentation/Manual/system-requirements.html) list API 23+. If using automatic target SDK selection, report the resolved API level and verify it against the intended distribution requirements.
-- Build an APK, not an AAB, for sideloading: `EditorUserBuildSettings.buildAppBundle = false` with `BuildOptions.CompressWithLz4HC`. Switching the active build target reimports the whole project (tens of minutes on a cold cache): do it once, in an otherwise idle editor.
+- For an APK use `EditorUserBuildSettings.buildAppBundle = false` with `BuildOptions.CompressWithLz4HC`. Switching the active build target reimports the whole project (tens of minutes on a cold cache). Do it once in an otherwise idle editor.
 - Only use a test key for an intended test install. An unsigned APK needs signing before install.
   Resolve ambiguity from the request and existing delivery profile. If necessary, clarify whether
   the owner needs a test install, an unsigned handoff or a release signed by their pipeline.

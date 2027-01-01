@@ -298,7 +298,8 @@ controls document output. It does not decide whether a QA agent runs.
 
 1. Put this folder in your agent's skills location (e.g. `~/.claude/skills/unity-game-agent`, `~/.codex/skills/unity-game-agent`, or `.cursor/skills/unity-game-agent`):
    `git clone https://github.com/NeoXider/unity-game-agent ~/.claude/skills/unity-game-agent`.
-2. Open a Unity 6 project or create an empty one.
+2. Open a Unity 6 project or create an empty one. For a new game, use the
+   [first-launch setup](tools/new-game-setup.md).
 3. Ask for a quick fix, a direct feature, or a full game.
 4. The skill chooses the shortest verified path:
    - quick fix for narrow edits;
