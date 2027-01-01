@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.107
+  version: 3.19.108
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -58,8 +58,9 @@ Save the checked GameView dispatch and archive the reviewed outcomes with
 failure reopens its specific profile and route.
 Keep developer work, independent review and release approval distinct.
 
-Before a long LogicAtlas handoff, [check attachment capacity](tools/ui-review.md#plan-room-for-the-next-handoff)
-with `evidence-preflight.py --capacity-only`. Read the current project limit.
+Before a long LogicAtlas capture, [forecast attachment capacity](tools/ui-review.md#plan-room-for-the-next-handoff)
+with `evidence-preflight.py --capacity-only --advisory` and the current project limit.
+At handoff refresh the snapshot and check actual capacity.
 Plan for [one current APK per game](tools/mobile-build-and-size.md#replace-the-current-game-apk).
 Verify the new file before replacing the current build. Use the same download
 in review cards and chat. Android game delivery is APK-only, including QA.

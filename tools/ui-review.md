@@ -507,12 +507,18 @@ developer uploads. Count an APK if planned. The two places for the independent
 reviewer's XML and report are added separately.
 
 ```powershell
-python -B tools/evidence-preflight.py --capacity-only $pending --card page.json --task-id $taskId
+python -B tools/evidence-preflight.py --capacity-only $pending --advisory --card page.json --task-id $taskId
 ```
 
-Exit 2 and a positive `short_by` mean the delivery does not fit. For example,
-101 attachments on a card with 100 regular places and 4 incoming files require
-7 places to be freed. The extra audit attachment is already occupied. Never
+The forecast warns at 80% of the current attachment limit, including planned
+uploads and QA slots. `minimum_limit` gives the setting required for this plan
+when it is within the supported range. Share the warning and keep working on
+the evidence while the administrator adjusts capacity or the handoff plan.
+
+At handoff refresh `page.json` and run the same check without `--advisory`.
+Exit 2 and a positive `short_by` mean the delivery does not fit the current setting.
+For example, with 101 attachments against a limit of 100, 4 incoming files and
+2 QA places require a limit of 107 or 7 fewer ordinary attachments. Never
 use a reviewer allowance to plan developer uploads. Use approved document
 storage for supplemental media, preserve required evidence, and resolve
 capacity before delivery. An upload issue does not justify a second capture.

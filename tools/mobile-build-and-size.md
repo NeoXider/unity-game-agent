@@ -111,6 +111,12 @@ For reports keep the active full report and unresolved findings. A newer report
 can replace raw evidence only after covering the same case IDs, profiles and
 settings. Use lossless packing or managed expiry for disposable media.
 
+For a staging APK or report archive with an identical retained copy, use the
+[NeoXider duplicate manifest](https://github.com/NeoXider/neoxider-agents/blob/main/docs/TEMP_STORAGE.md#verified-apk-and-qa-archive-copies).
+List only disposable paths and verify the retained copy's digest before handoff.
+Link reports to the retained copy and include the manifest in the finished task's
+cleanup preview. Different hashes require a reviewed replacement or archive.
+
 ## After redesign integration
 
 1. Identify the largest shipped assets using the last comparable build artifact and its

@@ -136,9 +136,16 @@ retrying. Keep the independent reviewer separate from the author.
 
 Measure elapsed queue time, active execution and review time separately, including
 the reason for interruption or repeat. Keep input, cached input, output and cost
-by run when the provider supplies them. Post a short result and an evidence link
-once per handoff. Polling, frame counts and estimated token prices do not establish
-progress or actual cost.
+by run when the provider supplies them. At each handoff post one short update in
+the project language. Start with the outcome, who acts next and their next action.
+Name any open exception, including a later finding on a linked card. Link the
+full record with the role, SHA and scope instead of repeating logs. If a verdict
+exists, state it with its scope and limits. Distinguish author checks, independent
+QA and human acceptance. Ask for a human decision only when one is pending.
+Report a job's completion separately from its verdict and the owner's decision.
+Measure timing and cost from the corresponding run records.
+Polling, frame counts and estimated token prices do not establish progress or
+actual cost.
 
 ### Receiving a large package
 

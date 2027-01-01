@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.108] - 2027-01-01
+
+- Forecast LogicAtlas attachment capacity with a warning and the minimum setting needed for the planned delivery. Keep a separate capacity check at handoff.
+- Put the outcome and next step first in card handoffs. Preserve scoped verdicts and link the technical evidence.
+- Hand verified disposable build and report archive copies to NeoXider retention.
+
 ## [3.19.107] - 2027-01-01
 
 - Archive reviewed GameView outcomes against the original checked dispatch. Automatically recover covered, failed and unfinished routes in the same scope after an interruption.

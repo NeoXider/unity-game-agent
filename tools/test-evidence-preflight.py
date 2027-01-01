@@ -107,6 +107,7 @@ class TransferTests(unittest.TestCase):
         maximum = calculate(dict(low, attachment_limit=1000, attachment_count=1001), "card", 0)
         self.assertEqual(maximum["short_by"], 3)
         self.assertEqual(maximum["available"], 0)
+        self.assertIsNone(maximum["minimum_limit"])
 
     def test_first_page_is_enough_for_planning_but_not_for_retirement(self):
         card = self.card()
@@ -137,6 +138,23 @@ class TransferTests(unittest.TestCase):
             self.assertEqual(result["short_by"], short)
             self.assertTrue(result["preview_only"])
             self.assertNotIn(self.url, proc.stdout.decode())
+
+    def test_capacity_advice_warns_before_the_handoff_limit(self):
+        command = [sys.executable, "-B", str(Path(__file__).with_name("evidence-preflight.py").resolve()),
+                   "--card", "-", "--task-id", "card", "--capacity-only", "2", "--advisory"]
+        for occupied, warning, required in ((75, False, 79), (76, True, 80), (100, True, 104)):
+            card = dict(self.card(), attachment_count=occupied,
+                        attachment_remaining=max(0, 100-occupied), next_offset=4)
+            with self.subTest(occupied=occupied):
+                result = subprocess.run(command, input=json.dumps(card).encode(), capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                advice = json.loads(result.stdout)
+                self.assertTrue(advice["advisory"])
+                self.assertEqual(bool(advice["capacity_warning"]), warning)
+                self.assertEqual(advice["minimum_limit"], required)
+                self.assertEqual(bool(advice["handoff_block"]), required > 100)
+        invalid = subprocess.run(command, input=json.dumps(dict(card, rev="")).encode(), capture_output=True)
+        self.assertEqual(invalid.returncode, 2)
 
     def test_bind_fresh_card_snapshot(self):
         card = self.card()

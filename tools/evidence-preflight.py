@@ -50,7 +50,8 @@ def capacity(occupied, limit, pending):
     free = max(0, limit - occupied)
     over = max(0, occupied - limit)
     needed = pending + QA_SLOTS
-    missing = max(0, needed + occupied - limit)
+    projected = occupied + needed
+    missing = max(0, projected - limit)
     message = None
     if missing:
         message = (f"LogicAtlas handoff blocked. {free} attachment slots available, "
@@ -58,8 +59,13 @@ def capacity(occupied, limit, pending):
                    f"Occupied {occupied}/{limit}. Short by {missing} ordinary slots.")
         if needed > limit:
             message += " Even an empty card cannot fit this handoff. Review the delivery plan or project limit."
+    warning = None
+    if 5 * projected >= 4 * limit:
+        warning = (f"Projected LogicAtlas attachment use is {projected}/{limit}, including "
+                   f"{QA_SLOTS} independent QA slots.")
     return dict(occupied=occupied, limit=limit, available=free, over_limit=over, pending=pending,
-                fits_empty=needed <= limit,
+                projected=projected, capacity_warning=warning, fits_empty=needed <= limit,
+                minimum_limit=projected if projected <= MAX_ATLAS_TASK_LIMIT else None,
                 for_qa=QA_SLOTS, short_by=missing, handoff_block=message)
 
 
@@ -229,6 +235,7 @@ if __name__ == "__main__":
     parser.add_argument("--root", type=Path)
     parser.add_argument("--capacity-only", type=int, metavar="PENDING",
                         help="check room for planned uploads and independent QA using one task_work_get page")
+    parser.add_argument("--advisory", action="store_true", help="use a valid capacity forecast during planning")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--copies", type=Path, help="inventory of downloaded report and image copies")
     parser.add_argument("--card", type=Path, help="fresh task_work_get JSON, or - for stdin")
@@ -239,8 +246,10 @@ if __name__ == "__main__":
             if not args.card or not args.task_id or any((args.inventory, args.root, args.out, args.copies)):
                 parser.error("--capacity-only needs just --card and --task-id")
             status = page_capacity(read_snapshot(args.card), args.task_id, args.capacity_only)
-            print(json.dumps(dict(status, preview_only=True), sort_keys=True))
-            sys.exit(2 if status["handoff_block"] else 0)
+            print(json.dumps(dict(status, preview_only=True, advisory=args.advisory), sort_keys=True))
+            sys.exit(2 if status["handoff_block"] and not args.advisory else 0)
+        if args.advisory:
+            parser.error("--advisory requires --capacity-only")
         if not args.inventory or not args.root:
             parser.error("provide inventory and --root for a transfer plan")
         inventory = json.loads(args.inventory.read_bytes(), object_pairs_hook=unique)
