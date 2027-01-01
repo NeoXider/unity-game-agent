@@ -12,6 +12,7 @@ import runpy
 import sys
 
 scope = runpy.run_path(str(Path(__file__).with_name("playmode-scope.py")))
+history = runpy.run_path(str(Path(__file__).with_name("verified_history.py")))
 LANES = {"editmode", "playmode", "gameview"}
 
 
@@ -56,8 +57,9 @@ def identity(plan, catalog):
     return hashlib.sha256(json.dumps(data, ensure_ascii=True).encode()).hexdigest()
 
 
-def receipt_data(path, key, *, plan=None):
-    receipt = read(path)
+def receipt_data(path, key, *, plan=None, receipt=None):
+    if receipt is None:
+        receipt = read(path)
     if plan and any(receipt.get(k, plan[k]) != plan[k] for k in ("lane", "revision", "role")):
         raise ValueError("receipt contradicts the plan role, revision or lane")
     if receipt["scope_key"] != key:
@@ -129,19 +131,40 @@ def estimate(history, lane, pending):
                 slowest=sorted(costs, key=costs.get, reverse=True)[:3])
 
 
+def gameview_results(raw, key, catalog, outcome):
+    report = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique)
+    if report["scope_key"] != key:
+        raise ValueError("wrong GameView report scope")
+    verified_routes = report["verified_routes"]
+    failed_routes = report.get("failed_routes", [])
+    passed = set() if verified_routes == [] else names(verified_routes)
+    failed = set() if failed_routes == [] else names(failed_routes)
+    if (not (passed or failed) or passed & failed or not (passed | failed) <= catalog
+            or outcome != ("diagnostic" if failed else "passed")):
+        raise ValueError("inconsistent reviewed GameView outcomes")
+    # Only use times from the reviewed attempt. A receipt's file dates cannot prove order.
+    start = history["attempt_time"](report.get("started_utc"))
+    end = history["attempt_time"](report.get("ended_utc"))
+    if start is None or end is None or end < start:
+        if failed:
+            raise ValueError("GameView failures require ordered, timezone-aware attempt times")
+        start = end = None
+    return passed, failed, start, end
+
+
 def completed(files, key, lane, catalog, *, archived=(), plan=None):
     done = set()
+    attempts = []
     for path in files:
-        raw = receipt_data(path, key, plan=plan)
-        if read(path).get("outcome", "passed") != "passed":
-            raise ValueError("a prior result requires passing evidence")
+        receipt = read(path)
+        raw = receipt_data(path, key, plan=plan, receipt=receipt)
+        outcome = receipt.get("outcome", "passed")
         if lane == "gameview":
-            # A reviewed manifest lists positively verified routes, never inferred from screenshots.
-            report = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique)
-            if report["scope_key"] != key:
-                raise ValueError("wrong GameView report scope")
-            passed = names(report["verified_routes"])
+            passed, failed, start, end = gameview_results(raw, key, catalog, outcome)
+            attempts.extend(((True, passed, start), (False, failed, end)))
         else:
+            if outcome != "passed":
+                raise ValueError("a prior result requires passing evidence")
             passed = set(scope["passed"](raw, named=True))
             root = ET.fromstring(raw)
             require_platform(root, lane)
@@ -149,7 +172,7 @@ def completed(files, key, lane, catalog, *, archived=(), plan=None):
         if not passed <= catalog:
             raise ValueError("receipt contains checks outside the inventory")
         done.update(passed)
-    return done
+    return done, history["unresolved"](attempts)
 
 
 def archive_playmode(xml, selection, destination):
@@ -341,8 +364,7 @@ def prepare(plan, catalog, receipts=(), queue=None, *, retry=None, timings=None,
     if archive_xml is not None and (queue is None or lane != "playmode"):
         raise ValueError("archive requires the exact Play Mode queue")
     if history_plan and lane == "playmode":
-        resolve = runpy.run_path(str(Path(__file__).with_name("verified_history.py")))["resolve"]
-        automatic, invalidated = resolve(history_plan, plan, key, roots=histories)
+        automatic, invalidated = history["resolve"](history_plan, plan, key, roots=histories)
         if not invalidated <= known:
             raise ValueError("diagnostic archive references unknown cases")
     if archive_xml is not None and automatic:
@@ -350,8 +372,10 @@ def prepare(plan, catalog, receipts=(), queue=None, *, retry=None, timings=None,
         # previously covered siblings excluded when archiving a partial delta.
         incoming = hashlib.sha256(archive_xml.read_bytes()).hexdigest()
         automatic = [p for p in automatic if p.parent.name != incoming]
-    done = completed(dict.fromkeys([*receipts, *automatic]), key, lane, known,
-                     archived=set(automatic), plan=plan) - invalidated
+    done, invalidated_gameview = completed(dict.fromkeys([*receipts, *automatic]), key, lane, known,
+                                           archived=set(automatic), plan=plan)
+    invalidated.update(invalidated_gameview)
+    done.difference_update(invalidated)
     if archive_xml is not None:
         # A fresh callback can invalidate a previously green case. Preserve
         # the actual attempt, including diagnostics, even if a receipt appeared
@@ -394,9 +418,12 @@ def prepare(plan, catalog, receipts=(), queue=None, *, retry=None, timings=None,
             report["mode"] = "remaining"
     if "broad" in plan:
         report["broad"] = plan["broad"]
-    if automatic or invalidated:
+    if automatic or (invalidated and lane == "playmode"):
         report["archive_receipts"] = len(automatic)
+    if automatic or invalidated:
         report["reopened"] = sorted(set(chosen) & invalidated)
+    if invalidated_gameview:
+        report["unresolved_routes"] = sorted(invalidated_gameview)
     if archive_xml is None:
         decision = breadth(plan, known, pending, key)
         if decision:

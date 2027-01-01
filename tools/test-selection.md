@@ -33,7 +33,7 @@ include an archive elsewhere. Use trusted task-owned evidence only. Keep the
 same context across retries and include environment and dirty-input digests
 in it. Keep complete discovered inventories. Neither a new queue filename
 nor fresh commentary changes a context. Use `--prior` for explicit receipts,
-especially completed GameView routes. On a mixed XML supply `--retry`
+including [reviewed GameView outcomes](#reviewed-gameview-outcomes). On a mixed XML supply `--retry`
 or select individual failed and missing cases. A later or unordered failure
 reopens that case until a proven newer success. A damaged matching archive
 stops planning. Preserve it for diagnosis. Do not expand to the full suite.
@@ -420,7 +420,8 @@ if ($LASTEXITCODE -ne 0) { throw "Do not launch a different queue" }
 
 Feed only the returned `routes`, `playmode_cases` or `editmode_cases` to the
 adapter. The helper neither launches Unity nor grants a verdict. Exit 2 stops
-invalid or expanded queues. Exit 3 means no work remains. For Editor TestRunnerApi
+invalid or expanded queues. For exit 3, read `status` for the reason the queue is empty.
+For Editor TestRunnerApi
 use the installed version's exact-name selector, for example `Filter.testNames`
 with full case names from current discovery. A namespace, assembly or fixture
 may match every test in a project. With regex adapters escape and anchor each
@@ -453,13 +454,46 @@ Repeat for multiple verified receipts. A receipt contains `scope_key` from the
 original plan output, `evidence` relative to the receipt and `sha256` of that
 file. Keep the evidence and receipt together. A test receipt points to a
 passing NUnit XML. For a mixed focused XML use the diagnostic `--retry` rule
-above or select failures explicitly and retain the original report. A GameView receipt points to a reviewed JSON manifest
-with the same `scope_key` and a list of `verified_routes`. Only include routes
-with confirmed outcome, complete evidence and valid source. A screenshot
-count or route-end marker alone is insufficient. Verify provenance separately.
+above or select failures explicitly and retain the original report.
 The key binds role, lane, revision, context and inventory. Do not use prior
 receipts across reviewers or changed contexts. To repeat a recorded success
 document why the proof is invalid and exclude it from the reuse set.
+
+### Reviewed GameView outcomes
+
+For each reviewed attempt keep one small manifest with the original `scope_key`,
+the actual start and end times from the runner's batch records and the exact
+profile/route identifiers. Include only outcomes corroborated by the reviewed
+frames, assertions and input or motion traces for the same revision and role.
+Leave interrupted routes without a verified outcome unlisted. Preserve the
+original evidence alongside the manifest.
+
+```json
+{
+  "scope_key": "<key from the original profile/route plan>",
+  "started_utc": "2026-12-31T12:00:00Z",
+  "ended_utc": "2026-12-31T12:05:00Z",
+  "verified_routes": ["gameview-phone/battle-ticket-count"],
+  "failed_routes": ["gameview-tablet/battle-ticket-count"]
+}
+```
+
+Use the regular receipt wrapper with the manifest's filename and SHA-256. Set
+`outcome` to `diagnostic` for a manifest listing failed routes. A manifest with
+only verified routes uses `passed`. Pass every relevant same-scope receipt in
+the plan and again in the dispatch check. For example, in PowerShell:
+
+```powershell
+python -B "$tools/verification-scope.py" plan.json inventory.json --prior full-pass.json --prior tablet-failure.json
+```
+
+The result lists all outstanding failures in `unresolved_routes` and the selected
+ones in `reopened`. It retains coverage for the unaffected profiles. Read
+`nothing-to-launch` as an empty current selection and carry any remaining
+`unresolved_routes` into the handoff and release gate. A valid passing recheck
+must start after the conflicting failure ended. Use trusted batch timestamps
+with a timezone. Legacy passes without an ordered time pair supply coverage
+until a reviewed failure reopens the route.
 
 ## Authoring tests that stay cheap and useful
 

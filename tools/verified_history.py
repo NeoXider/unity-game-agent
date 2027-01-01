@@ -56,14 +56,27 @@ def _unique(items):
     return data
 
 
-def _time(value):
-    if not value:
+def attempt_time(value):
+    if not isinstance(value, str) or not value:
         return None
     try:
         stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         return None
     return stamp if stamp.tzinfo else None
+
+
+def unresolved(attempts):
+    """Leave a failure open unless a confirmed recheck started after it ended."""
+    latest_pass, failures = {}, []
+    for passed, names, when in attempts:
+        if not passed:
+            failures.extend((name, when) for name in names)
+        elif when:
+            for name in names:
+                latest_pass[name] = max(when, latest_pass.get(name, when))
+    return {name for name, end in failures
+            if end is None or name not in latest_pass or latest_pass[name] <= end}
 
 
 def _attempt(path, expected):
@@ -95,7 +108,7 @@ def _attempt(path, expected):
     failed = {name for name, result in results.items() if result != "Passed"}
     if passed == bool(failed):
         raise ValueError("mixed success or suite failure without named failed cases")
-    start, end = _time(root.get("start-time")), _time(root.get("end-time"))
+    start, end = attempt_time(root.get("start-time")), attempt_time(root.get("end-time"))
     if start and end and end < start:
         start = end = None
     return passed, set(results) if passed else failed, start if passed else end
@@ -113,7 +126,7 @@ def resolve(plan_path, plan, key, roots=()):
     base = Path(plan_path).absolute().parent
     locations = [base / "archives", base.parent / "archives", *(Path(root).absolute() for root in roots)]
     folders = {folder for root in dict.fromkeys(locations) for folder in _folders(root, key)}
-    receipts, latest_pass, failures = [], {}, []
+    receipts, attempts = [], []
     for folder in sorted(folders):
         for directory in sorted(folder.iterdir()):
             if not _DIGEST.fullmatch(directory.name):
@@ -124,18 +137,12 @@ def resolve(plan_path, plan, key, roots=()):
             try:
                 if not _directory(directory):
                     raise ValueError("missing digest directory")
-                passed, names, when = _attempt(path, expected)
+                attempt = _attempt(path, expected)
             except (OSError, ValueError, LookupError, ET.ParseError) as exc:
                 raise ValueError(f"invalid archived Play Mode receipt {path}: {exc}") from exc
-            if passed:
+            attempts.append(attempt)
+            if attempt[0]:
                 receipts.append(path)
-                if when:
-                    for name in names:
-                        latest_pass[name] = max(when, latest_pass.get(name, when))
-            else:
-                failures.extend((name, when) for name in names)
     # File times cannot prove order. A successful attempt must start strictly
     # after every conflicting run ended, even across different groups.
-    invalidated = {name for name, end in failures
-                   if end is None or name not in latest_pass or latest_pass[name] <= end}
-    return receipts, invalidated
+    return receipts, unresolved(attempts)

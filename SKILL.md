@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.105
+  version: 3.19.106
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -53,6 +53,8 @@ Retry mixed NUnit cases with `--retry` only in the same diagnostic context.
 Use [qa-timing.py](tools/qa-timing.py) for real durations and `--timings` for estimates.
 Observe an active GameView batch once with `--observe-queue` and its revision
 before considering a retry. Route events never authorize a new run or a verdict.
+Include reviewed positive and failed GameView receipts when resuming the same scope.
+A later failure reopens its specific profile and route.
 Keep developer work, independent review and release approval distinct.
 
 Before a long LogicAtlas handoff, [check attachment capacity](tools/ui-review.md#plan-room-for-the-next-handoff)

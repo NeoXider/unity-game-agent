@@ -334,6 +334,65 @@ class VerificationPlan(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare(plan, routes, [stale])
 
+    def gameview_receipt(self, label, key, *, outcome="passed", **results):
+        evidence = self.root / (label + "-review.json")
+        raw = json.dumps(dict(scope_key=key, **results)).encode()
+        evidence.write_bytes(raw)
+        receipt = self.root / (label + "-receipt.json")
+        receipt.write_text(json.dumps(dict(scope_key=key, evidence=evidence.name,
+                                           sha256=hashlib.sha256(raw).hexdigest(), outcome=outcome)))
+        return receipt
+
+    def test_gameview_late_failure_reopens_only_its_profile(self):
+        phone = "gameview-phone/battle-ticket-count"
+        tablet = "gameview-tablet/battle-ticket-count"
+        inventory = [phone, tablet, "gameview-tablet/settings"]
+        plan = dict(self.plan, lane="gameview", select={phone: "match HUD", tablet: "tablet clearance"})
+        key = prepare(plan, inventory)["scope_key"]
+        old = self.gameview_receipt("old", key, verified_routes=[phone, tablet])
+        self.assertEqual(prepare(plan, inventory, [old])["status"], "nothing-to-launch")
+        failed = self.gameview_receipt("failed", key, outcome="diagnostic",
+                                       started_utc="2026-12-31T12:00:00Z", ended_utc="2026-12-31T12:05:00Z",
+                                       verified_routes=[], failed_routes=[tablet])
+        for receipts in ([old, failed], [failed, old]):
+            reopened = prepare(plan, inventory, receipts, queue=[tablet])
+            self.assertEqual(reopened["routes"], {"gameview-tablet": ["battle-ticket-count"]})
+            self.assertEqual(reopened["covered"], [phone])
+            self.assertEqual(reopened["reopened"], [tablet])
+        phone_only = prepare(dict(plan, select={phone: "match HUD"}), inventory, [old, failed])
+        self.assertEqual(phone_only["unresolved_routes"], [tablet])
+        self.assertEqual(phone_only["status"], "nothing-to-launch")
+        legacy = self.gameview_receipt("legacy", key, started_utc="2026-12-31T12:07:00Z",
+                                       verified_routes=[tablet])
+        self.assertEqual(prepare(plan, inventory, [old, legacy])["covered"], [phone, tablet])
+        self.assertEqual(prepare(plan, inventory, [old, failed, legacy])["reopened"], [tablet])
+        for start, status in (("2026-12-31T12:04:59Z", "ready"),
+                              ("2026-12-31T12:05:00Z", "ready"),
+                              ("2026-12-31T12:05:01Z", "nothing-to-launch")):
+            newer = self.gameview_receipt("recheck", key, started_utc=start,
+                                          ended_utc="2026-12-31T12:06:00Z", verified_routes=[tablet])
+            resolved = prepare(plan, inventory, [newer, failed, old])
+            self.assertEqual(resolved["status"], status)
+
+    def test_gameview_diagnostic_receipts_require_consistent_results(self):
+        route, phone = "gameview-tablet/chest", "gameview-phone/chest"
+        inventory = [route, phone, "gameview-tablet/settings"]
+        plan = dict(self.plan, lane="gameview", select={route: "tablet animation", phone: "phone animation"})
+        key = prepare(plan, inventory)["scope_key"]
+        valid = dict(outcome="diagnostic", verified_routes=[], failed_routes=[route],
+                     started_utc="2026-12-31T12:00:00Z", ended_utc="2026-12-31T12:05:00Z")
+        for change in (dict(verified_routes=[route]), dict(failed_routes=["gameview-tv/chest"]),
+                       dict(ended_utc="2026-12-31T11:59:00Z"), dict(ended_utc=None),
+                       dict(started_utc="2026-12-31T12:00:00"), dict(outcome="passed"),
+                       dict(failed_routes=[]), dict(failed_routes=[route, route])):
+            invalid = self.gameview_receipt("invalid", key, **dict(valid, **change))
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                prepare(plan, inventory, [invalid])
+        mixed = self.gameview_receipt("mixed", key, **dict(valid, verified_routes=[phone]))
+        resumed = prepare(plan, inventory, [mixed], queue=[route])
+        self.assertEqual(resumed["reopened"], [route])
+        self.assertEqual(resumed["covered"], [phone])
+
     def test_scoped_pilot_precedes_broad_work_and_keeps_scope(self):
         plan = dict(self.plan, first=self.tests[:1])
         run = prepare(plan, self.tests, queue=self.tests[:1])

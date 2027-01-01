@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.106] - 2027-01-01
+
+- Reopen individual GameView profile and route checks on reviewed failures in the same scope. Use the actual attempt times so older or overlapping passes cannot clear the failure.
+
 ## [3.19.105] - 2027-01-01
 
 - Pin the current APK before a same-card upload that can retire earlier files. Check the stored replacement and its download link before retiring the pin.
