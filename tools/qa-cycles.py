@@ -16,6 +16,7 @@ QA = {"qa", "rd_qa", "gdd_qa"}
 TOKEN = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
 IDS = rf"{TOKEN}(?:,{TOKEN})*"
 AUDIT = re.compile(rf"rev=({TOKEN}) open=({IDS}) checked=({IDS}) (.+) \[QA\]\(/api/task-files/f_[0-9a-f]{{32}}\)")
+FULL_HISTORY = "Use --task or supply the full card history from GET /api/tasks?history=<task UUID>."
 
 
 def timestamp(value):
@@ -29,11 +30,23 @@ def findings(value):
     return set(value.lower().split(",")) - {"none", "blocked"}
 
 
+def history_changes(event):
+    changes = event.get("changes") or {}
+    fields = event.get("fields") or []
+    if not isinstance(changes, dict) or not isinstance(fields, list):
+        raise ValueError("invalid card history event")
+    missing = {"column", "qa_review"}.intersection(fields) - changes.keys()
+    if missing:
+        raise ValueError(f"compact history omits {', '.join(sorted(missing))}. {FULL_HISTORY}")
+    return changes
+
+
 def summarize(record, split_at=None):
     """Count only structured verdicts as ID evidence, independently of board moves."""
-    history = record["history"]
-    if not isinstance(history, list) or not history or record.get("history_summary"):
-        raise ValueError("supply the full card history, not a board summary")
+    history = record.get("history")
+    if (not isinstance(history, list) or not history or record.get("history_summary")
+            or record.get("next_offset") is not None or record.get("total", len(history)) != len(history)):
+        raise ValueError(FULL_HISTORY)
     cutoff = timestamp(split_at) if split_at else None
     periods = {}
     for key in (("before", "after") if cutoff else ("all",)):
@@ -50,7 +63,7 @@ def summarize(record, split_at=None):
             raise ValueError("history is out of chronological order")
         prior = at
         period = periods["all" if not cutoff else "before" if at < cutoff else "after"]
-        changes = event.get("changes") or {}
+        changes = history_changes(event)
         move = changes.get("column") or {}
         kind = event["type"]
         review = changes.get("qa_review") or {}
@@ -64,9 +77,10 @@ def summarize(record, split_at=None):
             continue
         if kind == "task.qa_verdict":
             result = review.get("after") or {}
-            rid = (result.get("id") or "").lower()
-            if not rid or result.get("status") not in {"pass", "fail"}:
-                continue
+            rid = result.get("id")
+            if not isinstance(rid, str) or not rid.strip() or result.get("status") not in {"pass", "fail"}:
+                raise ValueError(f"QA verdict lacks its ID or status. {FULL_HISTORY}")
+            rid = rid.lower()
             identity = (result["status"], result.get("reason"))
             if rid in verdicts:
                 if verdicts[rid] != identity:

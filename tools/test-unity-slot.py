@@ -48,6 +48,32 @@ class MachineSlotTests(unittest.TestCase):
     def read(self, count):
         return probe["apply_policy"](dict(idle, unity=self.entries(count)), probe["editor_policy"]())
 
+    def declare_game(self, project, game_id, slug):
+        import json
+        path = project / "Reconstruction" / "project.json"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps(dict(schema=1, game_id=game_id, slug=slug)), encoding="utf-8")
+
+    def test_second_checkout_of_declared_game_cannot_use_another_machine_slot(self):
+        self.settings_file(limit=3, second_slot_commit_mib=0)
+        self.declare_game(self.projects[0], "pearl-project", "pearl")
+        self.declare_game(self.projects[-1], "pearl-project", "short-test-workspace")
+        snapshot = self.read(1)
+        self.assertEqual(snapshot["editor_wait_reason"], "game_copy_active")
+        self.assertIn("unity_present", probe["blockers"](snapshot, 4096))
+        self.assertFalse(any("game_id" in row or "project" in row for row in snapshot["unity"]))
+
+    def test_same_live_game_copy_blocks_reuse_but_distinct_games_can_share_machine(self):
+        check = probe["editor_wait"]
+        rows = self.entries(2)
+        self.declare_game(self.projects[0], "match-project", "common-display-name")
+        self.declare_game(self.projects[1], "pearl-project", "common-display-name")
+        self.assertIsNone(check(rows, self.projects[-1], 3))
+        self.assertIsNone(check(rows, self.projects[1], None, using_pid=101))
+        self.declare_game(self.projects[0], "pearl-project", "pearl-test-copy")
+        self.assertEqual(check(rows, self.projects[-1], 3), "game_copy_active")
+        self.assertEqual(check(rows, self.projects[1], None, using_pid=101), "game_copy_active")
+
     def test_limit_uses_actual_machine_and_per_job_value(self):
         import os
         self.assertEqual(self.read(1)["limit_source"], "default")

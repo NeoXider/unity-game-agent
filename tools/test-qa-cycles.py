@@ -131,6 +131,42 @@ def verdict(minute, opened, checked="none", rid=None):
 
 
 class CycleTests(unittest.TestCase):
+    def test_compact_history_cannot_hide_a_verdict_or_a_transition(self):
+        events = [event(1, after="rd_work"), event(5, before="rd_work", after="rd_qa"),
+                  verdict(6, "hud-gap")]
+        full = summary(dict(history=events))
+        self.assertEqual(full["periods"]["all"]["failed_reviews"], 1)
+        self.assertEqual(full["unresolved_ids"], ["hud-gap"])
+
+        for index in (1, 2):
+            rows = list(events)
+            compact = dict(rows[index])
+            compact["fields"] = list(compact.pop("changes"))
+            rows[index] = compact
+            with self.subTest(index=index), self.assertRaisesRegex(ValueError, "compact history"):
+                summary(dict(history=rows))
+
+        without_verdict = summary(dict(history=events[:-1]))
+        self.assertEqual(without_verdict["periods"]["all"]["failed_reviews"], 0)
+        self.assertEqual(without_verdict["periods"]["all"]["median_elapsed_s"], 240)
+
+    def test_complete_relevant_projection_is_usable_but_partial_page_is_not(self):
+        check = verdict(3, "hud-gap")
+        check["fields"] = ["qa_review", "attachments"]
+        rows = [check]
+        self.assertEqual(summary(dict(history=rows))["unresolved_ids"], ["hud-gap"])
+        with self.assertRaisesRegex(ValueError, "full card history"):
+            summary(dict(history=rows, next_offset=20, total=21))
+        with self.assertRaisesRegex(ValueError, "full card history"):
+            summary(dict(history=rows, next_offset=None, total=3))
+
+    def test_verdict_without_id_or_status_cannot_be_counted_as_absent(self):
+        for key in ("id", "status"):
+            check = verdict(3, "hud-gap")
+            check["changes"]["qa_review"]["after"].pop(key)
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "QA verdict"):
+                summary(dict(history=[check]))
+
     def test_malformed_pass_cannot_clear_a_finding(self):
         for opened, checked in [("A", "A"), ("none", "blocked,A"), ("none,A", "A")]:
             bad = verdict(2, opened, checked)

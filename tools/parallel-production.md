@@ -27,6 +27,9 @@ group in history. Do not move a live workspace merely to change a counter.
 
 - One game, one Unity repository, one integration owner. Keep its assigned checkout and device
   lease. Never create an extra Unity project or relax the project's locks to increase throughput.
+  Run `unity-slot.py` from the assigned repository. A matching `Reconstruction/project.json`
+  game ID in another running checkout returns `game_copy_active`. Keep that Editor under its
+  current owner's control and coordinate access to the assigned project through its lease.
 - The **Materials** child is a work package of type project, without a Unity folder mapping,
   game source, publishing rights or its own Git repository. The built-in runner resolves the
   nearest project. Unmapped preparation jobs use their separate, already configured agent

@@ -178,6 +178,10 @@ In a signed-in runner use the same Python environment as LogicAtlas (`la.Client`
 the module path, existing `LA_URL` and `LA_TOKEN`). Do not print or export credentials.
 Offline, supply the JSON response from `GET /api/tasks?history=<task UUID>`. A summary
 board with only the first and last events cannot establish elapsed times or recurrence.
+The history may have compact fields when they include the actual column changes
+and QA verdict details. If a projection omits these fields or the response is
+an incomplete page, fetch the full card history for the same task and rerun only
+the summary. Use this also to replace an older empty summary made from compact events.
 
 ```powershell
 python -B "$tools/qa-cycles.py" --task $taskId --split-at $rolloutTime

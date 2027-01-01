@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.115] - 2027-01-01
+
+- Detect another running checkout of the same declared LogicAtlas game before opening or reusing an Editor.
+- Refuse QA histories that hide verdict or transition fields before counting repeated defects.
+
 ## [3.19.114] - 2027-01-01
 
 - Inspect actual packed Unity texture formats in the largest signed APK containers without launching the game.

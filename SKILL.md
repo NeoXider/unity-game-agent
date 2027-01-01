@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.114
+  version: 3.19.115
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -70,6 +70,8 @@ Resolve storage issues without repeating gameplay tests.
 
 Before each capture batch or Android export, run [unity-slot.py](tools/unity-slot.py)
 from the game root. Supply `--output FOLDER MIB` for every expected output.
+For a declared LogicAtlas game, a live checkout with the same game ID occupies
+that game's Editor even when its path or folder name differs.
 Leave 4096 MiB free on each volume. When space is tight, shrink the batch, keep
 the verification scope, and check space again. Follow [capture retention](tools/test-selection.md#capture-retention)
 for local reports, including verified packing of superseded footage.

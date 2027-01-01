@@ -167,6 +167,23 @@ def unique_settings(pairs):
     return result
 
 
+def declared_game(project):
+    """Read the game contract used by the LogicAtlas Android preflight."""
+    location = project / "Reconstruction" / "project.json"
+    try:
+        with location.open("rb") as stream:
+            data = stream.read(65537)
+    except FileNotFoundError:
+        return None
+    if len(data) > 65536:
+        raise ValueError("oversized game project manifest")
+    manifest = json.loads(data, object_pairs_hook=unique_settings)
+    if not isinstance(manifest, dict) or type(manifest.get("schema")) is not int or manifest["schema"] != 1:
+        return None
+    game_id = manifest.get("game_id")
+    return game_id.strip() if isinstance(game_id, str) and game_id.strip() else None
+
+
 def editor_policy():
     """Read the assigned machine's limit. A launch hint never grants a lease."""
     raw = os.environ.get("UNITY_EDITOR_LIMIT")
@@ -229,12 +246,15 @@ def editor_wait(entries, target, limit, *, identities=None, using_pid=None):
         return "unknown_editor" if using_pid is not None else None
     if target is None:
         return "exclusive_or_unknown_target"
-    roots, workers, pids, projects = {}, [], set(), set()
+    roots, workers, pids, projects, games = {}, [], set(), set(), set()
     starts = {}
     try:
-        if not (Path(target) / "ProjectSettings" / "ProjectVersion.txt").is_file():
+        target = Path(target)
+        if not (target / "ProjectSettings" / "ProjectVersion.txt").is_file():
             return "unknown_target"
-        selected = Path(target).stat()
+        selected = target.stat()
+        selected_project = (selected.st_dev, selected.st_ino)
+        selected_game = declared_game(target)
         for row in entries:
             pid, kind = row["pid"], row["kind"]
             if type(pid) is not int or pid <= 0 or pid in pids:
@@ -253,13 +273,18 @@ def editor_wait(entries, target, limit, *, identities=None, using_pid=None):
             if kind == "import":
                 workers.append((row["parent"], project, pid))
             elif kind in ("batch", "interactive"):
-                if project == (selected.st_dev, selected.st_ino):
+                if project == selected_project:
                     if pid != using_pid:
                         return "project_busy"
                     if kind != "interactive":
                         return "unknown_editor"
                 if project in projects:
                     return "duplicate_project"
+                game_id = selected_game if project == selected_project else declared_game(path)
+                if game_id is not None:
+                    if game_id in games or (game_id == selected_game and project != selected_project):
+                        return "game_copy_active"
+                    games.add(game_id)
                 projects.add(project)
                 roots[pid] = project
                 if identities is not None:
@@ -276,7 +301,7 @@ def editor_wait(entries, target, limit, *, identities=None, using_pid=None):
     if not roots:
         return "unknown_editor"
     if using_pid is not None:
-        return None if roots.get(using_pid) == (selected.st_dev, selected.st_ino) else "unknown_editor"
+        return None if roots.get(using_pid) == selected_project else "unknown_editor"
     return "editor_limit" if len(roots) >= limit else None
 
 
