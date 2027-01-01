@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.118] - 2027-01-01
+
+- Check the Unity trees and required game documents in customer Git snapshots without checking out a second Unity project.
+
 ## [3.19.117] - 2027-01-01
 
 - Check the exact clean Unity source before dispatching live release GameView captures.

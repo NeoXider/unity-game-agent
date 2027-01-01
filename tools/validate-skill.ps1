@@ -131,6 +131,8 @@ $requiredScripts = @(
     "tools/verification-scope.py",
     "tools/test-verification-scope.py",
     "tools/unity-source.py",
+    "tools/git-handoff-check.py",
+    "tools/test-git-handoff-check.py",
     "tools/rewarded-boundaries.py",
     "tools/rewarded-boundaries.md",
     "tools/test-rewarded-boundaries.py",

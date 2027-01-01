@@ -476,7 +476,9 @@ policy. If a host rejects a large push, diagnose the actual size limit before ch
 
 Complete [SHIP-01](#customer-git-handoff) before sending a customer snapshot.
 
-For a second remote that should hold the sources only (no history, no evidence folders):
+For an authorized source-only transfer, keep the Unity root, approved GDD and TZ, and
+compact reconstruction materials. Exclude the agreed temporary and internal evidence
+folders when preparing the snapshot.
 
 - Build the single commit with plumbing, not by copying the working tree: with a temporary index
   (`GIT_INDEX_FILE`) run `git read-tree HEAD`, `git rm --cached -r -q <evidence folders>`, `git write-tree`,
@@ -484,9 +486,21 @@ For a second remote that should hold the sources only (no history, no evidence f
   Stop on divergent history unless replacement was explicitly authorized.
 - Check the result by hash with `git ls-remote --heads <url>`, not by exit code: a push piped through
   `| tail` returns `tail`'s status, so a failed push looks like success. Check `$?` / `PIPESTATUS` or do not pipe.
-- Two repositories for one game means two remotes with the same tree. State per remote what it holds
-  (full history vs one commit) and compare heads after the push.
+- Check the reviewed and delivered commits with `git-handoff-check.py`.
+  It compares the Git trees of Assets, Packages and ProjectSettings and checks
+  for the GDD, TZ and reconstruction files at the Unity root. Remote checks
+  read filtered Git metadata without checking out another project.
 - Commands for the owner to run must name the shell: PowerShell (`;`, `$env:X`, `2>$null`) and `cmd`
   (`&&`, `2>nul`) are not interchangeable, and pasting one into the other silently does nothing. When
   automation is not allowed to touch an unfamiliar host, give the exact command and stop; do not route
   around the block.
+
+```powershell
+python -B tools/git-handoff-check.py --reviewed $repo --reviewed-sha $reviewedSha --delivery $releaseRemote --delivery-sha $deliveredSha --delivery-branch $releaseBranch
+if ($LASTEXITCODE) { throw "The delivered Git snapshot needs correction" }
+```
+
+For a prepared local snapshot, pass its repository and commit as `--delivery`
+and `--delivery-sha`. Run the same check against the actual recipient branch
+after pushing. The source check accompanies the independent QA and acceptance
+record for the reviewed candidate.
