@@ -1,5 +1,6 @@
 """Prepare and stamp a fresh Unity Gradle export for an approved LogicAtlas QA build."""
 import argparse
+from contextlib import suppress
 import json
 import os
 from pathlib import Path
@@ -42,8 +43,14 @@ def begin(studio, folder, repo, name, min_sdk=None, offline=False):
         raise ValueError("prepare a fresh workspace outside the Unity repository")
     output = workspace / apk_name(name)
     workspace.mkdir()
-    record = studio["begin"](repo, output, workspace / RECORD, min_sdk, offline)
-    studio["stamp"](record, workspace)
+    try:
+        record = studio["begin"](repo, output, workspace / RECORD, min_sdk, offline)
+        studio["stamp"](record, workspace)
+    except BaseException:
+        # A failed validation may leave an empty reserved directory. Preserve partial evidence.
+        with suppress(OSError):
+            workspace.rmdir()
+        raise
     return {"record": str(workspace / RECORD), "export": str(workspace / EXPORT), "apk": str(output)}
 
 
@@ -103,6 +110,50 @@ def stage(studio, folder):
     return {"marker": str(target), "logicatlas_build": expected}
 
 
+def check_clearance(qa_loop, snapshot, task_id, revision):
+    """Report the server validator's approval for the requested card and revision."""
+    if not re.fullmatch(r"[a-f0-9]{40}", revision):
+        raise ValueError("use the full candidate Git SHA")
+    task = snapshot.get("task")
+    history = snapshot.get("history")
+    if (snapshot.get("id") != task_id or not isinstance(task, dict)
+            or task.get("id", task_id) != task_id):
+        raise ValueError("use the history response for the requested delivery card")
+    if (not isinstance(history, list) or snapshot.get("history_summary")
+            or snapshot.get("next_offset") is not None or snapshot.get("total", len(history)) != len(history)
+            or any(not isinstance(row.get("changes"), dict)
+                   or set(row.get("fields") or ()) - row["changes"].keys() for row in history)):
+        raise ValueError("read full card history from GET /api/tasks?history=<task UUID> before checking approval")
+    task = dict(task, history=history)
+    result = dict(task=task_id, board_revision=snapshot["rev"], candidate_revision=revision)
+    if not qa_loop.unity_first(task) or not qa_loop.final_delivery(task):
+        return dict(result, status="select-final-delivery-card")
+    proof = qa_loop.editor_clearance(task)
+    previous = qa_loop.previous_decision(task)
+    if previous.get("unity_only") is True:
+        result["previous_unity_revision"] = qa_loop.delivery_version(previous.get("reason"))
+    if not proof:
+        return dict(result, status="missing-current-unity-approval")
+    status = "matches-revision" if proof["revision"] == revision else "approval-for-different-revision"
+    return dict(result, status=status, unity_clearance=proof)
+
+
+def load_history(task_id, local_file):
+    if local_file is not None:
+        return json.loads(local_file.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_fields)
+    if not os.getenv("LA_URL") or not os.getenv("LA_TOKEN"):
+        raise ValueError("use the authorized LogicAtlas runner or a local full --history snapshot")
+    from la import Client
+    from errors import AppError
+
+    read_task = runpy.run_path(str(Path(__file__).with_name("qa-cycles.py")))["read_task"]
+    try:
+        client = Client(os.environ["LA_URL"], token=os.environ["LA_TOKEN"], local_dir=Path.cwd())
+        return read_task(client, task_id)
+    except AppError as error:
+        raise ValueError(f"cannot read the requested card ({error.status})") from None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--studio-android", required=True, type=Path,
@@ -116,16 +167,29 @@ def main():
     prepare.add_argument("--offline", action="store_true")
     install = modes.add_parser("stage")
     install.add_argument("workspace", type=Path)
+    clearance = modes.add_parser("clearance", help="read-only check of the final delivery card's Unity approval")
+    clearance.add_argument("task")
+    clearance.add_argument("revision")
+    clearance.add_argument("--history", type=Path)
     args = parser.parse_args()
     try:
-        studio = runpy.run_path(str(args.studio_android.resolve(strict=True)))
+        script = args.studio_android.resolve(strict=True)
+        if args.action == "clearance":
+            sys.path.insert(0, str(script.parent))
+            import qa_loop
+
+            result = check_clearance(qa_loop, load_history(args.task, args.history), args.task, args.revision)
+            result["source"] = "snapshot" if args.history is not None else "live-card"
+            print(json.dumps(result, ensure_ascii=False))
+            return int(result["status"] != "matches-revision")
+        studio = runpy.run_path(str(script))
         if args.action == "begin":
             result = begin(studio, args.workspace, args.repo, args.apk, args.min_sdk, args.offline)
         else:
             result = stage(studio, args.workspace)
         print(json.dumps(result, ensure_ascii=False))
         return 0
-    except (OSError, ValueError, TypeError, KeyError) as error:
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, ImportError) as error:
         print(f"Android export is not ready: {error}", file=sys.stderr)
         return 2
 

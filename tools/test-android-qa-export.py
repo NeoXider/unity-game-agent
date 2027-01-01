@@ -3,8 +3,9 @@ import os
 from pathlib import Path
 import runpy
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 api = runpy.run_path(str(Path(__file__).with_name("android-qa-export.py")))
@@ -81,6 +82,16 @@ class AndroidQaExportTests(unittest.TestCase):
             self.begin()
         self.assertFalse(self.workspace.exists())
 
+    def test_failed_preflight_releases_only_an_empty_workspace(self):
+        reject = Mock(side_effect=ValueError("dirty Unity source"))
+        with patch.dict(self.studio, begin=reject), self.assertRaisesRegex(ValueError, "dirty Unity source"):
+            self.begin()
+        self.assertFalse(self.workspace.exists())
+        with patch.dict(self.studio, stamp=Mock(side_effect=OSError("write failed"))):
+            with self.assertRaisesRegex(OSError, "write failed"):
+                self.begin()
+        self.assertTrue((self.workspace / "build.json").is_file())
+
     def test_reject_stale_source_or_review_before_writing(self):
         self.begin()
         target = self.export()
@@ -113,6 +124,41 @@ class AndroidQaExportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "different build marker"):
             api["stage"](self.studio, self.workspace)
         self.assertEqual(target.read_text(encoding="utf-8"), "{}")
+
+
+class AndroidQaClearanceTests(unittest.TestCase):
+    def setUp(self):
+        self.parent = "parent-delivery"
+        self.task = dict(id=self.parent, labels=["qa-loop", "gf:unity-first", "gf:final"])
+        self.snapshot = dict(id=self.parent, rev=42, task=self.task, history=[{"changes": {}}])
+        self.qa = SimpleNamespace(
+            unity_first=lambda task: "gf:unity-first" in task["labels"],
+            final_delivery=lambda task: "gf:final" in task["labels"],
+            editor_clearance=Mock(return_value=None),
+            previous_decision=lambda task: dict(unity_only=True, reason="b" * 40),
+            delivery_version=lambda reason: reason,
+        )
+
+    def report(self, snapshot=None):
+        return api["check_clearance"](self.qa, snapshot or self.snapshot, self.parent, REVISION)
+
+    def test_reports_old_or_missing_parent_approval_as_distinct_from_current(self):
+        self.assertEqual(self.report()["status"], "missing-current-unity-approval")
+        self.assertEqual(self.report()["previous_unity_revision"], "b" * 40)
+        self.qa.editor_clearance.return_value = dict(revision="b" * 40, review_id=REVIEW)
+        self.assertEqual(self.report()["status"], "approval-for-different-revision")
+        self.qa.editor_clearance.return_value = dict(revision=REVISION, review_id=REVIEW)
+        self.assertEqual(self.report()["status"], "matches-revision")
+
+    def test_rejects_substituted_card_and_incomplete_context(self):
+        with self.assertRaisesRegex(ValueError, "requested delivery card"):
+            self.report(dict(self.snapshot, id="child"))
+        compact = dict(self.snapshot, history=[{"changes": {}, "fields": ["checklist"]}])
+        with self.assertRaisesRegex(ValueError, "full card history"):
+            self.report(compact)
+        self.assertEqual(self.report(dict(self.snapshot, task=dict(self.task, labels=[])))["status"],
+                         "select-final-delivery-card")
+        self.qa.editor_clearance.assert_not_called()
 
 
 if __name__ == "__main__":

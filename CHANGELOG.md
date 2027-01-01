@@ -4,6 +4,11 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.116] - 2027-01-01
+
+- Check the final delivery card's exact Unity clearance before retrying an Android export.
+- Release an empty export workspace after failed preparation and keep any generated evidence.
+
 ## [3.19.115] - 2027-01-01
 
 - Detect another running checkout of the same declared LogicAtlas game before opening or reusing an Editor.

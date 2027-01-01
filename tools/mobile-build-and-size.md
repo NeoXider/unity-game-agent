@@ -17,6 +17,21 @@ current decision in the task and synchronize the specification at the next
 authorized source revision. Keep a candidate on its approved revision while
 its independent review is in progress.
 
+When a child Unity review has passed and the parent APK queue is idle, check
+the full SHA against the official approval on the final delivery card. Use the
+matching installation's LogicAtlas module in the authenticated runner.
+
+```powershell
+python -B tools/android-qa-export.py --studio-android "$atlasSrc/studio_android.py" clearance $deliveryTaskId $queuedSha
+```
+
+In another session add `--history` with that card's full authorized history
+response. A match from a snapshot describes that board revision. A different
+or missing approval calls for the existing independent QA route on the final
+delivery card. Recheck the affected cases and approved scope before requesting
+the current review. The diagnostic leaves the queue, local checkout and
+approval unchanged.
+
 Prefer the installation's signed-in delivery CLI for the upload. It uses
 binary chunks sized by the server and checks the returned digest and size.
 A 79,148,369-byte test buffer took 19 data chunks at 4 MiB, versus 403 at
