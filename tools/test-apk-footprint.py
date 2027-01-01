@@ -6,6 +6,7 @@ import runpy
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 
@@ -72,6 +73,33 @@ class FootprintTests(unittest.TestCase):
         self.assertEqual((first["entries"], first["packed"], first["raw"]), (2, 10, 10))
         self.assertIsNone(second["asset"])
         self.assertEqual(report["above_target_bytes"], 0)
+
+    def test_texture_layout_comes_from_primary_container_and_reports_parse_errors(self):
+        requests = []
+        textures = [dict(name="Menu", format="RGBA32", width=2048, height=683, payload_bytes=5595136)]
+
+        def read_metadata(raw):
+            requests.append(raw)
+            if raw == b"unknown":
+                raise ValueError("fixture cannot decode this object layout")
+            return textures
+
+        report, _ = api["inventory"](self.apk, self.receipt, self.root, self.rev, 2,
+                                     texture_reader=read_metadata)
+        first, second = report["top_containers"]
+        self.assertEqual(requests, [b"data", b"unknown"])
+        self.assertEqual(first["texture_layout"], dict(status="read", textures=textures))
+        self.assertEqual(second["texture_layout"]["status"], "unsupported-object-container")
+        self.assertEqual(sum(report["compressed_bytes"].values()), self.apk.stat().st_size)
+        self.assertNotIn("texture_layout", self.measure()["top_containers"][0])
+
+    def test_texture_metadata_respects_decoding_budget(self):
+        with zipfile.ZipFile(self.apk) as archive, patch.dict(
+                api["texture_layout"].__globals__, TEXTURE_SCAN_BYTES=4):
+            layouts = api["texture_layout"](archive, [GUID, OTHER, "c" * 32], lambda raw: [])
+        self.assertEqual(layouts[GUID], dict(status="read", textures=[]))
+        self.assertEqual(layouts[OTHER]["status"], "read-budget-exceeded")
+        self.assertEqual(layouts["c" * 32]["status"], "no-object-container")
 
     def test_same_abis_only_and_component_deltas_reconcile(self):
         previous = self.measure()

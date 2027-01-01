@@ -163,6 +163,8 @@ the review ID and exact full Git SHA. A local GameView report alone cannot autho
 For LogicAtlas QA use android-qa-export.py begin with the matching studio_android.py.
 Export to the prepared Gradle directory and run android-qa-export.py stage before Gradle.
 Run apk-check.py --apk-build [pre-build record] with the independent approval before upload.
+For an over-budget APK, break down signed bytes with apk-footprint.py and read the actual
+texture formats with --textures when UnityPy is available. Verify the affected screens after tuning.
 For the six-density Unity layout add --launcher-proof [source-checked launcher JSON] and verify all 18 slots.
 Keep other icon layouts intact and use their own project-specific comparison.
 Check the delivery receipt and server acceptance for this exact candidate before sharing it.

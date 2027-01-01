@@ -144,6 +144,8 @@ $requiredScripts = @(
     "tools/UiProbeTests.cs",
     "tools/apk-check.py",
     "tools/test-apk-check.py",
+    "tools/apk-footprint.py",
+    "tools/test-apk-footprint.py",
     "tools/android-qa-export.py",
     "tools/test-android-qa-export.py",
     "tools/test-scripts.ps1",

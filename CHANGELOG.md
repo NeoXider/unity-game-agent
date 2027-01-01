@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.114] - 2027-01-01
+
+- Inspect actual packed Unity texture formats in the largest signed APK containers without launching the game.
+
 ## [3.19.113] - 2027-01-01
 
 - Stage and verify the LogicAtlas build marker before Gradle using the installation's pre-build record and a fresh Unity export.

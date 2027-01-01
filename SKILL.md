@@ -2,7 +2,7 @@
 name: unity-game-agent
 description: "Build, fix and verify Unity 6 games. Use for gameplay, UI/UX, Unity interface redesign, reskins, sprites, uGUI/TMP, UI Toolkit, animation, localization, Play Mode QA and Android builds. Also for редизайн игры, интерфейс Unity, проверка экранов, игровые ассеты. Reuse existing project systems and live Editor tools. For standalone artwork without Unity integration use an art workflow."
 metadata:
-  version: 3.19.113
+  version: 3.19.114
   author: Neoxider
   homepage: https://github.com/NeoXider/unity-game-agent
 ---
@@ -489,6 +489,8 @@ authorization, record the proposed correction and reproduction. Never weaken a g
 [Preserve each Play Mode attempt](tools/test-selection.md#preserve-an-attempt-before-any-rerun)
 before rerunning. Use [measured package sizes](tools/mobile-build-and-size.md#measure-the-bytes-in-a-shipped-package)
 to prioritize optimization for equivalent APKs.
+Check the shipped Texture2D formats with `apk-footprint.py --textures` when an
+over-budget APK needs texture optimization and UnityPy is available.
 For an approved LogicAtlas APK, [plan the delivery before export](tools/mobile-build-and-size.md#deliver-a-signed-qa-build-through-logicatlas).
 Run `android-qa-export.py stage` after the standard Unity export and before Gradle.
 Before upload run `apk-check.py --apk-build` with the pre-build record and the current

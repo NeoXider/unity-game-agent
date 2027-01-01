@@ -16,6 +16,8 @@ apk = runpy.run_path(str(DIR / "apk-check.py"))
 read = runpy.run_path(str(DIR / "parallel-production.py"))["read"]
 GUID = re.compile(r"assets/bin/Data/([0-9a-f]{32})(?:\.resS|\.resource)?")
 LIB = re.compile(r"lib/([^/]+)/[^/]+\.so")
+TEXTURE_SCAN_BYTES = 128 * 1024**2
+TEXTURE_CONTAINER_BYTES = 32 * 1024**2
 
 
 def git(repo, *args, no_match=False):
@@ -75,7 +77,56 @@ def source_map(repo, revision, package, selected):
     return mapped
 
 
-def inventory(path, receipt, repo, revision, limit):
+def unity_texture_reader():
+    try:
+        import UnityPy
+        from UnityPy.enums import TextureFormat
+    except ImportError as error:
+        raise ValueError("--textures needs the optional UnityPy reader") from error
+
+    def read_metadata(raw):
+        environment = UnityPy.load(raw)
+        textures = []
+        for obj in environment.objects:
+            if obj.type.name != "Texture2D":
+                continue
+            image = obj.read()
+            code = int(image.m_TextureFormat)
+            try:
+                format_name = TextureFormat(code).name
+            except ValueError:
+                format_name = str(code)
+            textures.append(dict(name=image.m_Name, format=format_name, width=image.m_Width,
+                                 height=image.m_Height, payload_bytes=image.m_CompleteImageSize))
+        return textures
+
+    return read_metadata
+
+
+def texture_layout(bundle, guids, read_metadata):
+    results = {}
+    entries = {item.filename: item for item in bundle.infolist()}
+    remaining = TEXTURE_SCAN_BYTES
+    for guid in guids:
+        entry = entries.get("assets/bin/Data/" + guid)
+        if entry is None:
+            results[guid] = dict(status="no-object-container")
+        elif entry.file_size > min(remaining, TEXTURE_CONTAINER_BYTES):
+            results[guid] = dict(status="read-budget-exceeded")
+        else:
+            remaining -= entry.file_size
+            payload = bundle.read(entry)
+            try:
+                textures = read_metadata(payload)
+            except Exception:
+                # UnityPy cannot decode every Unity version and object layout.
+                results[guid] = dict(status="unsupported-object-container")
+            else:
+                results[guid] = dict(status="read", textures=textures)
+    return results
+
+
+def inventory(path, receipt, repo, revision, limit, *, texture_reader=None):
     if type(limit) is not int or not 1 <= limit <= 100:
         raise ValueError("expected 1 to 100 containers")
     receipt = read(receipt)
@@ -112,6 +163,8 @@ def inventory(path, receipt, repo, revision, limit):
             else:
                 key = "resources/other"
             categories[key] += size
+        biggest = sorted(selected, key=lambda k: (-selected[k]["packed"], k))[:limit]
+        layouts = texture_layout(bundle, biggest, texture_reader) if texture_reader is not None else {}
     after = path.stat()
     if (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
         raise ValueError("APK changed while reading")
@@ -124,7 +177,6 @@ def inventory(path, receipt, repo, revision, limit):
     if overhead < 0:
         raise ValueError("inconsistent compressed byte totals")
     categories["zip_and_signing"] = overhead
-    biggest = sorted(selected, key=lambda k: (-selected[k]["packed"], k))[:limit]
     mapping = source_map(repo, revision, package, set(biggest))
     goal, ceiling = apk["SIZE_BUDGETS"]["70-100"]
     report = dict(revision=revision, package=package, abis=sorted(native),
@@ -136,7 +188,10 @@ def inventory(path, receipt, repo, revision, limit):
                   top_containers=[])
     for guid in biggest:
         asset, status = mapping.get(guid, (None, "unknown-guid"))
-        report["top_containers"].append(dict(guid=guid, asset=asset, mapping=status, **selected[guid]))
+        container = dict(guid=guid, asset=asset, mapping=status, **selected[guid])
+        if guid in layouts:
+            container["texture_layout"] = layouts[guid]
+        report["top_containers"].append(container)
     return report, selected
 
 
@@ -158,10 +213,13 @@ def main(argv=None):
     parser.add_argument("--repo", type=Path, required=True)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--top", type=int, default=12)
+    parser.add_argument("--textures", action="store_true", help="inspect Texture2D metadata with optional UnityPy")
     parser.add_argument("--baseline", nargs=3, metavar=("APK", "RECEIPT", "REVISION"))
     args = parser.parse_args(argv)
     try:
-        report, current = inventory(args.apk, args.receipt, args.repo, args.revision, args.top)
+        reader = unity_texture_reader() if args.textures else None
+        report, current = inventory(args.apk, args.receipt, args.repo, args.revision, args.top,
+                                    texture_reader=reader)
         if args.baseline:
             binary, receipt, source = args.baseline
             previous, old = inventory(Path(binary), Path(receipt), args.repo, source, args.top)

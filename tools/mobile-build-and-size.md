@@ -11,6 +11,12 @@ on each volume and capacity for the new APK or the server's replacement path.
 The extra audit slot belongs to the reviewer. Keep the reports, review decisions
 and provenance needed for recovery.
 
+Check the Android delivery format and size against the latest owner decision.
+If the tracked specification still names AAB or an older limit, record the
+current decision in the task and synchronize the specification at the next
+authorized source revision. Keep a candidate on its approved revision while
+its independent review is in progress.
+
 Prefer the installation's signed-in delivery CLI for the upload. It uses
 binary chunks sized by the server and checks the returned digest and size.
 A 79,148,369-byte test buffer took 19 data chunks at 4 MiB, versus 403 at
@@ -135,6 +141,7 @@ cleanup preview. Different hashes require a reviewed replacement or archive.
 
 1. Identify the largest shipped assets using the last comparable build artifact and its
    BuildReport where available. Separate textures, audio, video, engine libraries and player data.
+   Confirm the actual packed texture formats before choosing new import settings.
    Record the baseline SHA, file type and bytes. Use the same build profile, build options,
    architectures and signing when comparing. Record a candidate size without a savings claim
    if a comparable baseline is unavailable. Follow existing build authorization.
@@ -208,6 +215,14 @@ unpacking the APK, installing it or changing the checkout.
 python -B tools/apk-footprint.py $apk --receipt $verified --repo $root --revision $sha --top 20
 python -B tools/apk-footprint.py $apk --receipt $verified --repo $root --revision $sha --baseline $priorApk $priorReceipt $priorSha
 ```
+
+If the signed size exceeds the target, add `--textures` where the optional
+UnityPy reader is available. It reads Texture2D metadata from the largest
+serialized containers in memory and shows the actual format, dimensions and
+payload bytes. Use this to confirm which large textures shipped as RGB24 or
+RGBA32. The APK contribution is the packed container size, which can include
+other objects. Unsupported or over-budget containers remain unresolved.
+The reader inspects up to 32 MiB per container and 128 MiB per APK.
 
 Inspect the ZIP contribution per native ABI, Unity data, other resources,
 code and container overhead. The sum must equal the signed file size.
