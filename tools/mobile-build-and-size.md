@@ -22,27 +22,41 @@ For a **new** Android export use the matching installation's
 `src/studio_android.py` and `src/studio_delivery.py`. Read
 `docs/work-orchestration.md` in that installation. Verify both commands are
 available, the output path is fresh, and the project and role permit them.
-Keep the pre-build record, staging directory and output outside the source
-checkout. Use new paths and the SDK and JDK from the build. Do not reveal
-credentials or supply a different user identity.
+Run the export preparation from the authorized Android session. Keep the
+pre-build record, staging directory and output in a fresh managed workspace
+outside the source checkout. Use the SDK and JDK from the build.
 
 The LogicAtlas QA uploader accepts one universal APK up to 256 MiB. Include the
 required ABIs in that file. The project's size budget still applies. Sign this
 QA build with the Android Debug certificate and check the expected signing
 fingerprint. Keep release signing separate.
 
+For a standard Unity Gradle export, prepare the workspace before invoking the
+game's exporter. Set `$work` to a new child of the task's managed scratch and
+`$apkName` to the final APK filename. Add `--min-sdk` or `--offline` to
+`begin` only when required by the approved specification.
+
 ```powershell
-# Before export. Verify $repo and $atlasSrc.
-# Use fresh $stage, $record and $apk paths outside the repository.
-python -B "$atlasSrc/studio_android.py" $repo $apk $record --assets $stage
-if ($LASTEXITCODE) { throw "Check the project and pre-build record" }
+$studioAndroid = Join-Path $atlasSrc 'studio_android.py'
+python -B tools/android-qa-export.py --studio-android $studioAndroid begin $work $repo $apkName
+if ($LASTEXITCODE) { throw "Check the project and pre-build approval" }
+$export = Join-Path $work 'gradle'
+$record = Join-Path $work 'build.json'
+$apk = Join-Path $work $apkName
+# Export from the team's assigned Unity Editor to $export.
+# After a successful export, run this before starting Gradle.
+python -B tools/android-qa-export.py --studio-android $studioAndroid stage $work
+if ($LASTEXITCODE) { throw "Resolve the export or marker mismatch before assembly" }
 ```
 
-Use `--min-sdk` and `--offline` only when required by the approved
-specification. After export place the generated `logicatlas-build.json` in
-`launcher/src/main/assets/` before assembly. Keep the private local record
-outside the APK and Git. Verify launcher resources, build, sign, check the
-size, all required ABIs, package, label, signature and Git state as usual.
+`begin` uses the installation's existing pre-build generator. `stage` checks
+the current review and clean revision, then copies the original public marker
+into `launcher/src/main/assets/`. The same stage call can be retried on that
+workspace. An existing export is not a new build workspace. When a project
+uses custom Android asset source sets, follow its exporter and verify the
+same marker in the source set used by the target Gradle variant before
+assembly. Keep the local build record outside the APK and Git. Verify launcher
+resources, build, sign, and check size, ABIs, package, label and Git state.
 
 Before the first upload, run the following local check from the skill root.
 Use the original pre-build record. In a paired session the runner supplies

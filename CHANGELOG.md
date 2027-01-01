@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.113] - 2027-01-01
+
+- Stage and verify the LogicAtlas build marker before Gradle using the installation's pre-build record and a fresh Unity export.
+
 ## [3.19.112] - 2027-01-01
 
 - Detect thin progress fills that lose too much height inside the frame in native GameView captures.

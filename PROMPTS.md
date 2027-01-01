@@ -160,7 +160,8 @@ Keep two places for the independent reviewer's XML and report. When blocked, ins
 HTML and correct outstanding defects. Refresh capacity before handoff. Preserve linked evidence.
 Attach GameView-Review. Before any Android work confirm an independent stage=unity PASS with
 the review ID and exact full Git SHA. A local GameView report alone cannot authorize a build.
-For LogicAtlas QA use studio_android.py before export and include its marker before signing.
+For LogicAtlas QA use android-qa-export.py begin with the matching studio_android.py.
+Export to the prepared Gradle directory and run android-qa-export.py stage before Gradle.
 Run apk-check.py --apk-build [pre-build record] with the independent approval before upload.
 For the six-density Unity layout add --launcher-proof [source-checked launcher JSON] and verify all 18 slots.
 Keep other icon layouts intact and use their own project-specific comparison.
