@@ -25,6 +25,13 @@ coverage below apply only after the release gate has been deliberately selected.
 Do not enqueue it after each repair. A required full independent review remains
 separate from an author's verification.
 
+Before final packaging, reconcile the independent review for the candidate with
+current findings on the parent and its linked feature cards. A later finding that
+reproduces on the candidate keeps that scenario open even if the broader review
+passed earlier. Keep both receipts with their original scope. Record the finding's
+ID, measured revision and affected profiles, reproduce the smallest failing case,
+and have the affected route independently checked after the fix.
+
 Before invoking a runner, compare the affected code, data, assets, shared
 consumers and test harness with the last credible evidence. List only directly
 affected, failed or missing checks. Reuse earlier results where applicable with

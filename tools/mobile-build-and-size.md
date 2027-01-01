@@ -97,6 +97,16 @@ A build receipt grants no installation, publication or acceptance permission.
    review cards and archives. Use project storage or the authorized administrator
    for files outside the uploader's scope. Report any file still occupying storage.
 
+Use the worker's managed scratch for temporary exports and QA captures. Split
+the replayable build outputs from source inputs, the signed APK and its receipts.
+Check room before exporting and before a long capture. After verifying the
+stored APK and required evidence, release finished scratch through the configured
+retention tool. Remove regenerable export intermediates and extra local copies
+only after checking the verified handoff, current readers and any open review.
+For reports keep the active full report and unresolved findings. A newer report
+can replace raw evidence only after covering the same case IDs, profiles and
+settings. Use lossless packing or managed expiry for disposable media.
+
 ## After redesign integration
 
 1. Identify the largest shipped assets using the last comparable build artifact and its

@@ -61,15 +61,19 @@ def editor_fields(args, *, parent=None):
     if parents and (len(parents) != 1 or parents[0] + 1 >= len(args)
                     or type(parent) is not int or parent <= 0 or args[parents[0] + 1] != str(parent)):
         return "unknown", None
-    # Unity 6000.6 may append a second, generic process name after
-    # the numbered worker name. Require corroborating child arguments.
-    if len(names) == 2 and (not parents or "-batchmode" not in tokens or "-nographics" not in tokens
-                            or args[names[1] + 1] != "AssetImport"
-                            or not re.fullmatch(r"AssetImportWorker(?:HW)?[0-9]+", args[names[0] + 1])):
-        return "unknown", None
+    name = args[names[0] + 1] if names else ""
+    # Unity 6000.6 workers can append a generic name. Hardware import workers
+    # can use D3D12 instead of the headless switch.
+    if len(names) == 2:
+        hardware_import = (name.startswith("AssetImportWorkerHW")
+                           and {"-adb2", "-noupm", "-force-d3d12"}.issubset(tokens))
+        if (not parents or "-batchmode" not in tokens
+                or (not hardware_import and "-nographics" not in tokens)
+                or args[names[1] + 1] != "AssetImport"
+                or not re.fullmatch(r"AssetImportWorker(?:HW)?[0-9]+", name)):
+            return "unknown", None
     project = args[projects[0] + 1]
     if names:
-        name = args[names[0] + 1]
         if re.fullmatch(r"AssetImportWorker(?:HW[0-9]+|[0-9]*)", name, re.I):
             return "import", project
         if not name or "assetimportworker" in name.casefold():

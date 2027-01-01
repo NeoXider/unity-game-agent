@@ -4,6 +4,12 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.104] - 2027-01-01
+
+- Recognize the Unity 6000.6 D3D12 hardware import child in the editor capacity check.
+- Reconcile the candidate against later linked QA findings before handoff and resume from the first missing case.
+- Keep heavy evidence and export staging in managed scratch and verify the replacement before cleanup.
+
 ## [3.19.103] - 2027-01-01
 
 - Configure new games with pinned UniTask, the intended startup scene and Unity's stock splash disabled.

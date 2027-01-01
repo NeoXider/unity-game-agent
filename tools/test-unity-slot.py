@@ -111,6 +111,19 @@ class MachineSlotTests(unittest.TestCase):
             self.assertEqual(parse(cmd,parent=71)[0],"unknown")
         self.assertEqual(parse(root+tail,parent=84)[0],"unknown")
 
+    def test_unity_6_hardware_d3d12_import_child(self):
+        parse = probe["editor_fields"]
+        command = ["Unity.exe", "-adb2", "-batchMode", "-noUpm", "-name", "AssetImportWorkerHW0",
+                   "-projectPath", str(self.projects[0]), "-parentPid", "71", "-force-d3d12",
+                   "-name", "AssetImport"]
+        self.assertEqual(parse(command, parent=71), ("import", str(self.projects[0])))
+        for flag in ("-adb2", "-batchMode", "-noUpm", "-force-d3d12"):
+            with self.subTest(flag=flag):
+                self.assertEqual(parse([item for item in command if item != flag], parent=71)[0], "unknown")
+        other_worker = ["AssetImportWorker0" if item == "AssetImportWorkerHW0" else item for item in command]
+        self.assertEqual(parse(other_worker, parent=71)[0], "unknown")
+        self.assertEqual(parse(command, parent=84)[0], "unknown")
+
     def test_only_confirmed_cli_broker_is_excluded(self):
         import os
         import subprocess

@@ -126,6 +126,20 @@ candidate, explicit requests and changes with significant cross-system impact.
   Record the handoff in gf_history. That state only signals availability for integration.
   Never mark the game ready or approved on this basis.
 
+### Resume work from the card
+
+At handoff, record the task and run IDs, source SHA, role, accepted plan key,
+completed case IDs and links, latest blocker, and first unfinished action. A new
+worker starts with that record and the delta. Read long transcripts and earlier
+raw evidence only for a named gap. Reuse an existing lease or checkpoint before
+retrying. Keep the independent reviewer separate from the author.
+
+Measure elapsed queue time, active execution and review time separately, including
+the reason for interruption or repeat. Keep input, cached input, output and cost
+by run when the provider supplies them. Post a short result and an evidence link
+once per handoff. Polling, frame counts and estimated token prices do not establish
+progress or actual cost.
+
 ### Receiving a large package
 
 For LogicAtlas MCP use [material_transfer.py](material_transfer.py) from the installed
