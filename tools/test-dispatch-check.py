@@ -66,6 +66,31 @@ class DispatchTests(unittest.TestCase):
         self.agent["jobs"] = []
         self.assertEqual(self.inspect()["state"], "no-current-lease")
 
+    def test_returned_provider_attempt_is_not_an_unexplained_ordinary_queue(self):
+        self.profile["queue"]["next"] = [dict(kind="task_assigned", task_id="card", job_id=14,
+                                             created=self.job["since"])]
+        self.agent.update(jobs=[], state="waiting", retry_task_id="card", retry=dict(reason="queued"))
+        self.task["checklist"] = [dict(text="verified change", done=True)]
+        self.attempt.update(reason_code="route_retry", next_action="wait_for_takeover")
+        self.runs["runs"].append(dict(self.attempt, job_id=19, id=90, status="done", model="reply"))
+        result = self.inspect()
+        self.assertEqual((result["state"], result["job_id"], result["queue_age_s"]), ("queued", 14, 360))
+        self.assertEqual(result["retry"], {"reason": "queued"})
+        self.assertEqual(result["attempts"][0]["next_action"], "wait_for_takeover")
+        self.assertIn("queued-after-route-failure", result["flags"])
+        self.assertIn("completed-checklist-on-retry", result["flags"])
+        self.task["checklist"].append(dict(text="authorized build", done=False))
+        self.assertNotIn("completed-checklist-on-retry", self.inspect()["flags"])
+
+        self.agent["retry"] = dict(reason="quota", at=780)
+        waiting = self.inspect()
+        self.assertEqual(waiting["retry"], {"reason": "quota", "at": 780})
+        self.assertNotIn("queued-after-route-failure", waiting["flags"])
+        self.agent.update(retry_task_id="other", retry=dict(reason="queued"))
+        unrelated = self.inspect()
+        self.assertNotIn("retry", unrelated)
+        self.assertNotIn("queued-after-route-failure", unrelated["flags"])
+
     def test_expired_future_wrong_task_and_chat_do_not_prove_start(self):
         self.assertEqual(self.inspect(job=10)["state"], "different-job")
         for t in (550, 630, 725, 726):
@@ -233,6 +258,7 @@ class DispatchTests(unittest.TestCase):
         planned = tool["read_assignment"](client, "card", "functional", candidate="tester")
         self.assertEqual(planned["state"], "preflight")
         self.assertNotIn("private", str(planned))
+        self.assertEqual(client.request.call_args.args, ("/api/tasks?summary=1",))
 
 
 if __name__ == "__main__":

@@ -78,6 +78,18 @@ def reviewer(task):
     return None
 
 
+def observed_retry(agent, task):
+    if agent.get("retry_task_id") != task:
+        return None
+    entry = agent.get("retry")
+    if not isinstance(entry, dict) or not isinstance(entry.get("reason"), str):
+        return None
+    retry = {"reason": entry["reason"]}
+    if entry.get("at") is not None:
+        retry["at"] = seconds(entry["at"])
+    return retry
+
+
 def inspect_job(task, profile, intent, presence, runs, job_id=None):
     """Require the same assignment, not a chat, a stale attempt or an idle online agent."""
     out = dispatch_plan(task, profile, intent)
@@ -121,7 +133,8 @@ def inspect_job(task, profile, intent, presence, runs, job_id=None):
         return dict(out, state="different-job", jobs=sorted(ids))
     job_id = job_id or next(iter(ids), None)
     out["job_id"] = job_id
-    out["attempts"] = [{k: row.get(k) for k in ("id", "status", "model", "effort", "duration_s", "started")}
+    out["attempts"] = [{k: row.get(k) for k in ("id", "status", "model", "effort", "duration_s", "started",
+                                                "reason_code", "next_action")}
                        for row in runs["runs"] if job_id and row.get("job_id") == job_id
                        and row.get("agent_id") == aid and row.get("task_id") == tid
                        and row.get("kind") == "task_assigned" and row.get("via") != "chat"]
@@ -169,12 +182,25 @@ def inspect_job(task, profile, intent, presence, runs, job_id=None):
                 out["observed_wait_s"] = round(first-since.timestamp(), 2)
         return dict(out, state="live", engine=actual.get("engine"), model=actual.get("model"), effort=actual.get("effort"),
                     heartbeat_age_s=round(now-beat, 2), attempt_s=round(now-start, 2))
+    retry = observed_retry(agent, tid)
+    if retry:
+        out["retry"] = retry
     if pending:
         created = datetime.fromisoformat(required(pending[0], "created").replace("Z", "+00:00"))
         if created.tzinfo is None or created.timestamp() > now:
             raise ValueError("queue timestamp needs a timezone and cannot be in the future")
+        if retry == {"reason": "queued"} and agent.get("state") == "waiting":
+            last = max((row for row in out["attempts"] if type(row.get("id")) is int and row["id"] > 0),
+                       key=lambda row: row["id"], default={})
+            if (last.get("status") == "limited" and last.get("reason_code") == "route_retry"
+                    and last.get("next_action") == "wait_for_takeover"):
+                out["flags"].append("queued-after-route-failure")
+                checklist = task.get("checklist")
+                if isinstance(checklist, list) and checklist and all(
+                        isinstance(item, dict) and item.get("done") is True for item in checklist):
+                    out["flags"].append("completed-checklist-on-retry")
         return dict(out, state="queued", queue_age_s=round(now-created.timestamp(), 2))
-    if agent.get("retry_task_id") == tid and agent.get("retry"):
+    if retry:
         return dict(out, state="runner-recheck")
     if review:
         return dict(out, state="reserved")
@@ -204,10 +230,11 @@ def owning_feature(rows, row):
 def read_assignment(client, task_id, intent, *, candidate=None, job_id=None):
     """Use the current signed-in runner. Avoid printing documents or private profile contents."""
     def card():
-        rows = client.request("/api/tasks?light=1")["tasks"]
+        rows = client.request("/api/tasks?summary=1")["tasks"]
         row = rows[task_id]
         result = dict(id=task_id, **{k: row.get(k) for k in ("column", "work_type", "assignee",
-                                                             "labels", "tags", "external_claim", "qa_review")})
+                                                             "labels", "tags", "external_claim", "qa_review",
+                                                             "checklist")})
         if row.get("column") in QA_COLUMNS:
             result["feature"] = owning_feature(rows, row)
         return result

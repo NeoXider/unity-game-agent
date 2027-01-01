@@ -2,7 +2,7 @@
 
 Observe an existing assignment with [dispatch-check.py](dispatch-check.py).
 Use the authenticated runner's configured LogicAtlas Python adapter and environment.
-The tool reads the task, profile and live server evidence. It does not send messages,
+The tool reads the board summary, profile and live server evidence. It does not send messages,
 change permissions, alter routes, start work or record a verdict.
 
 ```powershell
@@ -46,6 +46,14 @@ Keep tokens, prompts and conversation content out of snapshots.
 - Confirm the task ID, agent, job and fresh lease. `queued` and `resource-wait`
   do not prove a model started. Wait on that same job and work on unrelated
   authorized checks. Never repeat the assignment because observation expired.
+- The `retry` reason and time apply to the observed task. Attempt entries include
+  the server's `reason_code` and `next_action`. `queued-after-route-failure` means
+  this same job is still pending after a provider refused the last attempt and
+  the server reports no next retry time. Use that job ID and the typed failure when
+  checking the scheduler. Keep an authorized retry or recovery on the same job.
+  `completed-checklist-on-retry` identifies a possible delivery hold. If there is
+  confirmed work left, record that work in the existing checklist without reopening
+  finished checks. Verify the same job after the change.
 - `active_dispatch` belongs only to the first displayed lease. Verify actual
   engine, model and effort against the requested profile. If routes differ or
   identity is ambiguous, reconcile them before crediting work. Check the

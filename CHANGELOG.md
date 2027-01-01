@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.111] - 2027-01-01
+
+- Report the current retry signal and the previous provider attempt for the same queued job. Use the lightweight board summary for assignment probes.
+
 ## [3.19.110] - 2027-01-01
 
 - Pin the reviewed motion plan and reward inventory before final acceptance. Check motion and runtime claim traces against the tested APK.
