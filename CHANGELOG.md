@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.112] - 2027-01-01
+
+- Detect thin progress fills that lose too much height inside the frame in native GameView captures.
+
 ## [3.19.111] - 2027-01-01
 
 - Report the current retry signal and the previous provider attempt for the same queued job. Use the lightweight board summary for assignment probes.

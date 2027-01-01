@@ -65,6 +65,8 @@ def inspect(mask, images):
     if not core.any():
         raise ValueError("inner channel unresolved at this scale")
     columns = np.arange(w) + .5
+    channel_rows = np.count_nonzero(mask, axis=0)
+    allowed_missing_rows = np.maximum(1, channel_rows // 4)
     previous = np.zeros_like(mask)
     for step in STEPS[1:]:
         image = images[step].astype(np.int16)
@@ -73,10 +75,15 @@ def inspect(mask, images):
         expected = core & (columns < edge - (0 if step == 100 else 1))
         spill = changed & (~limit | (columns > edge + 1))
         holes = expected & ~changed
+        # A thin fill can cover the entire eroded core while leaving most of the channel empty.
+        missing_rows = np.count_nonzero(mask & ~changed, axis=0)
+        shallow = expected.any(axis=0) & ~holes.any(axis=0) & (missing_rows > allowed_missing_rows)
         if spill.any():
             yield f"{step}%: paint outside inner channel or past value ({int(spill.sum())} px)"
         if holes.any():
             yield f"{step}%: inset, hole or short fill ({int(holes.sum())} px)"
+        if shallow.any():
+            yield f"{step}%: incomplete fill height ({int(shallow.sum())} columns)"
         if (previous & ~changed & core).any():
             yield f"{step}%: previously filled pixels disappeared"
         previous = changed

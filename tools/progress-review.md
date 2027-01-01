@@ -29,9 +29,10 @@ bounds alone cannot catch squashed corners, floating capsules, seams or halos.
 
 Use Python with NumPy and Pillow. Provide a pinned delivery SHA, an inventory of
 bars and profiles, and a case for each combination. Use identically sized PNG
-crops including the outer background and frame. The mask is a separate black
-and white reference of the intended **inner** channel, derived from approved
-design or measured rim geometry. Do not generate it from the candidate fill.
+crops at native GameView resolution including the outer background and frame.
+The mask is a separate black and white reference of the intended **inner**
+channel, derived from approved design or measured rim geometry. Do not
+generate it from the candidate fill.
 Each white pixel represents visible capacity. Use a high-contrast empty/full
 pair. Capture just the progress artwork without moving labels or particles.
 List every sliced layer's measured dimensions, border and effective PPU.
@@ -60,6 +61,10 @@ if ($LASTEXITCODE) { throw "Check bar evidence and fix the source" }
 The check compares each capture to the empty state using a 12/255 RGB-channel
 change threshold and one pixel of antialiasing tolerance. It flags holes,
 overshoot, recession, changes beyond the track and collapsing sliced borders.
+For each measurable column before the fill edge, it also flags a loss of more
+than a quarter of the intended height when more than one row is missing.
+This keeps a one-pixel raster allowance and catches collapsed fills on slim
+HUD, chest and daily goal tracks.
 It cannot verify that an empty track is beautiful or that all states were listed.
 For vertical, radial, segmented, moving-background or custom gauges, supply
 equivalent direction-specific tests and visual evidence. Always verify the actual

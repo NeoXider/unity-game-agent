@@ -25,6 +25,30 @@ class BarTests(unittest.TestCase):
     def test_fill_follows_fixed_rounded_track(self):
         self.assertEqual(self.issues(), [])
 
+    def test_antialiasing_cannot_consume_both_edges_of_a_thin_fill(self):
+        examples = (
+            (3, 1, 1, True),
+            (5, 1, 1, True),
+            (3, 1, 0, False),
+            (5, 0, 0, False),
+            (10, 1, 1, False),
+        )
+        for height, top, bottom, underfilled in examples:
+            with self.subTest(height=height, top=top, bottom=bottom):
+                mask = np.zeros((height + 8, 217), dtype=bool)
+                mask[4:4 + height, 8:208] = True
+                frames = {}
+                for step in api["STEPS"]:
+                    frame = np.zeros((*mask.shape, 3), dtype=np.uint8)
+                    frame[4 + top:4 + height - bottom, 8:8 + 2 * step] = [238, 164, 52]
+                    frames[step] = frame
+                issues = list(api["inspect"](mask, frames))
+                if underfilled:
+                    self.assertTrue(any("40%: incomplete fill height" in issue for issue in issues))
+                    self.assertTrue(any("100%: incomplete fill height" in issue for issue in issues))
+                else:
+                    self.assertEqual(issues, [])
+
     def test_capsule_and_non_monotonic_fill(self):
         self.frames[40][7:16, 5:18] = 0
         self.assertIn("hole", str(self.issues()))
