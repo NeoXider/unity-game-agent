@@ -4,6 +4,10 @@ All notable changes to this skill are documented here.
 
 ---
 
+## [3.19.105] - 2027-01-01
+
+- Pin the current APK before a same-card upload that can retire earlier files. Check the stored replacement and its download link before retiring the pin.
+
 ## [3.19.104] - 2027-01-01
 
 - Recognize the Unity 6000.6 D3D12 hardware import child in the editor capacity check.

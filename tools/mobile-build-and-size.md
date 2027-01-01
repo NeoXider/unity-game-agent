@@ -89,13 +89,17 @@ A build receipt grants no installation, publication or acceptance permission.
    its cards, chats and documents. Link to it from other cards and reports.
 2. Verify the signed replacement locally as above. Switch the canonical download
    only when the server has accepted the upload and its size and digest match.
-   Keep the current download on an interrupted or rejected upload.
-3. Keep the old build's SHA, version, verdict and reports in history. After
-   checking the new download, retire superseded APKs and duplicate copies under
-   the game's retention policy. Same-card replacement can retire unpinned files
-   during upload. Check the game-wide inventory separately, including earlier
-   review cards and archives. Use project storage or the authorized administrator
-   for files outside the uploader's scope. Report any file still occupying storage.
+   Same-card upload can retire an unpinned APK before the download check. If the
+   current file is on that card, have a human project administrator use
+   **Keep when replaced** for its exact file ID. Confirm `kept=true` and room for
+   both files. Check other unpinned files on the card for live links before proceeding.
+   Resolve any gap in the current download, pin or capacity before upload.
+3. Check the stored bytes against the signed file and update the live links to the
+   verified replacement. Keep the old build's SHA, version, verdict and reports
+   in history. Remove the temporary pin and retire superseded APKs and duplicates
+   under the game's retention policy. Check the game-wide inventory separately,
+   including earlier review cards and archives. Use project storage or the authorized
+   administrator for files outside the uploader's scope. Report any file still occupying storage.
 
 Use the worker's managed scratch for temporary exports and QA captures. Split
 the replayable build outputs from source inputs, the signed APK and its receipts.
